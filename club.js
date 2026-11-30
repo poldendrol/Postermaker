@@ -472,6 +472,17 @@ function pushNews(s, news) {
   window.MarqueePush.send({ to, title: `${s.name || "Movie club"}: ${news.title}`, body: news.body || "Tap to open the club.", ...(news.view ? { url: "./?view=" + news.view } : {}), ...(news.at ? { at: news.at } : {}), ...(news.id ? { id: news.id } : {}) });
 }
 
+// Banner labels shrink until they fit their tile (long words like WATCHLIST in narrow desktop columns), instead of spilling into the next tile.
+function fitPicks() {
+  document.querySelectorAll("#clubView .wl-pick .pulp-head, #leadView .wl-pick .pulp-head").forEach(h => {
+    for (const sel of [".bang", ".chapter"]) { const x = h.querySelector(sel); if (!x || !x.offsetParent) continue; x.style.fontSize = ""; x.style.letterSpacing = "";
+      let fs = parseFloat(getComputedStyle(x).fontSize), room = h.clientWidth - 12;
+      if (sel === ".chapter" && x.scrollWidth > room) x.style.letterSpacing = ".02em";
+      for (let i = 0; i < 12 && x.scrollWidth > room && fs > (sel === ".bang" ? 9 : 8); i++) { fs -= 1; x.style.fontSize = fs + "px"; } }
+  });
+}
+addEventListener("resize", () => requestAnimationFrame(fitPicks));
+document.addEventListener("marquee:view", () => setTimeout(fitPicks, 30));
 // ---------- unread badge & alerts ----------
 const readKey = id => "marqueeClubRead_" + id;
 function unread(clubId) {
@@ -481,9 +492,9 @@ function unread(clubId) {
 function markRead() { const c = active(); if (c && document.body.dataset.view === "club") LS.set(readKey(c.id), now()); badge(); }
 function badge() {
   const n = me ? clubs().reduce((a, c) => a + unread(c.id), 0) : 0;
-  document.querySelectorAll(".club-badge").forEach(b => { b.hidden = !n; b.textContent = n > 9 ? "9+" : n; });
   let f = 0; try { const st = me && active() ? lastState : null; f = st ? sugForMe(st).filter(g => sugNew(st, g)).length : 0; } catch {}
-  document.querySelectorAll(".fy-badge").forEach(b => { b.hidden = !f; b.textContent = f > 9 ? "9+" : f; });
+  const t = n + f; // the same count on the phone tab and the desktop sidebar: new tips + unread comments
+  document.querySelectorAll(".club-badge, .fy-badge").forEach(b => { b.hidden = !t; b.textContent = t > 9 ? "9+" : t; });
 }
 function announce(clubId, fresh) {
   const others = fresh.filter(e => e.a !== me?.id && now() - e.t < 36e5 * 6);
@@ -544,10 +555,10 @@ function openPerson(id) {
       .sort(psSort === "low" ? (a, b) => a.x.s - b.x.s || a.m.n.localeCompare(b.m.n) : psSort === "recent" ? (a, b) => (b.x.at || 0) - (a.x.at || 0) : psSort === "split" ? (a, b) => (b.my ? Math.abs(b.x.s - b.my) : -1) - (a.my ? Math.abs(a.x.s - a.my) : -1) : (a, b) => b.x.s - a.x.s || a.m.n.localeCompare(b.m.n));
     const avg = rs.length ? rs.reduce((t, r) => t + r.x.s, 0) / rs.length : 0, ag = mine ? null : agreeOf(s, me.id, id), seen = Object.values(s.saw).filter(mp => mp.get(id)?.v).length;
     const seg = (opts) => `<div class="seg">${opts.map(([k, l]) => `<button class="${k === psSort ? "on" : ""}" data-pss="${k}">${l}</button>`).join("")}</div>`;
-    bg.querySelector(".sheet").innerHTML = `<div class="ps-head">${avatar(p.name)}<div><h3>${esc(mine ? `${p.name} (you)` : p.name)}</h3><small class="hint">${seen} seen · ${rs.length} rated${avg ? ` · average ${sc10(avg)}` : ""}</small></div></div>
+    bg.querySelector(".sheet").innerHTML = `<div class="ps-head">${avatar(p.name, false, id === me.id ? "#ffd400" : frCol(s, id))}<div><h3>${esc(mine ? `${p.name} (you)` : p.name)}</h3><small class="hint">${seen} seen · ${rs.length} rated${avg ? ` · average ${sc10(avg)}` : ""}</small></div></div>
       ${ag ? `<p class="mw-ag hint">🤝 You agree <b>${ag.pct}%</b> on ${ag.n} films you both rated.</p>` : !mine ? `<p class="mw-ag hint">🤝 Rate 3 films you've both seen to see how much you agree.</p>` : ""}
       ${rs.length > 1 ? seg([["top", "Top"], ["low", "Lowest"], ["recent", "Recent"], ...(mine ? [] : [["split", "We differ"]])]) : ""}
-      <div class="ps-list">${rs.map(r => `<div class="ps-i" data-psopen="${esc(key(r.m))}">${poster(r.m.p, "w92")}<div class="body"><b>${esc(r.m.n)}${r.m.y ? ` <small>${esc(r.m.y)}</small>` : ""}</b>${r.x.x ? `<small class="hint">“${esc(r.x.x)}”</small>` : ""}${r.my ? `<small class="hint">You: <span class="stars">${starStr(r.my, true)}</span></small>` : ""}</div><div class="cr-avg"><b>${r.x.s % 1 ? r.x.s.toFixed(1) : r.x.s}</b><small>${starStr(r.x.s, true)}</small></div></div>`).join("") || `<p class="hint">${esc(name)} hasn't rated anything yet.</p>`}</div>
+      <div class="ps-list">${rs.map(r => `<div class="ps-i" data-psopen="${esc(key(r.m))}">${poster(r.m.p, "w92")}<div class="body"><b>${esc(r.m.n)}${r.m.y ? ` <small>${esc(r.m.y)}</small>` : ""}</b>${r.x.x ? `<small class="hint">“${esc(r.x.x)}”</small>` : ""}${r.my ? `<small class="hint">You: <span class="stars">${starStr(r.my, true)}</span></small>` : ""}</div><div class="cr-avg"><b>★ ${sc10(r.x.s)}</b></div></div>`).join("") || `<p class="hint">${esc(name)} hasn't rated anything yet.</p>`}</div>
       <button data-x>Close</button>`;
   };
   const bg = el(`<div class="sheet-bg"><div class="sheet ps-sheet" role="dialog" aria-label="Ratings"></div></div>`);
@@ -607,7 +618,7 @@ function activity(s, clubId) {
     if (false) ;
     else if (e.k === "rx" && e.e && m && (s.saw[e.sk]?.get(me.id)?.v || s.sugs.some(g => g.a === me.id && key(g.m) === key(m)))) out.push({ t: e.t, who, m, ic: e.e, txt: `reacted to your <b>${esc(m.n)}</b>` });
     else if (e.k === "say" && m && e.sk && (s.saw[e.sk]?.get(me.id)?.v || (s.talk[e.sk] || []).some(x => x.a === me.id))) out.push({ t: e.t, who, m, ic: "💬", txt: `on <b>${esc(m.n)}</b>`, x: e.x });
-    else if (e.k === "sug" && m && (e.to || []).some(id => id === "*" || id === me.id)) out.push({ t: e.t, who, m, ic: "📣", txt: `recommends <b>${esc(m.n)}</b> to ${(e.to || []).includes("*") ? "everyone" : "you"}` });
+    else if (e.k === "sug" && m && e.a !== me.id) out.push({ t: e.t, who, m, ic: "👍", txt: `recommends <b>${esc(m.n)}</b> to the club` });
     else if (e.k === "list" && !e.pt) out.push({ t: e.t, who, ic: "📋", txt: `shared a list: <b>${esc(e.name || "a list")}</b>`, list: e.lid });
   }
   return out.reverse().slice(0, 80);
@@ -641,9 +652,9 @@ function openFind() {
     for (const w of s.wl.values()) add(w.m); for (const sk of Object.keys(s.saw)) add(titleBySk(s, sk)); for (const g of s.sugs) add(g.m); for (const l of allLists(s)) l.items.forEach(add); return [...out.values()]; };
   const status = (s, m) => {
     const sk = skOf(m), mx = sawMap(s, m).get(me.id), seen = !!mx?.v && (!mx.m || key(mx.m) === key(m)), w = s.wl.get(key(m)), onMine = !!w?.adders.has(me.id);
-    const fr = [...sawMap(s, m).entries()].filter(([id, x]) => id !== me.id && x.v && (!x.m || key(x.m) === key(m))).map(([id, x]) => `${s.members.get(id)?.name || x.name}${x.s ? ` ${starStr(x.s, true)}` : ""}`);
+    const fr = [...sawMap(s, m).entries()].filter(([id, x]) => id !== me.id && x.v && (!x.m || key(x.m) === key(m))).map(([id, x]) => `<span class="mw-p" style="--c:${frCol(s, id)}">${esc(s.members.get(id)?.name || x.name)}${x.s ? ` ${starStr(x.s)}` : ""}</span>`);
     const want = w ? [...w.adders.entries()].filter(([id]) => id !== me.id).map(([, n]) => n) : [];
-    const tags = [seen ? `<span class="ft ok">✓ Seen${mx.s ? ` ${starStr(mx.s, true)}` : ""}</span>` : "", fr.length ? `<span class="ft fr">👀 ${esc(fr.join(", "))}</span>` : "", want.length ? `<span class="ft">${esc(want.join(", "))} want${want.length === 1 ? "s" : ""} it</span>` : ""].filter(Boolean).join("");
+    const tags = [seen ? `<span class="ft ok">✓ Seen${mx.s ? ` ${starStr(mx.s, true)}` : ""}</span>` : "", fr.join(""), want.length ? `<span class="ft">${esc(want.join(", "))} want${want.length === 1 ? "s" : ""} it</span>` : ""].filter(Boolean).join("");
     return { seen, onMine, tags };
   };
   const row = (s, m, i) => { const st = status(s, m);
@@ -965,7 +976,6 @@ function acceptSug(s, g) {
   act("acc", { sg: g.id, v: 1 }, { to: [g.a], title: `${me.name} saved ${g.m.n}`, body: `Your recommendation is on ${me.name}'s watchlist.` });
   M.toast(`${g.m.n} is on your watchlist.`);
 }
-const whoLabel = (s, g) => g.to.includes("*") ? "everyone" : sugTo(s, g).map(id => id === me.id ? "you" : s.members.get(id)?.name || "someone").join(", ");
 
 function calEvents(s, mode) {
   const ev = {};
@@ -1270,9 +1280,10 @@ function wlCard(s, cands, wlMode) {
     const l = provCache[key(w.m)]?.l || [], mp = l.filter(p => svc.has(p.id)), pv = (mp.length ? mp : l)[0];
     const mx = sawMap(s, w.m)?.get(me.id), mineSaw = !!mx?.v && (!mx.m || key(mx.m) === key(w.m)), n = w.adders.size;
     if (wlMode === "mine" || wlMode === "club") { const r = rateOf(w.m), g = genreOf(w.m), fr = wlMode === "club" ? [...w.adders.entries()].filter(([id]) => id !== me.id).map(([, nm]) => nm) : [];
+      const tipBy = wlMode === "mine" ? [...new Set(s.sugs.filter(x => x.a !== me.id && key(x.m) === key(w.m) && sugTo(s, x).includes(me.id)).map(x => s.members.get(x.a)?.name || x.by))] : [];
       return `<button class="wl-row" data-open="${esc(key(w.m))}" aria-label="${esc(w.m.n)}">${poster(w.m.p, "w92")}<span class="body"><b>${esc(w.m.n)}${w.m.y ? ` <small>${esc(w.m.y)}</small>` : ""}</b>
         <small class="hint">${[isTv(w.m) ? "Series" : "", g && g !== "Other" ? g : ""].filter(Boolean).map(esc).join(" · ")}${fr.length ? `${isTv(w.m) || (g && g !== "Other") ? " · " : ""}${esc(fr.join(", "))}` : n > 1 ? `${isTv(w.m) || (g && g !== "Other") ? " · " : ""}${n} want it` : ""}</small>
-        <span class="wl-rb">${r ? rateRing(r) : ""}${pv ? `<img class="row-prov${mp.length ? " mine" : ""}" src="${M.IMG}w92${esc(pv.logo)}" alt="${esc(pv.n)}" title="${esc(pv.n)}">` : ""}${mineSaw ? `<i class="row-ok">✓ seen</i>` : ""}</span></span></button>`; }
+        ${tipBy.length ? `<span class="rec-badge wl-tip">👍 Tip from ${esc(tipBy.join(" & "))}</span>` : ""}<span class="wl-rb">${r ? rateRing(r) : ""}${pv ? `<img class="row-prov${mp.length ? " mine" : ""}" src="${M.IMG}w92${esc(pv.logo)}" alt="${esc(pv.n)}" title="${esc(pv.n)}">` : ""}${mineSaw ? `<i class="row-ok">✓ seen</i>` : ""}</span></span></button>`; }
     return `<button class="wl-tile" data-open="${esc(key(w.m))}" aria-label="${esc(w.m.n)}">${poster(w.m.p, "w342")}
       ${pv ? `<img class="tile-prov${mp.length ? " mine" : ""}" src="${M.IMG}w92${esc(pv.logo)}" alt="${esc(pv.n)}" title="${esc(pv.n)}">` : ""}
       ${mineSaw ? `<i class="tile-ok" aria-label="You watched it">✓</i>` : ""}${isTv(w.m) ? `<i class="tile-tv">Series</i>` : ""}
@@ -1335,7 +1346,7 @@ function soonHtml(s) {
     const head = mo !== lastMo ? `<h5 class="mw-mo">${esc(fmtDay(f.d, "mo"))}${f.d.slice(0, 4) !== today.slice(0, 4) ? " " + f.d.slice(0, 4) : ""}</h5>` : ""; lastMo = mo;
     return `${head}<button class="wl-row pop-row" data-open="${esc(key(m))}" aria-label="${esc(m.n)}"><span class="pop-rk soon-d"><b>${+f.d.slice(8)}</b><small>${esc(fmtDay(f.d, "wd"))}</small></span>${poster(m.p, "w92")}<span class="body"><b>${esc(m.n)}</b>
       <small class="hint">${esc([genreOf(m) !== "Other" ? genreOf(m) : "", (n => n ? `${n} want it` : "")(s.wl.get(key(m))?.adders.size || 0)].filter(Boolean).join(" · "))}</small>
-      <span class="wl-rb">${mine ? `<i class="row-ok">On your list</i>` : ""}</span></span></button>`; }).join("")}</div>`;
+      <span class="wl-rb">${sawIt(s, m) ? `<i class="row-ok">✓ seen</i>` : mine ? `<i class="row-ok">On your list</i>` : ""}</span></span></button>`; }).join("")}</div>`;
 }
 // ---------- Popular: this week's most popular films (TMDB trending), with who in the club wants or saw them ----------
 let popGenFor = null, popList = null, popBusy = false, popType = "movie", popSort = "pop";
@@ -1594,11 +1605,14 @@ function openTitle(s, m, focusSuggest) {
     ${(() => { const pv = s.sawPrev[sk]?.get(me.id), cur = s.saw[sk]?.get(me.id); if (!pv || (cur?.v && (!pv.x || cur.x === pv.x) && (!pv.d || cur.d === pv.d) && (!pv.s || cur.s === pv.s))) return "";
       return `<button class="chip ts-restore" data-tsrestore>↺ Bring back your earlier log${pv.m?.y ? ` of ${esc(pv.m.n)} (${esc(pv.m.y)})` : ""}${pv.d ? ` · ${esc(pv.d)}` : ""}${pv.s ? ` · ${starStr(pv.s, true)}` : ""}${pv.x ? ` · “${esc(pv.x.slice(0, 50))}”` : ""}</button>`; })()}
     <div class="ts-acts">
-      ${others.length ? `<button class="ts-act" id="tsSugOpen"><span>👍</span>Recommend to club</button>` : ""}
+      ${others.length ? `<button class="ts-act${sugs.some(g => g.a === me.id) ? " on" : ""}" id="tsSugOpen"><span>👍</span>${sugs.some(g => g.a === me.id) ? "Recommended ✓" : "Recommend to club"}</button>` : ""}
       <button class="ts-act" data-tspost><span>📸</span>Post</button>
       <a class="ts-act" href="${esc(imdbUrl(m))}" target="_blank" rel="noopener"><span>🔗</span>IMDb</a>
       <button class="ts-act" data-tsmore><span>⋯</span>More</button>
     </div>
+    ${(() => { const mineG = sugs.filter(g => g.a === me.id), by = [...new Map(forMe.map(g => [g.a, g])).values()]; if (!by.length && !mineG.length) return "";
+      const st = by.some(g => accAt(s, g, me.id)) || wl?.adders.has(me.id), saw = by.length && !sugOpen(s, by[0], me.id);
+      return `<div class="sug-due"><span class="rec-badge">👍 Tip</span> ${by.length ? `from <b>${esc(by.map(g => s.members.get(g.a)?.name || g.by).join(" & "))}</b>${saw ? " · you watched it" : st ? " · ✓ on your watchlist" : ""}` : ""}${mineG.length ? `${by.length ? "<br>" : ""}You recommended this to the club · <button class="link" data-sugdrop="${esc(mineG.map(g => g.id).join(","))}">take back</button>` : ""}</div>`; })()}
     <div class="ts-fix" hidden>${isTv(m) ? `<div class="ts-seasons"><small class="hint">Loading seasons…</small></div>` : ""}<div class="ts-fixrow"><button class="chip" data-tsfix>✎ Wrong match? Pick the right one</button>${m.t === "tv" ? `<button class="chip" data-tsfilm>${isTv(m) ? "🎬 It's a film" : "📺 It's a series"}</button>` : ""}</div></div>
 
     ${wl && [...wl.adders.keys()].some(a => a !== me.id) ? `<small class="hint">On ${esc([...wl.adders.entries()].filter(([a]) => a !== me.id).map(([, n]) => n).join(", "))}'s list</small>` : ""}
@@ -1620,8 +1634,6 @@ function openTitle(s, m, focusSuggest) {
       const n = rs.length + talk.length;
       return `<h4 class="wl-sec">Reviews &amp; talk <i>${n || ""}</i></h4><div class="ts-talk">${rs.map(rev).join("")}${loose.length ? `<div class="tk-chat">${loose.map(msg).join("")}</div>` : ""}${n ? "" : empty("💬", "No reviews yet.", "Be the first to say what you thought.")}</div>`; })()}
     <div class="say"><input type="text" id="tsSay" maxlength="600" placeholder="Add a comment…" enterkeyhint="send"><button class="primary" id="tsSend">Send</button></div>
-    ${forMe.map(g => `<div class="sug-due">Recommended by ${esc(g.by)}${!sugOpen(s, g, me.id) ? " · you watched it" : accAt(s, g, me.id) ? " · ✓ on your watchlist" : ` <button class="primary acc-btn" data-acc="${esc(g.id)}">＋ Add to my watchlist</button>`}</div>`).join("")}
-    ${sugs.length ? `<small class="hint">${sugs.map(g => `${g.a === me.id ? "You" : esc(g.by)} → ${esc(whoLabel(s, g))}${g.a === me.id ? ` <button class="link" data-sugdrop="${esc(g.id)}">remove</button>` : ""}`).join(" · ")}</small>` : ""}
     <button id="tsClose">Close</button></div></div>`);
   document.body.appendChild(bg); titleSheet = bg;
   titleInfo(m).then(i => {
@@ -1666,7 +1678,9 @@ function openTitle(s, m, focusSuggest) {
   bg.querySelector("[data-tspost]")?.addEventListener("click", () => { const x = s.saw[sk]?.get(me.id); bg.remove(); titleSheet = null; M.open(m.t, m.i, m.n, x?.v ? { rating: x.s ? x.s * 2 : null, take: x.x || "" } : {}); });
   bg.querySelector("[data-tsfilm]")?.addEventListener("click", () => { const f = isTv(m); act("film", { from: key(m), v: f ? 1 : 0 }); M.toast(`${m.n} now shows as a ${f ? "film" : "series"} for everyone.`); bg.remove(); });
   const reopen = () => setTimeout(() => { if (!bg.isConnected) return; close(); openTitle(derive(active().id), m); }, 80);
-  bg.querySelector("[data-tslist]")?.addEventListener("click", () => { const on = !!wl?.adders.has(me.id); act(on ? "wldrop" : "wl", { m }); M.toast(on ? `${m.n} removed from your list.` : `${m.n} added to your list.`); reopen(); });
+  bg.querySelector("[data-tslist]")?.addEventListener("click", () => { const on = !!wl?.adders.has(me.id), tip = !on && forMe.find(g => sugOpen(s, g, me.id) && !accAt(s, g, me.id));
+    if (tip) { acceptSug(s, tip); reopen(); return; } // adding a friend's tip also tells them you saved it
+    act(on ? "wldrop" : "wl", { m }); M.toast(on ? `${m.n} removed from your list.` : `${m.n} added to your list.`); reopen(); });
   bg.querySelector("[data-tsw]")?.addEventListener("click", () => { if (titleSheet === bg) titleSheet = null; openReview(s, sk, m, { host: bg }); });
   bg.querySelector("[data-tsnow]")?.addEventListener("click", () => { if (titleSheet === bg) titleSheet = null; openReview(s, sk, m, { host: bg, log: true, now: true }); });
   bg.querySelector("[data-tsold]")?.addEventListener("click", () => { if (titleSheet === bg) titleSheet = null; openReview(s, sk, m, { host: bg, old: true }); });
@@ -2169,7 +2183,7 @@ function leadersHtml(s) {
     { e: "😇", g: "r", t: "Softie", d: "Highest average rating (3+ ratings)", v: id => (rated[id] || []).length >= 3 ? +avg(rated[id]).toFixed(2) : 0, fmt: v => sc10(v) },
     { e: "😈", g: "r", t: "Harshest critic", d: "Lowest average rating (3+ ratings)", v: id => (rated[id] || []).length >= 3 ? +avg(rated[id]).toFixed(2) : 0, low: true, fmt: v => sc10(v) },
     { e: "🎯", g: "s", t: "Best taste", d: "Their recommendations that friends then watched", v: id => landed[id] || 0, u: "landed" },
-    { e: "📣", g: "s", t: "Top recommender", d: "Recommendations sent", v: id => sugY.filter(g => g.a === id).length, u: "sent" },
+    { e: "👍", g: "s", t: "Top recommender", d: "Recommendations sent", v: id => sugY.filter(g => g.a === id).length, u: "sent" },
     { e: "👍", g: "s", t: "Open mind", d: "Recommendations saved to their watchlist", v: id => accepted[id] || 0, u: "saved" },
     { e: "🏃", g: "s", t: "Quickest to watch", d: "Fastest average from recommendation to watched (2+)", v: id => (speed[id] || []).length >= 2 ? +avg(speed[id]).toFixed(1) : 0, low: true, fmt: v => v < 1 ? "same day" : `${v.toFixed(1)} days` },
     { e: "💬", g: "c", t: "Chatterbox", d: "Comments on titles", v: id => talk[id] || 0, u: "comments" },
@@ -2200,7 +2214,7 @@ function leadersHtml(s) {
       const ms = [...MS].reverse().find(n => logged >= n) || 0, next = MS.find(n => n > logged);
       return { id, b: wins[id] || [], cur, ms, next, logged, n: W[id]?.length || 0 }; })
       .filter(r => r.b.length || r.cur || r.ms || r.n).sort((a, b) => b.b.length - a.b.length || b.n - a.n || b.cur - a.cur);
-    if (!rows.length) return `<p class="hint">Nobody has logged anything for ${ldYear} yet. Tap Watched? on a title to get on the board.</p>`;
+    if (!rows.length) return `<p class="hint">Nobody has logged anything for ${ldYear} yet. Tap ＋ Add or "I just watched this" on a title to get on the board.</p>`;
     let rank = 0, prev = -1; const rk = rows.map((r, i) => { if (r.b.length !== prev) { rank = i + 1; prev = r.b.length; } return rank; }); rank = 0; prev = -1;
     // The top 3 on a podium (2nd · 1st · 3rd), everyone else in the list below.
     const pod = rows.length > 1 ? rows.slice(0, 3) : [], col = id => id === me.id ? "#ffd400" : frCol(s, id);
@@ -2208,11 +2222,11 @@ function leadersHtml(s) {
       return `<div class="pd p${k}${r.id === me.id ? " me" : ""}"><span class="pd-av" style="--c:${col(r.id)}">${esc((r.id === me.id ? me.name : nm(r.id))[0] || "?").toUpperCase()}${k === 1 ? `<i>👑</i>` : ""}</span><b>${esc(nm(r.id))}</b><small>${r.n} watched${r.cur ? ` · 🔥${r.cur}` : ""}</small><div class="pd-step"><span>${["🥇", "🥈", "🥉"][k - 1] || k}</span><b>${r.b.length}</b><small>badge${r.b.length === 1 ? "" : "s"}</small></div></div>`; }).join("")}</div>` : "";
     return podium + `<ol class="ld-stand">${rows.map((r, i) => { if (r.b.length !== prev) { rank = i + 1; prev = r.b.length; } if (i < pod.length) return "";
       return `<li class="r${rank}${r.id === me.id ? " me" : ""}"><span class="ld-r">${["🥇", "🥈", "🥉"][rank - 1] || rank}</span>
-        <span class="ld-n"><b>${esc(nm(r.id))}</b><small>${r.n} watched in ${ldYear}${r.cur ? ` · 🔥 ${r.cur} week${r.cur === 1 ? "" : "s"} in a row` : ""}${r.ms ? ` · 🎯 ${r.ms}+` : ""}${r.next ? ` · ${r.next - r.logged} to ${r.next}` : ""}</small>${r.b.length ? `<small class="ld-bd">${r.b.join(" ")}</small>` : ""}</span>
+        <span class="ld-n"><b>${esc(nm(r.id))}</b><small>${r.n} watched in ${ldYear}${r.cur ? ` · 🔥 ${r.cur} week${r.cur === 1 ? "" : "s"} in a row` : ""}${r.ms ? ` · 🎯 ${r.ms}+` : ""}${r.next ? ` · ${r.next - r.logged} more to 🎯 ${r.next}` : ""}</small>${r.b.length ? `<small class="ld-bd">${r.b.join(" ")}</small>` : ""}</span>
         <span class="ld-v"><b>${r.b.length}</b><small>badge${r.b.length === 1 ? "" : "s"}</small></span></li>`; }).join("")}</ol>
       <small class="hint">A badge for every category you lead. Prizes at the end of the year.</small>`;
   })();
-  const G = [["w", "🎬 Watching"], ["r", "⭐ Ratings & reviews"], ["s", "📣 Recommendations"], ["c", "💬 Chat"]];
+  const G = [["w", "🎬 Watching"], ["r", "⭐ Ratings & reviews"], ["s", "👍 Recommendations"], ["c", "💬 Chat"]];
   const board = `<div class="fr-card"><h4 class="ld-sec">Standings</h4>${standings}</div>
     ${(() => { // the 5 busiest categories up front, everything else folded away
       const ord = [...done].sort((a, b) => b.n - a.n || G.findIndex(([g]) => g === a.c.g) - G.findIndex(([g]) => g === b.c.g)), top5 = ord.slice(0, 5), rest = ord.slice(5);
@@ -2226,6 +2240,7 @@ function leadersHtml(s) {
     ${ldPane === "wrap" ? wrap : board}`;
 }
 function bindLeaders() {
+  requestAnimationFrame(fitPicks);
   lead.querySelectorAll("[data-wrapshare]").forEach(b => b.onclick = () => shareWrap(b.dataset.wrapshare));
   lead.querySelectorAll("[data-ldp]").forEach(b => b.onclick = () => { ldPane = b.dataset.ldp; LS.set("marqueeLdPane", ldPane); lead.innerHTML = leadersHtml(lastState); bindLeaders(); });
   lead.querySelectorAll("[data-wrapv]").forEach(b => b.onclick = () => { wrapPane = b.dataset.wrapv; lead.innerHTML = leadersHtml(lastState); bindLeaders(); });
@@ -2285,7 +2300,7 @@ const navTab = () => document.querySelectorAll("#nav [data-ct]").forEach(b => b.
 document.addEventListener("marquee:view", () => setTimeout(navTab, 0));
 addEventListener("marquee-auth", () => { if (view && !view.hidden) renderClub(); });
 document.addEventListener("marquee:clubtab", e => { setClubTab(e.detail); render(); });
-function setClubTab(t) { clubTab = t; setTimeout(navTab, 0); try { sessionStorage.setItem("marqueeClubTab", t); } catch {} view.dataset.tab = t; view.querySelectorAll("[data-ct]").forEach(b => b.setAttribute("aria-selected", b.dataset.ct === t)); $("cbGear")?.classList.toggle("on", t === "set"); window.scrollTo({ top: 0 }); }
+function setClubTab(t) { clubTab = t; setTimeout(navTab, 0); try { sessionStorage.setItem("marqueeClubTab", t); } catch {} view.dataset.tab = t; view.querySelectorAll("[data-ct]").forEach(b => b.setAttribute("aria-selected", b.dataset.ct === t)); $("cbGear")?.classList.toggle("on", t === "set"); window.scrollTo({ top: 0 }); requestAnimationFrame(fitPicks); }
 // First visit: four tips that point at the three columns (or the phone tabs) and the Log button. Shown once per device.
 const TOUR = [
   { tab: "mine", a: '[data-mwv="list"]', t: "See what you and your friends watched, and what they recommend you." },
@@ -2354,7 +2369,7 @@ function renderClub() {
       .map(([k, l, dot]) => `<button role="tab" data-ct="${k}" aria-selected="${clubTab === k}"${dot ? ' class="dot"' : ""}>${l}</button>`).join("")}</div>
     <div class="ccol c0"><h2 class="col-title">Club</h2>    ${(() => { const nNew = sugForMe(s).filter(g => !accAt(s, g, me.id)).length, nW = myWatched(s, me.id).filter(w => +w.d.slice(0, 4) === new Date().getFullYear()).length;
       if (mwPane === "pop" || mwPane === "old" || mwPane === "fy") mwPane = "list"; if (lsPane === "ch") lsPane = "mine";
-      return `<div class="fr-card" data-tab="mine">${loginNudge()}${pulpPick([["list", nNew ? `👍 ${nNew} new tip${nNew === 1 ? "" : "s"}` : `${nW} in ${new Date().getFullYear()}`, "Wall", nNew], ["ch", (nb => nb ? `🏅 ${nb} badge${nb === 1 ? "" : "s"}` : `${allLists(s).length} lists`)(allLists(s).filter(l => listProg(s, l).done).length), "Checklists"]], mwPane, "data-mwv")}
+      return `<div class="fr-card" data-tab="mine">${loginNudge()}${pulpPick([["list", nNew ? `👍 ${nNew} new` : `${nW} in ${new Date().getFullYear()}`, "Wall", nNew], ["ch", (nb => nb ? `🏅 ${nb} badge${nb === 1 ? "" : "s"}` : `${allLists(s).length} list${allLists(s).length === 1 ? "" : "s"}`)(allLists(s).filter(l => listProg(s, l).done).length), "Checklists"]], mwPane, "data-mwv")}
       ${mwPane === "ch" ? `<div id="listsView"></div>` : `${chalBar(s)}${forYouCard(s, "tips")}${myWatchedCard(s)}`}</div>`; })()}
     </div><div class="ccol c1"><h2 class="col-title">Library</h2>
     ${(() => { const nf = [...s.wl.values()].filter(w => [...w.adders.keys()].some(id => id !== me.id) && !sawIt(s, w.m) && !Object.values(s.picks).some(p => key(p) === key(w.m))).length;
@@ -2362,7 +2377,7 @@ function renderClub() {
       <input type="file" id="wlFile" accept=".csv,.zip,text/csv,application/zip" hidden>
       ${lsPane === "old" ? `<div id="wlCardOld">${seenBeforeCard(s)}</div>` : wlCard(s, cands, lsPane)}</div>`; })()}
     </div><div class="ccol c2"><h2 class="col-title">Explore</h2>
-    <div class="fr-card" data-tab="weekly">${pulpPick([["pop", "This week", "Popular"], ["gent", ghentList ? `${ghentList.length} worth seeing` : "Cinemas", "In Ghent"], ["soon", soonList ? `${soonList.l.filter(f => f.d > iso(new Date())).length} films` : "Release dates", "Coming soon"]], rtPane, "data-rtv", true)}
+    <div class="fr-card" data-tab="weekly">${pulpPick([["pop", "This week", "Popular"], ["gent", ghentList ? `${ghentList.length} film${ghentList.length === 1 ? "" : "s"}` : "Cinemas", "In Ghent"], ["soon", soonList ? `${soonList.l.filter(f => f.d > iso(new Date())).length} films` : "Upcoming", "Coming soon"]], rtPane, "data-rtv", true)}
       ${rtPane === "gent" ? ghentHtml(s) : rtPane === "soon" ? soonHtml(s) : popHtml(s)}</div>
     </div>
 
@@ -2394,6 +2409,7 @@ function renderClub() {
   bindCinema(s);
   bindCal(s, calH, "home"); bindCineDay(s);
   bindWl(s, cands);
+  requestAnimationFrame(fitPicks);
   setTimeout(() => scheduleDigest(s, c), 0);
   document.querySelectorAll("[data-sbs]").forEach(b => b.onclick = () => { sbSort = b.dataset.sbs; LS.set("marqueeSbSort", sbSort); renderClub(); });
   document.querySelectorAll("[data-sbt]").forEach(b => b.onclick = () => { sbType = b.dataset.sbt; renderClub(); });
@@ -2558,7 +2574,7 @@ function seenBeforeCard(s) {
   const groupOf = w => sbSort === "year" ? String(w.m.y || "Unknown year") : sbSort === "rate" ? (w.s ? starStr(w.s, true) : "Not rated by you") : sbSort === "genre" ? genreOf(w.m) || "Loading…"
     : sbSort === "recent" ? (w.d ? new Date(w.d + "T12:00").toLocaleDateString(undefined, { month: "long", year: "numeric" }) : "Seen before, no date") : (/^[a-z]/i.test(w.m.n) ? w.m.n[0].toUpperCase() : "#");
   const row = w => { const dt = w.d ? new Date(w.d + "T12:00") : null;
-    return `<div class="mw-i" data-open="${esc(key(w.m))}">${dt ? `<span class="mw-d"><b>${dt.getDate()}</b><small>${esc(dt.toLocaleDateString(undefined, { month: "short" }))}${dt.getFullYear() !== new Date().getFullYear() ? ` ’${String(dt.getFullYear()).slice(2)}` : ""}</small></span>` : ""}${poster(w.m.p, "w92")}<div class="body"><b>${esc(w.m.n)}${w.m.y ? ` <small>${esc(w.m.y)}</small>` : ""}${isTv(w.m) ? ` <span class="tv-tag">${w.ss.length ? esc(ssLabel(w.ss)) : "Series"}</span>` : ""}</b>${w.s ? `<span class="stars">${starStr(w.s)}</span>` : ""}${w.x ? `<small class="hint">“${esc(w.x)}”</small>` : ""}</div></div>`; };
+    return `<div class="mw-i" data-open="${esc(key(w.m))}">${dt ? `<span class="mw-d"><b>${dt.getDate()}</b><small>${esc(dt.toLocaleDateString(undefined, { month: "short" }))}${dt.getFullYear() !== new Date().getFullYear() ? ` ’${String(dt.getFullYear()).slice(2)}` : ""}</small></span>` : `<span class="mw-d" title="No date"><b>·</b></span>`}${poster(w.m.p, "w92")}<div class="body"><b>${esc(w.m.n)}${w.m.y ? ` <small>${esc(w.m.y)}</small>` : ""}${isTv(w.m) ? ` <span class="tv-tag">${w.ss.length ? esc(ssLabel(w.ss)) : "Series"}</span>` : ""}</b>${w.s ? `<span class="stars">${starStr(w.s)}</span>` : ""}${w.x ? `<small class="hint">“${esc(w.x)}”</small>` : ""}</div></div>`; };
   let last = null; const groups = [];
   for (const w of list) { const g = groupOf(w); if (g !== last) { groups.push([g, []]); last = g; } groups[groups.length - 1][1].push(w); }
   if (sbSort === "genre") { const m = new Map(); for (const [g, ws] of groups) m.set(g, [...(m.get(g) || []), ...ws]); groups.length = 0; groups.push(...[...m].sort((a, b) => (a[0] === "Loading…") - (b[0] === "Loading…") || b[1].length - a[1].length)); }
@@ -2612,9 +2628,9 @@ function myWatchedCard(s) {
     const bar = `<div class="mw-rx">${RX.map(e => `<button class="${myRx === e ? "on" : ""}" data-rx="${esc(it.sk)}" data-e="${e}" aria-label="React ${e}">${e}${cnt(e) ? `<i>${cnt(e)}</i>` : ""}</button>`).join("")}<button data-rxtalk="${esc(key(it.m))}" aria-label="Reply">💬${talkN ? `<i>${talkN}</i>` : ""}</button></div>`;
     const gs = recBy.get(key(it.m)) || [], g0 = gs[0], onList = g0 && (gs.some(g => accAt(s, g, me.id)) || s.wl.get(key(it.m))?.adders.has(me.id));
     const recLine = g0 ? `<div class="mw-ppl"><span class="rec-badge">👍 Tip from ${esc(gs.map(g => s.members.get(g.a)?.name || g.by).join(" & "))}</span></div>${it.only ? `<small class="hint">Not logged as watched yet</small>` : ""}` : "";
-    const recAct = !g0 || sawAt(s, it.m, me.id) ? "" : onList ? `<span class="fd-act"><i class="row-ok">✓ On your list</i></span>` : `<span class="fd-act"><button class="acc-btn" data-acc="${esc(g0.id)}">＋ Watchlist</button></span>`;
-    if (it.only) return `${head}<div class="mw-i fd-rec" data-open="${esc(key(it.m))}"><span class="mw-d"><b>${+it.d.slice(8)}</b><small>${esc(fmtDay(it.d, "wd"))}</small></span>${poster(it.m.p, "w92")}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${isTv(it.m) ? ` <span class="tv-tag">Series</span>` : ""}</b>${recLine}${bar}</div>${recAct}</div>`;
-    return `${head}<div class="mw-i${g0 ? " fd-rec" : ""}" data-open="${esc(key(it.m))}"><span class="mw-d"><b>${+it.d.slice(8)}</b><small>${esc(fmtDay(it.d, "wd"))}</small></span>${poster(it.m.p, "w92")}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${isTv(it.m) ? ` <span class="tv-tag">${it.ss ? esc(ssLabel(it.ss)) : "Series"}</span>` : ""}${it.rw ? ` <span class="rw-tag">↻ ${it.rw === 1 ? "rewatch" : `${it.rw + 1}th watch`}</span>` : ""}</b>${chips ? `<div class="mw-ppl">${chips}</div>` : ""}${recLine}${revs}${bar}</div>${recAct}</div>`;
+    const recAct = !g0 || sawAt(s, it.m, me.id) ? "" : onList ? `<div class="fd-act"><i class="row-ok">✓ On your list</i></div>` : `<div class="fd-act"><button class="acc-btn" data-acc="${esc(g0.id)}">＋ Watchlist</button></div>`;
+    if (it.only) return `${head}<div class="mw-i fd-rec" data-open="${esc(key(it.m))}"><span class="mw-d"><b>${+it.d.slice(8)}</b><small>${esc(fmtDay(it.d, "wd"))}</small></span>${poster(it.m.p, "w92")}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${isTv(it.m) ? ` <span class="tv-tag">Series</span>` : ""}</b>${recLine}${recAct}${bar}</div></div>`;
+    return `${head}<div class="mw-i${g0 ? " fd-rec" : ""}" data-open="${esc(key(it.m))}"><span class="mw-d"><b>${+it.d.slice(8)}</b><small>${esc(fmtDay(it.d, "wd"))}</small></span>${poster(it.m.p, "w92")}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${isTv(it.m) ? ` <span class="tv-tag">${it.ss ? esc(ssLabel(it.ss)) : "Series"}</span>` : ""}${it.rw ? ` <span class="rw-tag">↻ ${it.rw === 1 ? "rewatch" : `${it.rw + 1}th watch`}</span>` : ""}</b>${chips ? `<div class="mw-ppl">${chips}</div>` : ""}${recLine}${recAct}${revs}${bar}</div></div>`;
   }).join(""); };
   const typeSeg = mixed ? `<div class="seg mw-type">${[["all", "All"], ["movie", "Films"], ["tv", "Series"]].map(([k, l]) => `<button class="${k === mwType ? "on" : ""}" data-mwt="${k}">${l}</button>`).join("")}</div>` : "";
   return `<div id="mwCard">
@@ -2686,12 +2702,12 @@ function openReview(s, sk, m0, opts = {}) {
     act("saw", { sk, v: 1, ...(Object.keys(sr).length ? { sr } : {}), ...(rw ? { rw: 1 } : {}), ...(old ? { old: 1 } : keepUndated ? (prev.imp ? { imp: 1 } : {}) : { d }), ...(picked.size ? { ss } : {}), ...(sc ? { s: sc } : {}), ...(x ? { x } : {}), ...(m ? { m: { t: m.t, i: m.i, n: m.n, y: m.y, p: m.p } } : {}) }, news);
     // Cancel my "Still on for…?" nudges for this title: an empty recipient list makes the sender drop it.
     for (const g of s.sugs.filter(g => skOf(g.m) === sk && accAt(s, g, me.id))) window.MarqueePush?.send({ to: [], id: `acc_${g.id}_${me.id}`.replace(/[^\w]/g, "").slice(0, 60), title: "-", body: "" });
-    // Recommend: it lands in everyone else's For you as a suggestion to accept.
+    // Recommend: it goes to the whole club, as a 👍 tip on everyone's wall.
     if (rec && m) {
-      const s2 = derive(active().id), all = recTo.has("*"), to = all ? ["*"] : [...recTo];
-      const others = (all ? realIds(s2) : to.filter(id => !id.startsWith("demo_"))).filter(id => id !== me.id && !s2.saw[sk]?.get(id)?.v);
+      const s2 = derive(active().id), to = ["*"];
+      const others = realIds(s2).filter(id => id !== me.id && !s2.saw[sk]?.get(id)?.v);
       act("sug", { m, to, d: iso(new Date()), wk: 0 }, others.length ? { to: others, title: `${me.name} recommends ${m.n}${sc ? " " + starStr(sc, true) : ""}`, body: x || "Watched it and says you should too." } : null);
-      M.toast(`Recommended ${m.n} to ${all ? "all your friends" : to.map(id => s2.members.get(id)?.name).join(", ")}.`);
+      M.toast(`Recommended ${m.n} to the club.`);
     }
     if (m && (sc || x) && !old) {
       const t = el(`<div class="post-offer"><span>Saved. Share it on Instagram?</span><button class="primary">Make a post</button><button class="link" aria-label="No thanks">✕</button></div>`);
