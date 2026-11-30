@@ -605,7 +605,7 @@ function activity(s, clubId) {
     const m = tOf(e), who = e.n || s.members.get(e.a)?.name || "Someone";
     // Only what is aimed at you: logs and chatter already show on the wall.
     if (false) ;
-    else if (e.k === "rx" && e.e && m && s.saw[e.sk]?.get(me.id)?.v) out.push({ t: e.t, who, m, ic: e.e, txt: `reacted to your <b>${esc(m.n)}</b>` });
+    else if (e.k === "rx" && e.e && m && (s.saw[e.sk]?.get(me.id)?.v || s.sugs.some(g => g.a === me.id && key(g.m) === key(m)))) out.push({ t: e.t, who, m, ic: e.e, txt: `reacted to your <b>${esc(m.n)}</b>` });
     else if (e.k === "say" && m && e.sk && (s.saw[e.sk]?.get(me.id)?.v || (s.talk[e.sk] || []).some(x => x.a === me.id))) out.push({ t: e.t, who, m, ic: "💬", txt: `on <b>${esc(m.n)}</b>`, x: e.x });
     else if (e.k === "sug" && m && (e.to || []).some(id => id === "*" || id === me.id)) out.push({ t: e.t, who, m, ic: "📣", txt: `recommends <b>${esc(m.n)}</b> to ${(e.to || []).includes("*") ? "everyone" : "you"}` });
     else if (e.k === "list" && !e.pt) out.push({ t: e.t, who, ic: "📋", txt: `shared a list: <b>${esc(e.name || "a list")}</b>`, list: e.lid });
@@ -2406,7 +2406,7 @@ function renderClub() {
   document.querySelectorAll("[data-mwtsel]").forEach(x => x.onchange = () => { mwType = x.value; renderClub(); });
   document.querySelectorAll("[data-mwe]").forEach(b => b.onclick = () => { mwWho = b.dataset.mwe; renderClub(); });
   document.querySelectorAll("[data-mwt]").forEach(b => b.onclick = () => { mwType = b.dataset.mwt; renderClub(); });
-  document.querySelectorAll("[data-rx]").forEach(b => b.onclick = e => { e.stopPropagation(); const sk = b.dataset.rx, m = titleBySk(lastState, sk); if (m) react(lastState, sk, m, b.dataset.e); });
+  document.querySelectorAll("[data-rx]").forEach(b => b.onclick = e => { e.stopPropagation(); const sk = b.dataset.rx, m = titleBySk(lastState, sk) || findTitle(lastState, b.closest("[data-open]")?.dataset.open); if (m) react(lastState, sk, m, b.dataset.e); });
   document.querySelectorAll("[data-rxtalk]").forEach(b => b.onclick = e => { e.stopPropagation(); openTitleByKey(lastState, b.dataset.rxtalk); setTimeout(() => { const t = document.querySelector("#tsSay"); t?.scrollIntoView({ block: "center" }); t?.focus(); }, 300); });
   document.querySelectorAll("[data-mwrate]").forEach(b => b.onclick = e => { e.stopPropagation(); const sk = b.dataset.mwrate, m = titleBySk(lastState, sk); if (m) quickRate(sk, m); });
   document.querySelectorAll("[data-mwysel]").forEach(x => x.onchange = () => { mwYear = +x.value; mwAll = false; renderClub(); });
@@ -2527,8 +2527,9 @@ function quickRate(sk, m) {
 }
 function react(s, sk, m, emo) {
   const mine = s.rx[sk]?.get(me.id), e = mine === emo ? "" : emo;
-  const to = [...(s.saw[sk]?.entries() || [])].filter(([id, x]) => x.v && id !== me.id).map(([id]) => id);
-  act("rx", { sk, e }, e && to.length ? { to, title: `${me.name} ${e} ${m.n}`, body: `Reacted to your log of ${m.n}.` } : null);
+  let to = [...(s.saw[sk]?.entries() || [])].filter(([id, x]) => x.v && id !== me.id).map(([id]) => id);
+  if (!to.length) to = [...new Set(s.sugs.filter(g => g.a !== me.id && key(g.m) === key(m)).map(g => g.a))]; // a tip nobody logged yet: tell whoever recommended it
+  act("rx", { sk, e }, e && to.length ? { to, title: `${me.name} ${e} ${m.n}`, body: s.saw[sk]?.get(to[0])?.v ? `Reacted to your log of ${m.n}.` : `Reacted to your tip: ${m.n}.` } : null);
 }
 function myWatched(s, who = me.id) { const c = (s._mw ||= new Map()); if (!c.has(who)) c.set(who, myWatched0(s, who)); return c.get(who); }
 function myWatched0(s, who) {
@@ -2589,7 +2590,7 @@ function myWatchedCard(s) {
   // v241: recommendations live on the wall. A friend's tip puts a 👍 badge (and ＋ Watchlist) on that title's card; a tip nobody logged yet gets its own card.
   const recBy = new Map(); for (const g of s.sugs) if (g.a !== me.id && sugTo(s, g).includes(me.id)) { const k = key(g.m); if (!recBy.has(k)) recBy.set(k, []); if (!recBy.get(k).some(x => x.a === g.a)) recBy.get(k).push(g); }
   if (!whoName) { const have = new Set(items.map(it => key(it.m)));
-    for (const [k, gs] of recBy) { const g = gs[0]; if (have.has(k) || !sugOpen(s, g, me.id) || !(mwType === "all" || (mwType === "tv") === isTv(g.m))) continue; items.push({ sk: "rec:" + k, m: g.m, d: g.d || iso(new Date()), at: g.at || 0, ppl: new Map(), only: 1 }); }
+    for (const [k, gs] of recBy) { const g = gs[0]; if (have.has(k) || !sugOpen(s, g, me.id) || !(mwType === "all" || (mwType === "tv") === isTv(g.m))) continue; items.push({ sk: skOf(g.m), m: g.m, d: g.d || iso(new Date()), at: g.at || 0, ppl: new Map(), only: 1 }); }
     items.sort((a, b) => b.d.localeCompare(a.d) || (b.at || 0) - (a.at || 0)); }
   const rated = yearList.filter(w => w.s), avg = rated.length ? rated.reduce((a, w) => a + w.s, 0) / rated.length : 0;
   if (items.some(it => !genreCache[key(it.m)])) setTimeout(() => fillGenres(items.map(it => ({ m: it.m }))), 0);
@@ -2612,7 +2613,7 @@ function myWatchedCard(s) {
     const gs = recBy.get(key(it.m)) || [], g0 = gs[0], onList = g0 && (gs.some(g => accAt(s, g, me.id)) || s.wl.get(key(it.m))?.adders.has(me.id));
     const recLine = g0 ? `<div class="mw-ppl"><span class="rec-badge">👍 Tip from ${esc(gs.map(g => s.members.get(g.a)?.name || g.by).join(" & "))}</span></div>${it.only ? `<small class="hint">Not logged as watched yet</small>` : ""}` : "";
     const recAct = !g0 || sawAt(s, it.m, me.id) ? "" : onList ? `<span class="fd-act"><i class="row-ok">✓ On your list</i></span>` : `<span class="fd-act"><button class="acc-btn" data-acc="${esc(g0.id)}">＋ Watchlist</button></span>`;
-    if (it.only) return `${head}<div class="mw-i fd-rec" data-open="${esc(key(it.m))}"><span class="mw-d"><b>${+it.d.slice(8)}</b><small>${esc(fmtDay(it.d, "wd"))}</small></span>${poster(it.m.p, "w92")}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${isTv(it.m) ? ` <span class="tv-tag">Series</span>` : ""}</b>${recLine}</div>${recAct}</div>`;
+    if (it.only) return `${head}<div class="mw-i fd-rec" data-open="${esc(key(it.m))}"><span class="mw-d"><b>${+it.d.slice(8)}</b><small>${esc(fmtDay(it.d, "wd"))}</small></span>${poster(it.m.p, "w92")}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${isTv(it.m) ? ` <span class="tv-tag">Series</span>` : ""}</b>${recLine}${bar}</div>${recAct}</div>`;
     return `${head}<div class="mw-i${g0 ? " fd-rec" : ""}" data-open="${esc(key(it.m))}"><span class="mw-d"><b>${+it.d.slice(8)}</b><small>${esc(fmtDay(it.d, "wd"))}</small></span>${poster(it.m.p, "w92")}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${isTv(it.m) ? ` <span class="tv-tag">${it.ss ? esc(ssLabel(it.ss)) : "Series"}</span>` : ""}${it.rw ? ` <span class="rw-tag">↻ ${it.rw === 1 ? "rewatch" : `${it.rw + 1}th watch`}</span>` : ""}</b>${chips ? `<div class="mw-ppl">${chips}</div>` : ""}${recLine}${revs}${bar}</div>${recAct}</div>`;
   }).join(""); };
   const typeSeg = mixed ? `<div class="seg mw-type">${[["all", "All"], ["movie", "Films"], ["tv", "Series"]].map(([k, l]) => `<button class="${k === mwType ? "on" : ""}" data-mwt="${k}">${l}</button>`).join("")}</div>` : "";
