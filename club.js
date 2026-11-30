@@ -1513,19 +1513,22 @@ function forYouCard(s, part) {
     const ppl = out ? rec.map(id => { const open = sugOpen(s, g, id), acc = accAt(s, g, id), x = sawMap(s, g.m)?.get(id); return `<span class="mw-p" style="--c:${frCol(s, id)}"${x?.x ? ` title="${esc(x.x)}"` : ""}>${esc(s.members.get(id)?.name || "?")}${!open ? ` ✓${x?.s ? " " + starStr(x.s) : ""}` : acc ? " 👍" : ""}</span>`; }).join("")
       : `<span class="mw-p" style="--c:${frCol(s, g.a)}">From ${esc(g.by)}</span>`;
     const status = [out ? (done ? "Everyone watched it" : g.to.includes("*") ? "To everyone" : "") : "", talkN ? `💬 ${talkN}` : "", out ? `<button class="link" data-sugdrop="${esc((g.ids || [g.id]).join(","))}">take back</button>` : ""].filter(Boolean).join(" · ");
-    return `<div class="mw-i sug-row${done ? " done" : ""}" data-open="${esc(key(g.m))}"><span class="mw-d"><b>${+d.slice(8)}</b><small>${esc(new Date(d + "T12:00").toLocaleDateString(undefined, { month: "short" }))}</small></span>${poster(g.m.p, "w92")}<div class="body"><b>${esc(g.m.n)}${g.m.y ? ` <small>${esc(g.m.y)}</small>` : ""}${isTv(g.m) ? ` <span class="tv-tag">Series</span>` : ""}</b><div class="mw-ppl">${ppl}</div>${status ? `<small class="hint">${status}</small>` : ""}</div>${out ? "" : `<span class="sug-acts"><button class="acc-btn" data-acc="${esc(g.id)}">＋ Watchlist</button><button class="sug-x" data-sugdrop="${esc((g.ids || [g.id]).join(","))}" aria-label="Dismiss" title="Not for me">✕</button></span>`}</div>`;
+    return `<div class="mw-i sug-row${done ? " done" : ""}" data-open="${esc(key(g.m))}"><span class="mw-d"><b>${+d.slice(8)}</b><small>${esc(new Date(d + "T12:00").toLocaleDateString(undefined, { month: "short" }))}</small></span>${poster(g.m.p, "w92")}<div class="body"><b>${esc(g.m.n)}${g.m.y ? ` <small>${esc(g.m.y)}</small>` : ""}${isTv(g.m) ? ` <span class="tv-tag">Series</span>` : ""}</b><div class="mw-ppl">${ppl}</div>${status ? `<small class="hint">${status}</small>` : ""}</div>${out ? "" : `<span class="sug-acts">${accAt(s, g, me.id) ? `<i class="row-ok">✓ On your list</i>` : `<button class="acc-btn" data-acc="${esc(g.id)}">＋ Watchlist</button>`}<button class="sug-x" data-sugdrop="${esc((g.ids || [g.id]).join(","))}" aria-label="Dismiss" title="Not for me">✕</button></span>`}</div>`;
   };
   if (part === "sent") return sent.length ? `<div id="fySent"><div class="mw-list">${sent.map(g => row(g, true)).join("")}</div></div>` : `<p class="hint">Nothing out right now. Recommend a title from its page.</p>`;
   if (part === "sentN") return sent.length;
+  if (part === "gotN") return mine.length;
+  if (part === "got") { const all = mine.slice().sort(newest); return all.length ? `<div id="fyGot"><div class="mw-list">${all.map(g => row(g, false)).join("")}</div></div>` : `<p class="hint">Nothing waiting. When a friend recommends something, it shows up here until you watch it.</p>`; }
   const nr = newReviews(s);
   if (!nr.length && !fresh.length) return "";
   return `<div id="fyCard">
     ${nr.length ? `<div class="rev-new"><b>🎬 Your recommendations got watched</b>${nr.map(r => `<p><b>${esc(r.name)}</b> watched <b>${esc(r.m.n)}</b>${r.s ? ` <span class="stars">${starStr(r.s)}</span>` : ""}${r.x ? `<br><i>“${esc(r.x)}”</i>` : ""}</p>`).join("")}<button class="link" id="revRead">Got it</button></div>` : ""}
-    ${fresh.length ? `<h4 class="wl-sec">📣 Recommended to you <i>${fresh.length}</i></h4><div class="mw-list">${fresh.map(g => row(g, false)).join("")}</div><small class="hint fy-key">Saved ones keep the friend's coloured dot on the poster.</small>` : ""}
+    ${fresh.length ? `<h4 class="wl-sec">📣 Recommended to you <i>${fresh.length}</i></h4><div class="mw-list">${fresh.map(g => row(g, false)).join("")}</div><small class="hint fy-key">Saved ones keep the friend's coloured dot on the poster and stay in the list below.</small>` : ""}
   </div>`;
 }
-function openSentRecs() {
-  const bg = el(`<div class="sheet-bg"><div class="sheet" role="dialog" aria-label="You recommended"><h3>You recommended</h3><div class="sent-body">${forYouCard(lastState, "sent")}</div><button data-x>Close</button></div></div>`);
+function openSentRecs(part = "sent") {
+  const t = part === "got" ? "Recommended to you" : "You recommended";
+  const bg = el(`<div class="sheet-bg"><div class="sheet" role="dialog" aria-label="${t}"><h3>${t}</h3>${part === "got" ? `<small class="hint">Everything friends recommended that you haven't watched yet.</small>` : ""}<div class="sent-body" data-part="${part}">${forYouCard(lastState, part)}</div><button data-x>Close</button></div></div>`);
   document.body.appendChild(bg);
   bg.addEventListener("click", e => {
     if (e.target === bg || e.target.closest("[data-x]")) return bg.remove();
@@ -2424,8 +2427,8 @@ function renderClub() {
       .map(([k, l, dot]) => `<button role="tab" data-ct="${k}" aria-selected="${clubTab === k}"${dot ? ' class="dot"' : ""}>${l}</button>`).join("")}</div>
     <div class="ccol c0"><h2 class="col-title">My wall</h2>    ${(() => { const nW = myWatched(s, me.id).filter(w => +w.d.slice(0, 4) === new Date().getFullYear()).length;
       if (mwPane === "pop" || mwPane === "old" || mwPane === "fy") mwPane = "list"; if (lsPane === "ch") lsPane = "mine";
-      return `<div class="fr-card" data-tab="mine">${loginNudge()}${forYouCard(s)}${pulpPick([["list", `${nW} in ${new Date().getFullYear()}`, "Watched"], ["ch", (nb => nb ? `🏅 ${nb} badge${nb === 1 ? "" : "s"}` : `${allLists(s).length} lists`)(allLists(s).filter(l => listProg(s, l).done).length), "Checklists"]], mwPane, "data-mwv")}
-      ${mwPane === "ch" ? `<div id="listsView"></div>` : `${chalBar(s)}${myWatchedCard(s)}${(n => n ? `<button class="link fy-sent" id="fySentBtn">📣 You recommended ${n} title${n === 1 ? "" : "s"} · see who watched</button>` : "")(forYouCard(s, "sentN"))}`}</div>`; })()}
+      return `<div class="fr-card" data-tab="mine">${loginNudge()}${forYouCard(s)}${((g, n) => g || n ? `<div class="fy-links">${g ? `<button class="link" id="fyGotBtn">📥 Recommended to you <b>${g}</b></button>` : ""}${n ? `<button class="link" id="fySentBtn">📣 You recommended <b>${n}</b></button>` : ""}</div>` : "")(forYouCard(s, "gotN"), forYouCard(s, "sentN"))}${pulpPick([["list", `${nW} in ${new Date().getFullYear()}`, "Watched"], ["ch", (nb => nb ? `🏅 ${nb} badge${nb === 1 ? "" : "s"}` : `${allLists(s).length} lists`)(allLists(s).filter(l => listProg(s, l).done).length), "Checklists"]], mwPane, "data-mwv")}
+      ${mwPane === "ch" ? `<div id="listsView"></div>` : `${chalBar(s)}${myWatchedCard(s)}`}</div>`; })()}
     </div><div class="ccol c1"><h2 class="col-title">Library</h2>
     ${(() => { const nf = [...s.wl.values()].filter(w => [...w.adders.keys()].some(id => id !== me.id) && !sawIt(s, w.m) && !Object.values(s.picks).some(p => key(p) === key(w.m))).length;
       return `<div class="fr-card" data-tab="lists">${pulpPick([["mine", `${myWlCount(s)} to watch`, "Personal watchlist"], ["club", `${nf} title${nf === 1 ? "" : "s"}`, "Club watchlist"], ["old", (n => `${n} title${n === 1 ? "" : "s"}`)(seenBefore(s).length), "Seen before"]], lsPane, "data-lsv", true)}
@@ -2528,7 +2531,8 @@ function bind(c, s, cands, movie) {
   hist.querySelectorAll("details[data-past]").forEach(d => d.addEventListener("toggle", () => { const r = +d.dataset.past; d.open ? openPast.add(r) : openPast.delete(r); }));
   $("cbDemo")?.addEventListener("click", addDemo);
   $("revRead")?.addEventListener("click", () => { LS.set(revReadKey(c.id), now()); render(); });
-  $("fySentBtn")?.addEventListener("click", openSentRecs);
+  $("fySentBtn")?.addEventListener("click", () => openSentRecs("sent"));
+  $("fyGotBtn")?.addEventListener("click", () => openSentRecs("got"));
   view.querySelectorAll("[data-demo]").forEach(b => b.onclick = () => { b.disabled = true; addDemo(); });
   $("cbDemoOff")?.addEventListener("click", removeDemo);
   $("cbReset")?.addEventListener("click", () => { if (confirm("Go back to right after your IMDb/Letterboxd imports? Test friends and everything you did after the imports (ratings, logs, suggestions, single adds) is removed. You can undo it.")) resetToImports(); });
@@ -2856,16 +2860,17 @@ loadCine(); loadKp();
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-sugdrop]"); if (!b || !lastState) return;
   e.stopPropagation(); const ids = b.dataset.sugdrop.split(","), gs = lastState.sugs.filter(x => ids.includes(x.id)), g = gs[0]; if (!g) return;
-  if (g.a !== me.id) { actMany(gs.map(x => ["sugdrop", { sg: x.id }]), null); M.toast(`Removed ${g.m.n} from your recommendations.`); return; } // only hides it for me
+  const resheet = () => setTimeout(() => { const sb = document.querySelector(".sent-body"); if (sb && lastState) sb.innerHTML = forYouCard(lastState, sb.dataset.part || "sent"); }, 80);
+  if (g.a !== me.id) { actMany(gs.map(x => ["sugdrop", { sg: x.id }]), null); M.toast(`Removed ${g.m.n} from your recommendations.`); resheet(); return; } // only hides it for me
   act("sugdrop", { sg: g.id }); M.toast(`Took back your recommendation of ${g.m.n}.`);
-  setTimeout(() => { const sb = document.querySelector(".sent-body"); if (sb && lastState) sb.innerHTML = forYouCard(lastState, "sent"); }, 80);
+  setTimeout(() => { const sb = document.querySelector(".sent-body"); if (sb && lastState) sb.innerHTML = forYouCard(lastState, sb.dataset.part || "sent"); }, 80);
   if (titleSheet && b.closest(".title-sheet")) { titleSheet.remove(); setTimeout(() => openTitle(derive(active().id), g.m), 60); }
 }, true);
 // Accept buttons (For you rows and the title sheet).
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-acc]"); if (!b || !lastState) return;
   e.stopPropagation(); const g = lastState.sugs.find(x => x.id === b.dataset.acc); if (!g) return;
-  acceptSug(lastState, g); if (titleSheet && b.closest(".title-sheet")) { titleSheet.remove(); setTimeout(() => openTitle(derive(active().id), g.m), 60); }
+  acceptSug(lastState, g); setTimeout(() => { const sb = document.querySelector(".sent-body"); if (sb && lastState) sb.innerHTML = forYouCard(lastState, sb.dataset.part || "sent"); }, 80); if (titleSheet && b.closest(".title-sheet")) { titleSheet.remove(); setTimeout(() => openTitle(derive(active().id), g.m), 60); }
 }, true);
 // One tap handler for every "Seen it?" tag, wherever it is drawn.
 document.addEventListener("click", e => {
