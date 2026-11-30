@@ -1522,28 +1522,10 @@ function forYouCard(s, part) {
     ${fresh.length ? `<h4 class="wl-sec">Recommended to you <i>${fresh.length}</i></h4><div class="mw-list">${fresh.map(g => row(g, false)).join("")}</div>` : ""}
     ${due.length ? `<h4 class="wl-sec">On your watchlist <i>${due.length}</i></h4><div class="mw-list">${due.map(g => row(g, false)).join("")}</div>` : ""}
   </div>`;
-  // Friends feed (v239): everything friends logged as watched, newest first, plus titles they recommended to me.
-  // A recommendation from that friend turns their entry into a highlighted "👍 Recommends" row with ＋ Watchlist.
-  const recs = new Map(); // "friend|title key" -> suggestion
-  for (const g of s.sugs) if (g.a !== me.id && sugTo(s, g).includes(me.id)) { const k = g.a + "|" + key(g.m); if (!recs.has(k) || (recs.get(k).at || 0) < (g.at || 0)) recs.set(k, g); }
-  const feed = [], used = new Set();
-  for (const id of s.members.keys()) { if (id === me.id) continue;
-    for (const w of myWatched(s, id)) { const k = id + "|" + key(w.m), g = !used.has(k) && recs.get(k); if (g) used.add(k); feed.push({ ...w, who: id, g }); } }
-  for (const [k, g] of recs) if (!used.has(k)) feed.push({ who: g.a, m: g.m, d: g.d || today, at: g.at || 0, g, only: 1 });
-  feed.sort((a, b) => b.d.localeCompare(a.d) || (b.at || 0) - (a.at || 0));
-  let lastMo = "";
-  const frow = it => {
-    const mo = it.d.slice(0, 7), head = mo !== lastMo ? `<h5 class="mw-mo">${esc(fmtDay(it.d, "mo"))}${mo.slice(0, 4) !== today.slice(0, 4) ? " " + mo.slice(0, 4) : ""}</h5>` : ""; lastMo = mo;
-    const g = it.g, nm = s.members.get(it.who)?.name || g?.by || "?", mineSaw = sawAt(s, it.m, me.id), onList = g && accAt(s, g, me.id) || s.wl.get(key(it.m))?.adders.has(me.id);
-    const act = !g ? "" : mineSaw ? `<i class="row-ok">✓ You saw it</i>` : onList ? `<i class="row-ok">✓ On your list</i>` : `<button class="acc-btn" data-acc="${esc(g.id)}">＋ Watchlist</button>`;
-    return `${head}<div class="mw-i fd-i${g ? " fd-rec" : ""}" data-open="${esc(key(it.m))}"><span class="mw-d"><b>${+it.d.slice(8)}</b><small>${esc(fmtDay(it.d, "wd"))}</small></span>${poster(it.m.p, "w92")}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${isTv(it.m) ? ` <span class="tv-tag">${it.ss ? esc(ssLabel(it.ss)) : "Series"}</span>` : ""}${it.rw ? ` <span class="rw-tag">↻ rewatch</span>` : ""}</b>
-      <div class="mw-ppl"><span class="mw-p" style="--c:${frCol(s, it.who)}">${esc(nm)}${it.s ? " " + starStr(it.s) : ""}</span>${g ? `<span class="rec-badge">👍 Recommends</span>` : ""}</div>
-      ${it.x ? `<small class="hint mw-rev">“${esc(it.x)}”</small>` : it.only ? `<small class="hint">Hasn't logged it yet</small>` : ""}</div>${act ? `<span class="fd-act">${act}</span>` : ""}</div>`;
-  };
-  const nr = newReviews(s);
   return `<div id="fyCard">
-    ${nr.length ? `<div class="rev-new"><b>🎬 Your recommendations got watched</b>${nr.map(r => `<p><b>${esc(r.name)}</b> watched <b>${esc(r.m.n)}</b>${r.s ? ` <span class="stars">${starStr(r.s)}</span>` : ""}${r.x ? `<br><i>“${esc(r.x)}”</i>` : ""}</p>`).join("")}<button class="link" id="revRead">Got it</button></div>` : ""}
-    ${feed.length ? `<div class="mw-list fd-list">${feed.map(frow).join("")}</div>` : empty("🍿", "Nothing from your friends yet.", "When friends log what they watched or recommend something, it shows up here.")}
+    ${(() => { const nr = newReviews(s); return nr.length ? `<div class="rev-new"><b>🎬 Your recommendations got watched</b>${nr.map(r => `<p><b>${esc(r.name)}</b> watched <b>${esc(r.m.n)}</b>${r.s ? ` <span class="stars">${starStr(r.s)}</span>` : ""}${r.x ? `<br><i>“${esc(r.x)}”</i>` : ""}</p>`).join("")}<button class="link" id="revRead">Got it</button></div>` : ""; })()}
+    ${fresh.length ? `<h4 class="wl-sec">Recommended to you <i>${fresh.length}</i></h4><div class="mw-list">${fresh.map(g => row(g, false)).join("")}</div>` : due.length ? "" : `<h4 class="wl-sec">Recommended to you</h4>${empty("📣", "No tips yet.", "When a friend recommends something, it lands right here.")}`}
+    ${due.length ? `<h4 class="wl-sec">On your watchlist <i>${due.length}</i></h4><div class="mw-list">${due.map(g => row(g, false)).join("")}</div>` : ""}
     ${sent.length ? `<h4 class="wl-sec">You recommended <i>${sent.length}</i></h4><div class="mw-list">${sent.map(g => row(g, true)).join("")}</div>` : ""}
   </div>`;
 }
@@ -2349,7 +2331,7 @@ function setClubTab(t) { clubTab = t; setTimeout(navTab, 0); try { sessionStorag
 // First visit: four tips that point at the three columns (or the phone tabs) and the Log button. Shown once per device.
 const TOUR = [
   { tab: "mine", a: '[data-mwv="list"]', t: "See here what you and your friends have watched." },
-  { tab: "mine", a: '[data-mwv="fy"]', t: "See what your friends watched and what they recommend." },
+  { tab: "mine", a: '[data-mwv="fy"]', t: "See here what your friends recommend you watch." },
   { tab: "mine", a: '[data-mwv="ch"]', t: "Complete lists of movies." },
   { tab: "lists", a: '[data-lsv="mine"]', t: "Keep track of what you want to watch." },
   { tab: "lists", a: '[data-lsv="club"]', t: "Keep track of what your friends want to watch." },
@@ -2415,7 +2397,7 @@ function renderClub() {
       .map(([k, l, dot]) => `<button role="tab" data-ct="${k}" aria-selected="${clubTab === k}"${dot ? ' class="dot"' : ""}>${l}</button>`).join("")}</div>
     <div class="ccol c0"><h2 class="col-title">My wall</h2>    ${(() => { const nNew = sugForMe(s).filter(g => !accAt(s, g, me.id)).length, nW = myWatched(s, me.id).filter(w => +w.d.slice(0, 4) === new Date().getFullYear()).length;
       if (mwPane === "pop" || mwPane === "old") mwPane = "list"; if (lsPane === "ch") lsPane = "mine";
-      return `<div class="fr-card" data-tab="mine">${loginNudge()}${pulpPick([["list", `${nW} in ${new Date().getFullYear()}`, "Watched"], ["fy", nNew ? `${nNew} new tip${nNew === 1 ? "" : "s"}` : "Watched & tips", "Friends", nNew], ["ch", (nb => nb ? `🏅 ${nb} badge${nb === 1 ? "" : "s"}` : `${allLists(s).length} lists`)(allLists(s).filter(l => listProg(s, l).done).length), "Checklists"]], mwPane, "data-mwv", true)}
+      return `<div class="fr-card" data-tab="mine">${loginNudge()}${pulpPick([["list", `${nW} in ${new Date().getFullYear()}`, "Watched"], ["fy", nNew ? `${nNew} new` : "Recommended", "For you", nNew], ["ch", (nb => nb ? `🏅 ${nb} badge${nb === 1 ? "" : "s"}` : `${allLists(s).length} lists`)(allLists(s).filter(l => listProg(s, l).done).length), "Checklists"]], mwPane, "data-mwv", true)}
       ${mwPane === "ch" ? `<div id="listsView"></div>` : `${chalBar(s)}${mwPane === "fy" ? forYouCard(s) : myWatchedCard(s)}`}</div>`; })()}
     </div><div class="ccol c1"><h2 class="col-title">Library</h2>
     ${(() => { const nf = [...s.wl.values()].filter(w => [...w.adders.keys()].some(id => id !== me.id) && !sawIt(s, w.m) && !Object.values(s.picks).some(p => key(p) === key(w.m))).length;
