@@ -741,6 +741,11 @@ i.ph { display: block; background: var(--line); }
 .fd-act { margin: 4px 0 2px; }
 .fd-act .acc-btn { padding: 5px 12px; font-size: 12px; }
 .fd-act .row-ok { white-space: nowrap; }
+.ar-i .body { min-width: 0; flex: 1; }
+.ar-avg { flex: none; text-align: center; min-width: 52px; }
+.ar-avg b { display: block; font-size: 17px; color: #e2a400; white-space: nowrap; }
+.ar-avg small { display: block; font-size: 11px; color: var(--muted); }
+.ar-i img, .ar-i .ph { width: 46px !important; height: 69px !important; }
 .wl-tip { align-self: flex-start; margin: 2px 0; font-size: 10.5px; }
 .wl-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .wl-head .primary { padding: 7px 14px; }
@@ -940,7 +945,8 @@ i.ph { display: block; background: var(--line); }
 .mw-best { font-style: normal; text-transform: none; letter-spacing: 0; font-weight: 600; color: var(--muted); }
 .mw-ppl { display: flex; flex-wrap: wrap; gap: 4px; margin: 3px 0 1px; }
 .mw-p { --c: #888; font-size: 12px; font-weight: 800; padding: 2px 8px; border-radius: 99px; background: color-mix(in srgb, var(--c) 16%, transparent); color: color-mix(in srgb, var(--c) 82%, var(--fg)); border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); white-space: nowrap; }
-button.mw-p.me { border: none; background: #111; color: #ffd400; min-height: 0; cursor: pointer; }
+button.mw-p.me, span.mw-p.me { border: none; background: #111; color: #ffd400; min-height: 0; }
+button.mw-p.me { cursor: pointer; }
 .mw-p.me small { opacity: .7; }
 .mw-rev { display: block; margin-top: 2px; }
 .mw-rx { display: flex; gap: 4px; margin-top: 4px; }
