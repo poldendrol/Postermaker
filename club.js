@@ -1502,33 +1502,61 @@ async function fillProv(items) {
 
 // ---------- suggestions (At home) ----------
 function forYouCard(s, part) {
-  // Once a friend logs a suggestion as watched (just now or seen before) it clears: from their list and from "You recommended".
+  // Recommendations have no tab of their own (v236). New ones show in a short "Recommended to you" block on My wall until you save or dismiss them;
+  // after that the friend's colour dot on the poster (watchlist, Explore, cinema) is the only reminder. Your own sent ones live in a sheet.
   const mine = sugForMe(s), sent = sugSent(s).filter(g => sugTo(s, g).some(id => sugOpen(s, g, id))), today = iso(new Date());
   const newest = (a, b) => (b.d || "").localeCompare(a.d || "") || (b.at || 0) - (a.at || 0);
-  const due = mine.filter(g => accAt(s, g, me.id)).sort(newest), fresh = mine.filter(g => !accAt(s, g, me.id)).sort(newest); sent.sort(newest);
-  // Same readable rows as Watched: date, poster, title, who it's from (or to), and where it stands.
-  const hue = id => [...String(id)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+  const fresh = mine.filter(g => !accAt(s, g, me.id)).sort(newest); sent.sort(newest);
   const row = (g, out) => {
     const rec = sugTo(s, g), done = out ? rec.length && rec.every(id => !sugOpen(s, g, id)) : !sugOpen(s, g, me.id);
-    const by = accBy(s, g, me.id), late = by && by < today, d = g.d || today, talkN = talkOf(s, g.m).length;
+    const d = g.d || today, talkN = talkOf(s, g.m).length;
     const ppl = out ? rec.map(id => { const open = sugOpen(s, g, id), acc = accAt(s, g, id), x = sawMap(s, g.m)?.get(id); return `<span class="mw-p" style="--c:${frCol(s, id)}"${x?.x ? ` title="${esc(x.x)}"` : ""}>${esc(s.members.get(id)?.name || "?")}${!open ? ` ✓${x?.s ? " " + starStr(x.s) : ""}` : acc ? " 👍" : ""}</span>`; }).join("")
       : `<span class="mw-p" style="--c:${frCol(s, g.a)}">From ${esc(g.by)}</span>`;
-    const status = [out ? (done ? "Everyone watched it" : g.to.includes("*") ? "To everyone" : "") : done ? "You watched it" : by ? "✓ On your watchlist" : "New", talkN ? `💬 ${talkN}` : "", `<button class="link" data-sugdrop="${esc((g.ids || [g.id]).join(","))}">remove</button>`].filter(Boolean).join(" · ");
-    return `<div class="mw-i sug-row${done ? " done" : ""}" data-open="${esc(key(g.m))}"><span class="mw-d"><b>${+d.slice(8)}</b><small>${esc(new Date(d + "T12:00").toLocaleDateString(undefined, { month: "short" }))}</small></span>${poster(g.m.p, "w92")}<div class="body"><b>${esc(g.m.n)}${g.m.y ? ` <small>${esc(g.m.y)}</small>` : ""}${isTv(g.m) ? ` <span class="tv-tag">Series</span>` : ""}</b><div class="mw-ppl">${ppl}</div><small class="hint">${status}</small></div>${out ? "" : !done && !by ? `<button class="acc-btn" data-acc="${esc(g.id)}">＋ Watchlist</button>` : ""}</div>`;
+    const status = [out ? (done ? "Everyone watched it" : g.to.includes("*") ? "To everyone" : "") : "", talkN ? `💬 ${talkN}` : "", out ? `<button class="link" data-sugdrop="${esc((g.ids || [g.id]).join(","))}">take back</button>` : ""].filter(Boolean).join(" · ");
+    return `<div class="mw-i sug-row${done ? " done" : ""}" data-open="${esc(key(g.m))}"><span class="mw-d"><b>${+d.slice(8)}</b><small>${esc(new Date(d + "T12:00").toLocaleDateString(undefined, { month: "short" }))}</small></span>${poster(g.m.p, "w92")}<div class="body"><b>${esc(g.m.n)}${g.m.y ? ` <small>${esc(g.m.y)}</small>` : ""}${isTv(g.m) ? ` <span class="tv-tag">Series</span>` : ""}</b><div class="mw-ppl">${ppl}</div>${status ? `<small class="hint">${status}</small>` : ""}</div>${out ? "" : `<span class="sug-acts"><button class="acc-btn" data-acc="${esc(g.id)}">＋ Watchlist</button><button class="sug-x" data-sugdrop="${esc((g.ids || [g.id]).join(","))}" aria-label="Dismiss" title="Not for me">✕</button></span>`}</div>`;
   };
-  if (part === "sent") return sent.length ? `<div id="fySent"><h4 class="wl-sec">You recommended <i>${sent.length}</i></h4><div class="mw-list">${sent.map(g => row(g, true)).join("")}</div></div>` : "";
-  if (part === "top") return `<div id="fyCard">
-    ${(() => { const nr = newReviews(s); return nr.length ? `<div class="rev-new"><b>🎬 Your recommendations got watched</b>${nr.map(r => `<p><b>${esc(r.name)}</b> watched <b>${esc(r.m.n)}</b>${r.s ? ` <span class="stars">${starStr(r.s)}</span>` : ""}${r.x ? `<br><i>“${esc(r.x)}”</i>` : ""}</p>`).join("")}<button class="link" id="revRead">Got it</button></div>` : ""; })()}
-    ${fresh.length ? `<h4 class="wl-sec">Recommended to you <i>${fresh.length}</i></h4><div class="mw-list">${fresh.map(g => row(g, false)).join("")}</div>` : ""}
-    ${due.length ? `<h4 class="wl-sec">On your watchlist <i>${due.length}</i></h4><div class="mw-list">${due.map(g => row(g, false)).join("")}</div>` : ""}
-  </div>`;
+  if (part === "sent") return sent.length ? `<div id="fySent"><div class="mw-list">${sent.map(g => row(g, true)).join("")}</div></div>` : `<p class="hint">Nothing out right now. Recommend a title from its page.</p>`;
+  if (part === "sentN") return sent.length;
+  const nr = newReviews(s);
+  if (!nr.length && !fresh.length) return "";
   return `<div id="fyCard">
-    ${(() => { const nr = newReviews(s); return nr.length ? `<div class="rev-new"><b>🎬 Your recommendations got watched</b>${nr.map(r => `<p><b>${esc(r.name)}</b> watched <b>${esc(r.m.n)}</b>${r.s ? ` <span class="stars">${starStr(r.s)}</span>` : ""}${r.x ? `<br><i>“${esc(r.x)}”</i>` : ""}</p>`).join("")}<button class="link" id="revRead">Got it</button></div>` : ""; })()}
-    ${fresh.length ? `<h4 class="wl-sec">Recommended to you <i>${fresh.length}</i></h4><div class="mw-list">${fresh.map(g => row(g, false)).join("")}</div>` : due.length ? "" : `<h4 class="wl-sec">Recommended to you</h4>${empty("📣", "No tips yet.", "When a friend recommends something, it lands right here.")}`}
-    ${due.length ? `<h4 class="wl-sec">On your watchlist <i>${due.length}</i></h4><div class="mw-list">${due.map(g => row(g, false)).join("")}</div>` : ""}
-    ${sent.length ? `<h4 class="wl-sec">You recommended <i>${sent.length}</i></h4><div class="mw-list">${sent.map(g => row(g, true)).join("")}</div>` : ""}
+    ${nr.length ? `<div class="rev-new"><b>🎬 Your recommendations got watched</b>${nr.map(r => `<p><b>${esc(r.name)}</b> watched <b>${esc(r.m.n)}</b>${r.s ? ` <span class="stars">${starStr(r.s)}</span>` : ""}${r.x ? `<br><i>“${esc(r.x)}”</i>` : ""}</p>`).join("")}<button class="link" id="revRead">Got it</button></div>` : ""}
+    ${fresh.length ? `<h4 class="wl-sec">📣 Recommended to you <i>${fresh.length}</i></h4><div class="mw-list">${fresh.map(g => row(g, false)).join("")}</div><small class="hint fy-key">Saved ones keep the friend's coloured dot on the poster.</small>` : ""}
   </div>`;
 }
+function openSentRecs() {
+  const bg = el(`<div class="sheet-bg"><div class="sheet" role="dialog" aria-label="You recommended"><h3>You recommended</h3><div class="sent-body">${forYouCard(lastState, "sent")}</div><button data-x>Close</button></div></div>`);
+  document.body.appendChild(bg);
+  bg.addEventListener("click", e => {
+    if (e.target === bg || e.target.closest("[data-x]")) return bg.remove();
+    const o = e.target.closest("[data-open]"); if (o) { bg.remove(); openTitleByKey(lastState, o.dataset.open); }
+  });
+}
+// A friend's coloured dot (with their initial) on every poster of a title they recommended to me, wherever it is drawn.
+function recMap(s) {
+  const out = new Map();
+  for (const g of s.sugs) if (g.a !== me.id && sugTo(s, g).includes(me.id) && sugOpen(s, g, me.id)) { const k = key(g.m); if (!out.has(k)) out.set(k, new Map()); out.get(k).set(g.a, g.by || s.members.get(g.a)?.name || "?"); }
+  return out;
+}
+function markRecs(root) {
+  const s = lastState; if (!s || !root) return;
+  const rm = recMap(s);
+  root.querySelectorAll("[data-open]:not(.sug-row)").forEach(x => {
+    const who = rm.get(x.dataset.open), sig = who ? [...who.keys()].join(",") : "";
+    if ((x.dataset.rec || "") === sig) return;
+    x.querySelectorAll(":scope .rec-dots").forEach(d => d.remove()); x.dataset.rec = sig; if (!who) return;
+    const dots = document.createElement("span"); dots.className = "rec-dots";
+    dots.title = `Recommended by ${[...who.values()].join(", ")}`;
+    dots.innerHTML = [...who.entries()].slice(0, 3).map(([id, n]) => `<i style="--c:${frCol(s, id)}">${esc((n || "?").trim().charAt(0).toUpperCase())}</i>`).join("");
+    const host = x.querySelector(".cn-pic") || (x.classList.contains("wl-tile") ? x : null);
+    if (host) { host.appendChild(dots); return; }
+    const img = x.querySelector("img:not(.row-prov):not(.tile-prov), i.ph"); if (!img) return;
+    let pw = img.parentElement; if (!pw.classList.contains("pw")) { pw = document.createElement("span"); pw.className = "pw"; img.replaceWith(pw); pw.appendChild(img); }
+    pw.appendChild(dots);
+  });
+}
+{ let q = false; const run = () => { q = false; document.querySelectorAll("#clubView, #cineView").forEach(markRecs); };
+  new MutationObserver(() => { if (!q) { q = true; requestAnimationFrame(run); } }).observe(document.body, { childList: true, subtree: true }); }
 function findTitle(s, k) {
   return s.wl.get(k)?.m || popList?.find(m => key(m) === k) || ghentList?.find(g => key(g.m) === k)?.m || Object.values(ghentCache).find(g => g?.m && key(g.m) === k)?.m || kp.find(f => key(f.m) === k)?.m || soonList?.l.find(f => key(f.m) === k)?.m || s.sugs.find(g => key(g.m) === k)?.m || [...s.outs.values()].find(o => key(o.m) === k)?.m || Object.values(s.saw).length && Object.keys(s.saw).map(sk => titleBySk(s, sk)).find(m => m && key(m) === k) || Object.values(s.picks).find(m => key(m) === k) || null;
 }
@@ -2331,7 +2359,6 @@ function setClubTab(t) { clubTab = t; setTimeout(navTab, 0); try { sessionStorag
 // First visit: four tips that point at the three columns (or the phone tabs) and the Log button. Shown once per device.
 const TOUR = [
   { tab: "mine", a: '[data-mwv="list"]', t: "See here what you and your friends have watched." },
-  { tab: "mine", a: '[data-mwv="fy"]', t: "See here what your friends recommend you watch." },
   { tab: "mine", a: '[data-mwv="ch"]', t: "Complete lists of movies." },
   { tab: "lists", a: '[data-lsv="mine"]', t: "Keep track of what you want to watch." },
   { tab: "lists", a: '[data-lsv="club"]', t: "Keep track of what your friends want to watch." },
@@ -2395,10 +2422,10 @@ function renderClub() {
     </div>
     <div class="club-tabs" role="tablist">${[["mine", "My wall", sugForMe(s).some(g => sugNew(s, g) || sugDueToday(g))], ["lists", "Library", false], ["weekly", "Explore", false]]
       .map(([k, l, dot]) => `<button role="tab" data-ct="${k}" aria-selected="${clubTab === k}"${dot ? ' class="dot"' : ""}>${l}</button>`).join("")}</div>
-    <div class="ccol c0"><h2 class="col-title">My wall</h2>    ${(() => { const nNew = sugForMe(s).filter(g => !accAt(s, g, me.id)).length, nW = myWatched(s, me.id).filter(w => +w.d.slice(0, 4) === new Date().getFullYear()).length;
-      if (mwPane === "pop" || mwPane === "old") mwPane = "list"; if (lsPane === "ch") lsPane = "mine";
-      return `<div class="fr-card" data-tab="mine">${loginNudge()}${pulpPick([["list", `${nW} in ${new Date().getFullYear()}`, "Watched"], ["fy", nNew ? `${nNew} new` : "Recommended", "For you", nNew], ["ch", (nb => nb ? `🏅 ${nb} badge${nb === 1 ? "" : "s"}` : `${allLists(s).length} lists`)(allLists(s).filter(l => listProg(s, l).done).length), "Checklists"]], mwPane, "data-mwv", true)}
-      ${mwPane === "ch" ? `<div id="listsView"></div>` : `${chalBar(s)}${mwPane === "fy" ? forYouCard(s) : myWatchedCard(s)}`}</div>`; })()}
+    <div class="ccol c0"><h2 class="col-title">My wall</h2>    ${(() => { const nW = myWatched(s, me.id).filter(w => +w.d.slice(0, 4) === new Date().getFullYear()).length;
+      if (mwPane === "pop" || mwPane === "old" || mwPane === "fy") mwPane = "list"; if (lsPane === "ch") lsPane = "mine";
+      return `<div class="fr-card" data-tab="mine">${loginNudge()}${forYouCard(s)}${pulpPick([["list", `${nW} in ${new Date().getFullYear()}`, "Watched"], ["ch", (nb => nb ? `🏅 ${nb} badge${nb === 1 ? "" : "s"}` : `${allLists(s).length} lists`)(allLists(s).filter(l => listProg(s, l).done).length), "Checklists"]], mwPane, "data-mwv")}
+      ${mwPane === "ch" ? `<div id="listsView"></div>` : `${chalBar(s)}${myWatchedCard(s)}${(n => n ? `<button class="link fy-sent" id="fySentBtn">📣 You recommended ${n} title${n === 1 ? "" : "s"} · see who watched</button>` : "")(forYouCard(s, "sentN"))}`}</div>`; })()}
     </div><div class="ccol c1"><h2 class="col-title">Library</h2>
     ${(() => { const nf = [...s.wl.values()].filter(w => [...w.adders.keys()].some(id => id !== me.id) && !sawIt(s, w.m) && !Object.values(s.picks).some(p => key(p) === key(w.m))).length;
       return `<div class="fr-card" data-tab="lists">${pulpPick([["mine", `${myWlCount(s)} to watch`, "Personal watchlist"], ["club", `${nf} title${nf === 1 ? "" : "s"}`, "Club watchlist"], ["old", (n => `${n} title${n === 1 ? "" : "s"}`)(seenBefore(s).length), "Seen before"]], lsPane, "data-lsv", true)}
@@ -2501,6 +2528,7 @@ function bind(c, s, cands, movie) {
   hist.querySelectorAll("details[data-past]").forEach(d => d.addEventListener("toggle", () => { const r = +d.dataset.past; d.open ? openPast.add(r) : openPast.delete(r); }));
   $("cbDemo")?.addEventListener("click", addDemo);
   $("revRead")?.addEventListener("click", () => { LS.set(revReadKey(c.id), now()); render(); });
+  $("fySentBtn")?.addEventListener("click", openSentRecs);
   view.querySelectorAll("[data-demo]").forEach(b => b.onclick = () => { b.disabled = true; addDemo(); });
   $("cbDemoOff")?.addEventListener("click", removeDemo);
   $("cbReset")?.addEventListener("click", () => { if (confirm("Go back to right after your IMDb/Letterboxd imports? Test friends and everything you did after the imports (ratings, logs, suggestions, single adds) is removed. You can undo it.")) resetToImports(); });
@@ -2830,6 +2858,7 @@ document.addEventListener("click", e => {
   e.stopPropagation(); const ids = b.dataset.sugdrop.split(","), gs = lastState.sugs.filter(x => ids.includes(x.id)), g = gs[0]; if (!g) return;
   if (g.a !== me.id) { actMany(gs.map(x => ["sugdrop", { sg: x.id }]), null); M.toast(`Removed ${g.m.n} from your recommendations.`); return; } // only hides it for me
   act("sugdrop", { sg: g.id }); M.toast(`Took back your recommendation of ${g.m.n}.`);
+  setTimeout(() => { const sb = document.querySelector(".sent-body"); if (sb && lastState) sb.innerHTML = forYouCard(lastState, "sent"); }, 80);
   if (titleSheet && b.closest(".title-sheet")) { titleSheet.remove(); setTimeout(() => openTitle(derive(active().id), g.m), 60); }
 }, true);
 // Accept buttons (For you rows and the title sheet).
