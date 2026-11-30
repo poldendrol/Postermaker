@@ -938,7 +938,7 @@ function cineHtml(dayIso) {
 }
 const ymd = d => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 // Suggestions: who it's for, whether they've seen it, and the days it comes up (once, or weekly until seen).
-const sugTo = (s, g) => { const gone = s.sugDrop?.get(g.id); return (g.to.includes("*") ? [...s.members.keys()].filter(id => id !== g.a) : g.to.filter(id => s.members.has(id) || id === me.id)).filter(id => !gone?.has(id)); };
+const sugTo = (s, g) => { const gone = s.sugDrop?.get(g.id); return [...s.members.keys()].filter(id => id !== g.a && !gone?.has(id)); }; // v243: every recommendation goes to the whole club (old personal ones too)
 const sawAt = (s, m, id) => { const x = sawMap(s, m)?.get(id); return x?.v ? x.at || 1 : 0; };
 const sugOpen = (s, g, id) => !sawAt(s, g.m, id);
 // The same title suggested twice (by one friend or several) shows once: "From Emma and Rikkert".
@@ -1627,14 +1627,13 @@ function openTitle(s, m, focusSuggest) {
     ${(() => { const pv = s.sawPrev[sk]?.get(me.id), cur = s.saw[sk]?.get(me.id); if (!pv || (cur?.v && (!pv.x || cur.x === pv.x) && (!pv.d || cur.d === pv.d) && (!pv.s || cur.s === pv.s))) return "";
       return `<button class="chip ts-restore" data-tsrestore>↺ Bring back your earlier log${pv.m?.y ? ` of ${esc(pv.m.n)} (${esc(pv.m.y)})` : ""}${pv.d ? ` · ${esc(pv.d)}` : ""}${pv.s ? ` · ${starStr(pv.s, true)}` : ""}${pv.x ? ` · “${esc(pv.x.slice(0, 50))}”` : ""}</button>`; })()}
     <div class="ts-acts">
-      ${others.length ? `<button class="ts-act" id="tsSugOpen"><span>📣</span>Recommend</button>` : ""}
+      ${others.length ? `<button class="ts-act" id="tsSugOpen"><span>🧐</span>Recommend to club</button>` : ""}
       <button class="ts-act" data-tspost><span>📸</span>Post</button>
       <a class="ts-act" href="${esc(imdbUrl(m))}" target="_blank" rel="noopener"><span>🔗</span>IMDb</a>
       <button class="ts-act" data-tsmore><span>⋯</span>More</button>
     </div>
     <div class="ts-fix" hidden>${isTv(m) ? `<div class="ts-seasons"><small class="hint">Loading seasons…</small></div>` : ""}<div class="ts-fixrow"><button class="chip" data-tsfix>✎ Wrong match? Pick the right one</button>${m.t === "tv" ? `<button class="chip" data-tsfilm>${isTv(m) ? "🎬 It's a film" : "📺 It's a series"}</button>` : ""}</div></div>
-    ${others.length ? `<div class="ts-sug" hidden><div class="wl-views ts-to"><button class="chip" data-to="*">Everyone</button>${others.map(([id, x]) => `<button class="chip" data-to="${esc(id)}">${esc(x.name)}</button>`).join("")}</div>
-      <button class="primary" id="tsGo" disabled>Pick who to recommend it to</button></div>` : ""}
+
     ${wl && [...wl.adders.keys()].some(a => a !== me.id) ? `<small class="hint">On ${esc([...wl.adders.entries()].filter(([a]) => a !== me.id).map(([, n]) => n).join(", "))}'s list</small>` : ""}
     <div class="ts-info"><small class="hint">Loading info…</small></div>
     <div class="ts-prov"><small class="hint">Where to stream…</small></div>
@@ -1679,19 +1678,7 @@ function openTitle(s, m, focusSuggest) {
     box.innerHTML = pv.l.length ? `<span class="provs">${provLogos(pv.l, mine)}</span><small class="hint">${pv.l.some(p => mine.has(p.id)) ? "On your services" : "Streaming in Belgium"}${pv.u ? ` · <a class="link" href="${esc(pv.u)}" target="_blank" rel="noopener">all options ↗</a>` : ""}</small>`
       : `<small class="hint">Not streaming in Belgium right now${pv.u ? ` · <a class="link" href="${esc(pv.u)}" target="_blank" rel="noopener">rent or buy ↗</a>` : ""}</small>`;
   }).catch(() => { const box = bg.querySelector(".ts-prov"); if (box) box.innerHTML = ""; });
-  const to = new Set();
-  const go = bg.querySelector("#tsGo");
-  const sync = () => {
-    bg.querySelectorAll("[data-to]").forEach(b => b.classList.toggle("on", to.has(b.dataset.to) || (b.dataset.to !== "*" && to.has("*"))));
-    if (go) { go.disabled = !to.size; go.textContent = to.size ? `Recommend to ${to.has("*") ? "everyone" : [...to].map(id => s.members.get(id)?.name).join(", ")}` : "Pick who to recommend it to"; }
-  };
-  bg.querySelectorAll("[data-to]").forEach(b => b.onclick = () => { const id = b.dataset.to; if (id === "*") { to.has("*") ? to.clear() : (to.clear(), to.add("*")); } else { to.delete("*"); to.has(id) ? to.delete(id) : to.add(id); } sync(); });
-  go?.addEventListener("click", () => {
-    const d = iso(new Date()), wk = 0, list = [...to];
-    const names = list.includes("*") ? "everyone" : list.map(id => s.members.get(id)?.name).join(", ");
-    close(); act("sug", { m, to: list, d, wk }, { to: list.includes("*") ? undefined : list, title: `${me.name} recommends ${m.n}`, body: "Open Marquee to see it." });
-    M.toast(`Recommended ${m.n} to ${names}.`);
-  });
+
   const say = () => { const i = bg.querySelector("#tsSay"), x = i.value.trim(); if (!x) return; i.value = ""; act("say", { sk, x }, { title: `${me.name} on ${m.n}`, body: x.slice(0, 200) }).then(() => { const n = derive(active().id); close(); openTitle(n, m); }); };
   bg.querySelector("#tsSend").onclick = say;
   bg.querySelectorAll("[data-tsreply]").forEach(b => b.onclick = e => { e.stopPropagation(); const i = bg.querySelector("#tsSay"), tag = `@${b.dataset.tsreply} `; if (!i.value.startsWith(tag)) i.value = tag + i.value; i.focus(); i.scrollIntoView({ block: "center", behavior: "smooth" }); try { i.setSelectionRange(i.value.length, i.value.length); } catch {} });
@@ -1717,9 +1704,12 @@ function openTitle(s, m, focusSuggest) {
   bg.querySelector("[data-tsnow]")?.addEventListener("click", () => { if (titleSheet === bg) titleSheet = null; openReview(s, sk, m, { host: bg, log: true, now: true }); });
   bg.querySelector("[data-tsold]")?.addEventListener("click", () => { if (titleSheet === bg) titleSheet = null; openReview(s, sk, m, { host: bg, old: true }); });
   bg.querySelector("[data-tsedit]")?.addEventListener("click", () => { if (titleSheet === bg) titleSheet = null; openReview(s, sk, m, { host: bg }); });
-  const sugOpenBtn = bg.querySelector("#tsSugOpen"), sugBox = bg.querySelector(".ts-sug");
-  sugOpenBtn?.addEventListener("click", () => { sugBox.hidden = !sugBox.hidden; sugOpenBtn.classList.toggle("on", !sugBox.hidden); if (!sugBox.hidden) sugBox.scrollIntoView({ block: "nearest" }); });
-  if (focusSuggest && sugOpenBtn) { sugOpenBtn.click(); setTimeout(() => bg.querySelector(".ts-to")?.scrollIntoView({ block: "center" }), 50); }
+  // One tap: a recommendation always goes to the whole club (v243).
+  bg.querySelector("#tsSugOpen")?.addEventListener("click", () => {
+    if (s.sugs.some(g => g.a === me.id && key(g.m) === key(m) && !(s.sugDrop?.get(g.id)?.has(me.id)))) { M.toast(`You already recommended ${m.n} to the club.`); return; }
+    close(); act("sug", { m, to: ["*"], d: iso(new Date()), wk: 0 }, { title: `${me.name} recommends ${m.n}`, body: "Open Marquee to see it." });
+    M.toast(`Recommended ${m.n} to the club.`);
+  });
 }
 
 
@@ -2693,7 +2683,7 @@ function openReview(s, sk, m0, opts = {}) {
     ${tvish ? `<div class="rev-ss"><small class="hint">Seasons you've watched</small><div class="ss-grid"><small class="hint">Loading seasons…</small></div></div>` : ""}
     <label class="rev-d">Watched on <input type="date" id="revD" value="${opts.log ? today : prev?.d || today}" max="${today}"></label>
     ${prev && !tvish ? `<small class="hint rev-rw"${opts.log || prev.old ? "" : " hidden"}>↻ You've logged this before, so this counts as a rewatch. Your earlier watch stays on your wall.</small>` : ""}
-    ${m && s.members.size > 1 && !prev ? `<div class="rev-rec"><small class="hint">Recommend it to your friends?</small><div class="wl-views rec-to"><button class="chip${opts.rec ? "" : " on"}" data-rec="">No</button><button class="chip${opts.rec ? " on" : ""}" data-rec="*">All friends</button>${[...s.members.entries()].filter(([id]) => id !== me.id).map(([id, x]) => `<button class="chip" data-rec="${esc(id)}">${esc(x.name)}</button>`).join("")}</div></div>` : ""}
+    ${m && s.members.size > 1 && !prev ? `<div class="rev-rec"><small class="hint">🧐 Recommend it to the club?</small><div class="wl-views rec-to"><button class="chip${opts.rec ? "" : " on"}" data-rec="">No</button><button class="chip${opts.rec ? " on" : ""}" data-rec="*">Yes, recommend</button></div></div>` : ""}
     <button class="primary" id="revSave">Save</button></div>${prev && !opts.log && !tvish ? `<button class="link" id="revAgain">↻ I watched it again</button>` : ""}${prev ? `<button class="link" id="revUn">Mark as not watched</button>` : ""}</div></div>`);
   // Opened from a title sheet: it takes that window's place, so there is no second window popping up.
   if (opts.host?.isConnected) { const sh = bg.querySelector(".sheet"); sh.classList.add("swap-in"); opts.host.querySelector(".sheet").replaceWith(sh); bg = opts.host; } else document.body.appendChild(bg);
