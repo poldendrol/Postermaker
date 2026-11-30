@@ -2083,6 +2083,7 @@ function bindWl(s, cands) {
   view.querySelectorAll("[data-lsv]").forEach(x => x.onclick = () => { lsPane = x.dataset.lsv; LS.set("marqueeLsPane", lsPane); wlAll = false; render(); });
   view.querySelectorAll("[data-arso]").forEach(x => x.onclick = () => { arSort = x.dataset.arso; LS.set("marqueeArSort", arSort); render(); });
   view.querySelectorAll("[data-arty]").forEach(x => x.onclick = () => { arType = x.dataset.arty; render(); });
+  view.querySelectorAll("[data-arwho]").forEach(x => x.onclick = () => { const id = x.dataset.arwho; if (!id) arWho.clear(); else arWho.has(id) ? arWho.delete(id) : arWho.add(id); render(); });
   { const q = $("arQ"); if (q) q.oninput = () => { arQ = q.value.trim().toLowerCase(); const c = $("arList"); if (c) { c.innerHTML = archiveRows(lastState); c.querySelectorAll("[data-open]").forEach(r => r.onclick = () => openTitleByKey(lastState, r.dataset.open)); } }; }
   view.querySelectorAll("[data-wlf]").forEach(x => x.onclick = () => { const id = x.dataset.wlf; if (id === "*") wlFriends.clear(); else wlFriends.has(id) ? wlFriends.delete(id) : wlFriends.add(id); LS.set("marqueeWlFriends", [...wlFriends]); wlAll = false; render(); });
   view.querySelectorAll("details.g-sec").forEach(d => d.addEventListener("toggle", () => { d.open ? genreShut.delete(d.dataset.g) : genreShut.add(d.dataset.g); }));
@@ -2562,7 +2563,7 @@ function myWatched0(s, who) {
   return out.sort((a, b) => b.d.localeCompare(a.d) || (b.at || 0) - (a.at || 0)); // same day: the last one logged on top
 }
 // ---------- Club archive (Library): every title anyone in the club ever watched, imports and "seen before" included, with everyone's score ----------
-let arSort = LS.get("marqueeArSort", "avg"), arType = "all", arQ = "";
+let arSort = LS.get("marqueeArSort", "avg"), arType = "all", arQ = "", arWho = new Set(); // arWho: only titles these people watched (empty = everyone)
 function archiveItems(s) {
   if (s._arch) return s._arch;
   const by = new Map();
@@ -2576,9 +2577,9 @@ function archiveItems(s) {
   return (s._arch = [...by.values()]);
 }
 function archiveRows(s) {
-  const list = archiveItems(s).filter(it => (arType === "all" || (arType === "tv") === isTv(it.m)) && (!arQ || it.m.n.toLowerCase().includes(arQ)))
+  const list = archiveItems(s).filter(it => (arType === "all" || (arType === "tv") === isTv(it.m)) && (!arQ || it.m.n.toLowerCase().includes(arQ)) && (!arWho.size || [...arWho].some(id => it.ppl.has(id))))
     .sort(arSort === "new" ? (a, b) => b.last - a.last || a.m.n.localeCompare(b.m.n) : arSort === "most" ? (a, b) => b.ppl.size - a.ppl.size || b.avg - a.avg || a.m.n.localeCompare(b.m.n) : (a, b) => b.avg - a.avg || b.nr - a.nr || a.m.n.localeCompare(b.m.n));
-  if (!list.length) return arQ ? `<p class="hint">Nothing in the archive matches “${esc(arQ)}”.</p>` : empty("🎞️", "Nothing watched yet.", "Everything anyone in the club logs or imports shows up here, with everyone's score.");
+  if (!list.length) return arQ || arWho.size ? `<p class="hint">Nothing in the archive matches${arQ ? ` “${esc(arQ)}”` : ""}${arWho.size ? ` for ${esc([...arWho].map(id => id === me.id ? "you" : s.members.get(id)?.name || "?").join(" or "))}` : ""}.</p>` : empty("🎞️", "Nothing watched yet.", "Everything anyone in the club logs or imports shows up here, with everyone's score.");
   return list.map(it => { const ppl = [...it.ppl.entries()].sort((a, b) => (b[0] === me.id) - (a[0] === me.id) || (b[1].s || 0) - (a[1].s || 0));
     return `<div class="mw-i ar-i" data-open="${esc(key(it.m))}">${poster(it.m.p, "w92")}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${isTv(it.m) ? ` <span class="tv-tag">Series</span>` : ""}</b>
       <div class="mw-ppl">${ppl.map(([id, x]) => `<span class="mw-p${id === me.id ? " me" : ""}" style="--c:${id === me.id ? "#ffd400" : frCol(s, id)}">${esc(id === me.id ? "You" : s.members.get(id)?.name || x.name || "?")}${x.s ? " " + starStr(x.s) : ""}</span>`).join("")}</div>
@@ -2588,7 +2589,9 @@ function archiveCard(s) {
   const all = archiveItems(s), nTv = all.filter(it => isTv(it.m)).length, mixed = nTv && nTv < all.length; if (!mixed) arType = "all";
   const seg = (attr, opts, cur) => `<div class="seg">${opts.map(([k, l]) => `<button class="${k === cur ? "on" : ""}" ${attr}="${k}">${l}</button>`).join("")}</div>`;
   return `<div id="arCard">${location.hash === "#demo" && !hasDemo(active().id) ? `<button class="fy-demo" data-demo="1">Add test friends</button>` : ""}${all.length ? `<div class="wl-tools"><input type="search" id="arQ" class="wlQ" placeholder="Search the archive" value="${esc(arQ)}" autocomplete="off"></div>
-    <div class="wl-filt"><div class="wl-frow">${seg("data-arso", [["avg", "★ Club score"], ["new", "Newest"], ["most", "Most watched"]], arSort)}${mixed ? seg("data-arty", [["all", "All"], ["movie", "Films"], ["tv", "Series"]], arType) : ""}</div></div>` : ""}
+    <div class="wl-filt"><div class="wl-frow">${seg("data-arso", [["avg", "★ Club score"], ["new", "Newest"], ["most", "Most watched"]], arSort)}${mixed ? seg("data-arty", [["all", "All"], ["movie", "Films"], ["tv", "Series"]], arType) : ""}</div>
+    ${(() => { for (const id of [...arWho]) if (!s.members.has(id)) arWho.delete(id); const ids = [me.id, ...[...s.members.keys()].filter(id => id !== me.id).sort((a, b) => (s.members.get(a)?.name || "").localeCompare(s.members.get(b)?.name || ""))].filter(id => s.members.has(id));
+      return ids.length > 1 ? `<div class="ar-who"><button class="chip${arWho.size ? "" : " on"}" data-arwho="">Everyone</button>${ids.map(id => `<button class="chip ar-p${arWho.has(id) ? " on" : ""}" style="--c:${id === me.id ? "#ffd400" : frCol(s, id)}" data-arwho="${esc(id)}">${esc(id === me.id ? "You" : s.members.get(id)?.name || "?")} <i>${all.filter(it => it.ppl.has(id)).length}</i></button>`).join("")}</div>` : ""; })()}</div>` : ""}
     <div class="mw-list" id="arList">${archiveRows(s)}</div></div>`;
 }
 // Seen before: everything you marked as watched without a date ("Seen it before" and list imports), A–Z.
