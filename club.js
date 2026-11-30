@@ -1505,8 +1505,8 @@ function forYouCard(s, part) {
     const nSaw = rec.filter(id => !sugOpen(s, g, id)).length;
     const ppl = out ? (g.pv ? `<span class="rec-badge pv">📨 Sent to</span>${rec.map(person).join("")}` : `<span class="rec-badge">👍 Club</span><small class="hint">${nSaw ? `${nSaw} of ${rec.length} watched it` : "nobody watched it yet"}</small>`)
       : `<span class="mw-p" style="--c:${frCol(s, g.a)}">${g.pv ? "📨 " : ""}From ${esc(g.by)}${g.pv ? ", just for you" : ""}</span>`;
-    const status = [out ? (done ? "Everyone watched it" : "") : done ? "You watched it" : by ? "✓ On your watchlist" : "", talkN ? `💬 ${talkN}` : "", out || done || by ? `<button class="link" data-sugdrop="${esc((g.ids || [g.id]).join(","))}">${out ? "take back" : "remove"}</button>` : ""].filter(Boolean).join(" · ");
-    return `<div class="mw-i sug-row${done ? " done" : ""}" data-open="${esc(key(g.m))}"><span class="mw-d"><b>${+d.slice(8)}</b><small>${esc(new Date(d + "T12:00").toLocaleDateString(undefined, { month: "short" }))}</small></span>${poster(g.m.p, "w92")}<div class="body"><b>${esc(g.m.n)}${g.m.y ? ` <small>${esc(g.m.y)}</small>` : ""}${isTv(g.m) ? ` <span class="tv-tag">Series</span>` : ""}</b><div class="mw-ppl">${ppl}</div>${status ? `<small class="hint">${status}</small>` : ""}</div>${out ? "" : !done && !by ? `<span class="sug-acts"><button class="acc-btn" data-acc="${esc(g.id)}">＋ Watchlist</button><button class="sug-x" data-sugdrop="${esc((g.ids || [g.id]).join(","))}" aria-label="Dismiss" title="Not for me">✕</button></span>` : ""}</div>`;
+    const status = [out ? (done ? "Everyone watched it" : "") : done ? "You watched it" : by ? "✓ On your watchlist" : "", talkN ? `💬 ${talkN}` : "", !out && (done || by) ? `<button class="link" data-sugdrop="${esc((g.ids || [g.id]).join(","))}">remove</button>` : ""].filter(Boolean).join(" · ");
+    return `<div class="mw-i sug-row${done ? " done" : ""}" data-open="${esc(key(g.m))}"><span class="mw-d"><b>${+d.slice(8)}</b><small>${esc(new Date(d + "T12:00").toLocaleDateString(undefined, { month: "short" }))}</small></span>${poster(g.m.p, "w92")}<div class="body"><b>${esc(g.m.n)}${g.m.y ? ` <small>${esc(g.m.y)}</small>` : ""}${isTv(g.m) ? ` <span class="tv-tag">Series</span>` : ""}</b><div class="mw-ppl">${ppl}</div>${status ? `<small class="hint">${status}</small>` : ""}</div>${out ? `<span class="sug-acts"><button class="sug-x" data-sugdrop="${esc((g.ids || [g.id]).join(","))}" aria-label="Take back" title="Take back this recommendation">✕</button></span>` : !done && !by ? `<span class="sug-acts"><button class="acc-btn" data-acc="${esc(g.id)}">＋ Watchlist</button><button class="sug-x" data-sugdrop="${esc((g.ids || [g.id]).join(","))}" aria-label="Dismiss" title="Not for me">✕</button></span>` : ""}</div>`;
   };
   if (part === "tips") { // v241: short strip on top of the Watched wall, only recommendations you haven't saved or dismissed yet
     const nr = newReviews(s);
@@ -2103,7 +2103,9 @@ function bindWl(s, cands) {
   $("wlStream")?.addEventListener("click", () => { if (!myServices().size) { M.toast("Pick your streaming services in Settings first."); M.setView("settings"); return; } wlStream = !wlStream; render(); });
   view.querySelectorAll("[data-wldrop]").forEach(b => b.onclick = () => { const w = s.wl.get(b.dataset.wldrop); if (w) act("wldrop", { m: w.m }); });
   view.querySelectorAll("[data-sug]").forEach(b => b.onclick = () => openTitleByKey(s, b.dataset.sug, true));
-  document.querySelectorAll("#clubView [data-open], #cineView [data-open]").forEach(b => b.onclick = e => { if (e.target.closest("a, [data-wldrop], [data-saw], [data-rx], [data-rxtalk], [data-mwrate], [data-acc], [data-sugdrop]")) return; openTitleByKey(s, b.dataset.open); });
+  document.querySelectorAll("#clubView [data-open], #cineView [data-open]").forEach(b => b.onclick = e => { if (e.target.closest("a, [data-wldrop], [data-saw], [data-rx], [data-rxtalk], [data-mwrate], [data-acc], [data-sugdrop], [data-rxmore]")) return; openTitleByKey(s, b.dataset.open); });
+  document.querySelectorAll("[data-rxmore]").forEach(b => b.onclick = e => { e.stopPropagation(); b.closest(".mw-rx").classList.toggle("open"); });
+  document.querySelectorAll("[data-toarch]").forEach(b => b.onclick = () => { lsPane = "arch"; LS.set("marqueeLsPane", lsPane); setClubTab("lists"); render(); });
 }
 
 // ---------- face-off ----------
@@ -2674,7 +2676,9 @@ function myWatchedCard(s) {
       return id === me.id ? `<button class="mw-p me" data-mwrate="${esc(it.sk)}" title="Change your score">${lbl} <small>✎</small></button>` : `<span class="mw-p" style="--c:${frCol(s, id)}">${lbl}</span>`; }).join("");
     const revs = ppl.filter(([, w]) => w.x).map(([id, w]) => `<small class="hint mw-rev">${solo ? "" : `<b>${esc(nm(id))}</b> `}“${esc(w.x)}”</small>`).join("");
     const rx = s.rx[it.sk], cnt = e => [...(rx?.values() || [])].filter(x => x === e).length, myRx = rx?.get(me.id), talkN = (s.talk[it.sk] || []).length;
-    const bar = `<div class="mw-rx">${RX.map(e => `<button class="${myRx === e ? "on" : ""}" data-rx="${esc(it.sk)}" data-e="${e}" aria-label="React ${e}">${e}${cnt(e) ? `<i>${cnt(e)}</i>` : ""}</button>`).join("")}<button data-rxtalk="${esc(key(it.m))}" aria-label="Reply">💬${talkN ? `<i>${talkN}</i>` : ""}</button></div>`;
+    // Short cards (v252): only reactions someone used (and 💬 when there's talk), plus ＋ to open the full set.
+    const used = e => cnt(e) || myRx === e;
+    const bar = `<div class="mw-rx">${RX.map(e => `<button class="${myRx === e ? "on" : ""}${used(e) ? "" : " unused"}" data-rx="${esc(it.sk)}" data-e="${e}" aria-label="React ${e}">${e}${cnt(e) ? `<i>${cnt(e)}</i>` : ""}</button>`).join("")}<button class="${talkN ? "" : "unused"}" data-rxtalk="${esc(key(it.m))}" aria-label="Reply">💬${talkN ? `<i>${talkN}</i>` : ""}</button><button class="rx-more" data-rxmore aria-label="Add a reaction">＋</button></div>`;
     const gs = recBy.get(key(it.m)) || [], g0 = gs[0], onList = g0 && (gs.some(g => accAt(s, g, me.id)) || s.wl.get(key(it.m))?.adders.has(me.id));
     const recLine = g0 ? `<div class="mw-ppl"><span class="rec-badge${gs.every(g => g.pv) ? " pv" : ""}">${gs.every(g => g.pv) ? "📨 Sent to you by" : "👍 Tip from"} ${esc(gs.map(g => s.members.get(g.a)?.name || g.by).join(" & "))}</span></div>${it.only ? `<small class="hint">Not logged as watched yet</small>` : ""}` : "";
     const recAct = !g0 || sawAt(s, it.m, me.id) ? "" : onList ? `<div class="fd-act"><i class="row-ok">✓ On your list</i></div>` : `<div class="fd-act"><button class="acc-btn" data-acc="${esc(g0.id)}">＋ Watchlist</button></div>`;
@@ -2690,7 +2694,7 @@ function myWatchedCard(s) {
     ${items.length ? "" : `${empty("🛋️", "The couch is empty.", "Tap ＋ Add to log what you watched.")}`}
     ${typeSeg ? `<div class="mw-ctl">${typeSeg}</div>` : ""}
     <div class="mw-list">${recent.length ? rowsOf(recent) : items.length ? `${empty("💤", "Quiet month.", "Nothing watched in the last 31 days. Older logs are below.")}` : ""}</div>
-    ${older.length ? `<details class="g-sec mw-older"><summary>Older <i>${older.length}</i></summary><div class="mw-list">${rowsOf(older)}</div></details>` : ""}
+    ${older.length ? `<button class="link mw-toarch" data-toarch>Older logs (${older.length}) are in the Club archive →</button>` : ""}
     ${whoName ? "" : forYouCard(s, "sentList")}
   </div>`;
 }
