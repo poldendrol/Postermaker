@@ -482,7 +482,7 @@ function markRead() { const c = active(); if (c && document.body.dataset.view ==
 function badge() {
   const n = me ? clubs().reduce((a, c) => a + unread(c.id), 0) : 0;
   document.querySelectorAll(".club-badge").forEach(b => { b.hidden = !n; b.textContent = n > 9 ? "9+" : n; });
-  let f = 0; try { const st = me && active() ? lastState : null; f = st ? sugForMe(st).filter(g => sugNew(st, g) || sugDueToday(g)).length : 0; } catch {}
+  let f = 0; try { const st = me && active() ? lastState : null; f = st ? sugForMe(st).filter(g => sugNew(st, g)).length : 0; } catch {}
   document.querySelectorAll(".fy-badge").forEach(b => { b.hidden = !f; b.textContent = f > 9 ? "9+" : f; });
 }
 function announce(clubId, fresh) {
@@ -958,8 +958,6 @@ function sugDays(g, from, to) {
 const accAt = (s, g, id) => { const x = s.acc[g.id]?.get(id); return x?.v ? x.at : 0; };
 const accBy = (s, g, id) => accAt(s, g, id) ? iso(new Date(accAt(s, g, id) + 7 * 864e5)) : "";
 const sugNew = (s, g) => !accAt(s, g, me.id);
-const sugDueToday = () => false; // recommendations have no deadline any more
-const byLabel = d => new Date(d + "T12:00").toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
 function acceptSug(s, g) {
   // Saving a recommendation puts it on my Personal watchlist and lets the friend who sent it know. No deadline.
   const onMine = !!s.wl.get(key(g.m))?.adders.has(me.id);
@@ -1189,26 +1187,6 @@ function outingIcs(o) {
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([lines.join("\r\n")], { type: "text/calendar" })); a.download = "outing.ics";
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
-function cinemaCard(s, members) {
-  const list = outings(s);
-  const row = o => {
-    const mine = o.ins.has(me.id), going = [...o.ins.entries()];
-    return `<div class="out-i${mine ? " in" : ""}">${poster(o.m.p, "w92")}<div class="body">
-      <b>${esc(o.m.n)}${o.m.y ? ` <small>${esc(o.m.y)}</small>` : ""}</b>
-      <span class="ticket-line">${o.sc?.d ? `🎟 ${esc(scLabel(o.sc))}` : `📅 No date yet${o.sc?.c ? ` · ${esc(o.sc.c)}` : ""}`}</span>
-      ${o.spot ? `<span class="spot">🍻 After: <b>${esc(o.spot)}</b></span>` : ""}
-      <span class="whos">${going.map(([id, n]) => `<span class="who ok">✓ ${esc(id === me.id ? "You" : n)}</span>`).join("")}</span>
-      <small class="hint">Suggested by ${esc(o.a === me.id ? "you" : o.by)}${o.sc?.u ? ` · <a class="link" href="${esc(o.sc.u)}" target="_blank" rel="noopener">Tickets</a>` : ""} · ${imdbLink(o.m)}${o.a === me.id ? ` · <button class="link" data-odrop="${esc(o.ok)}">remove</button>` : ""}</small>
-      <div class="acts"><button class="${mine ? "vote on" : "primary"}" data-in="${esc(o.ok)}">${mine ? "✓ I'm in" : "I'm in"}</button>
-        ${mine ? `<button data-odate="${esc(o.ok)}">${o.sc?.d ? "Change date" : "Pick a date"}</button><button data-ospot="${esc(o.ok)}">${o.spot ? "Change spot" : "🍻 Drinks/dinner"}</button>` : ""}
-        ${mine && o.sc?.d ? `<button data-oics="${esc(o.ok)}" aria-label="Add to my calendar">📅</button>` : ""}</div>
-    </div></div>`;
-  };
-  return `<div class="cinema">
-    ${list.map(row).join("") || `<p class="hint">Suggest a film in a Ghent cinema. Friends tap "I'm in", then you pick a date together.</p>`}
-    <button class="${list.length ? "" : "primary"}" id="cnSuggest">🎟 Suggest an outing</button>
-  </div>`;
-}
 function bindCinema(s) {
   const nom = async (sc, title, m) => {
     m ||= await matchMovie(title);
@@ -1392,7 +1370,7 @@ const rateOf = m => rateCache[key(m)] || 0;
 const rateCol = r => r >= 7.5 ? "#2fbf5b" : r >= 6 ? "#ffd400" : "#9a94a6";
 const rateRing = (r, big) => `<span class="rring${big ? " big" : ""}" style="--p:${Math.round(r * 10)};--c:${rateCol(r)}" aria-label="Rated ${r.toFixed(1)} out of 10"><b>${r.toFixed(1)}</b></span>`;
 const genreShut = new Set(); // genre sections you folded (all open by default)
-let cinePane = "cal", mwPane = "list", fyAuto = false, genreBusy = false, wlSort = LS.get("marqueeWlSort2", "az");
+let cinePane = "cal", mwPane = "list", genreBusy = false, wlSort = LS.get("marqueeWlSort2", "az");
 async function fillGenres(items) {
   if (genreBusy) return;
   const work = items.filter(w => !genreCache[key(w.m)] || !(key(w.m) in rateCache)).slice(0, 400); if (!work.length) return;
@@ -1501,19 +1479,19 @@ async function fillProv(items) {
 }
 
 // ---------- suggestions (At home) ----------
+// Recommendations, two parts (v241): "tips" = the strip on top of the Watched wall, "sentList" = You recommended, folded under it.
 function forYouCard(s, part) {
   // Once a friend logs a suggestion as watched (just now or seen before) it clears: from their list and from "You recommended".
   const mine = sugForMe(s), sent = sugSent(s).filter(g => sugTo(s, g).some(id => sugOpen(s, g, id))), today = iso(new Date());
   const newest = (a, b) => (b.d || "").localeCompare(a.d || "") || (b.at || 0) - (a.at || 0);
-  const due = mine.filter(g => accAt(s, g, me.id)).sort(newest), fresh = mine.filter(g => !accAt(s, g, me.id)).sort(newest); sent.sort(newest);
+  const fresh = mine.filter(g => !accAt(s, g, me.id)).sort(newest); sent.sort(newest);
   // Same readable rows as Watched: date, poster, title, who it's from (or to), and where it stands.
-  const hue = id => [...String(id)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
   const row = (g, out) => {
     const rec = sugTo(s, g), done = out ? rec.length && rec.every(id => !sugOpen(s, g, id)) : !sugOpen(s, g, me.id);
-    const by = accBy(s, g, me.id), late = by && by < today, d = g.d || today, talkN = talkOf(s, g.m).length;
+    const by = accBy(s, g, me.id), d = g.d || today, talkN = talkOf(s, g.m).length;
     const ppl = out ? rec.map(id => { const open = sugOpen(s, g, id), acc = accAt(s, g, id), x = sawMap(s, g.m)?.get(id); return `<span class="mw-p" style="--c:${frCol(s, id)}"${x?.x ? ` title="${esc(x.x)}"` : ""}>${esc(s.members.get(id)?.name || "?")}${!open ? ` ✓${x?.s ? " " + starStr(x.s) : ""}` : acc ? " 👍" : ""}</span>`; }).join("")
       : `<span class="mw-p" style="--c:${frCol(s, g.a)}">From ${esc(g.by)}</span>`;
-    const status = [out ? (done ? "Everyone watched it" : g.to.includes("*") ? "To everyone" : "") : done ? "You watched it" : by ? "✓ On your watchlist" : "", talkN ? `💬 ${talkN}` : "", out || done || by ? `<button class="link" data-sugdrop="${esc((g.ids || [g.id]).join(","))}">remove</button>` : ""].filter(Boolean).join(" · ");
+    const status = [out ? (done ? "Everyone watched it" : "") : done ? "You watched it" : by ? "✓ On your watchlist" : "", talkN ? `💬 ${talkN}` : "", out || done || by ? `<button class="link" data-sugdrop="${esc((g.ids || [g.id]).join(","))}">remove</button>` : ""].filter(Boolean).join(" · ");
     return `<div class="mw-i sug-row${done ? " done" : ""}" data-open="${esc(key(g.m))}"><span class="mw-d"><b>${+d.slice(8)}</b><small>${esc(new Date(d + "T12:00").toLocaleDateString(undefined, { month: "short" }))}</small></span>${poster(g.m.p, "w92")}<div class="body"><b>${esc(g.m.n)}${g.m.y ? ` <small>${esc(g.m.y)}</small>` : ""}${isTv(g.m) ? ` <span class="tv-tag">Series</span>` : ""}</b><div class="mw-ppl">${ppl}</div>${status ? `<small class="hint">${status}</small>` : ""}</div>${out ? "" : !done && !by ? `<span class="sug-acts"><button class="acc-btn" data-acc="${esc(g.id)}">＋ Watchlist</button><button class="sug-x" data-sugdrop="${esc((g.ids || [g.id]).join(","))}" aria-label="Dismiss" title="Not for me">✕</button></span>` : ""}</div>`;
   };
   if (part === "tips") { // v241: short strip on top of the Watched wall, only recommendations you haven't saved or dismissed yet
@@ -1523,18 +1501,7 @@ function forYouCard(s, part) {
     ${nr.length ? `<div class="rev-new"><b>🎬 Your recommendations got watched</b>${nr.map(r => `<p><b>${esc(r.name)}</b> watched <b>${esc(r.m.n)}</b>${r.s ? ` <span class="stars">${starStr(r.s)}</span>` : ""}${r.x ? `<br><i>“${esc(r.x)}”</i>` : ""}</p>`).join("")}<button class="link" id="revRead">Got it</button></div>` : ""}
     ${fresh.length ? `<h4 class="wl-sec">🧐 New tips for you <i>${fresh.length}</i></h4><div class="mw-list">${fresh.map(g => row(g, false)).join("")}</div>` : ""}</div>`; }
   if (part === "sentList") return sent.length ? `<details class="g-sec mw-older" id="fySent"><summary>You recommended <i>${sent.length}</i></summary><div class="mw-list">${sent.map(g => row(g, true)).join("")}</div></details>` : "";
-  if (part === "sent") return sent.length ? `<div id="fySent"><h4 class="wl-sec">You recommended <i>${sent.length}</i></h4><div class="mw-list">${sent.map(g => row(g, true)).join("")}</div></div>` : "";
-  if (part === "top") return `<div id="fyCard">
-    ${(() => { const nr = newReviews(s); return nr.length ? `<div class="rev-new"><b>🎬 Your recommendations got watched</b>${nr.map(r => `<p><b>${esc(r.name)}</b> watched <b>${esc(r.m.n)}</b>${r.s ? ` <span class="stars">${starStr(r.s)}</span>` : ""}${r.x ? `<br><i>“${esc(r.x)}”</i>` : ""}</p>`).join("")}<button class="link" id="revRead">Got it</button></div>` : ""; })()}
-    ${fresh.length ? `<h4 class="wl-sec">Recommended to you <i>${fresh.length}</i></h4><div class="mw-list">${fresh.map(g => row(g, false)).join("")}</div>` : ""}
-    ${due.length ? `<h4 class="wl-sec">On your watchlist <i>${due.length}</i></h4><div class="mw-list">${due.map(g => row(g, false)).join("")}</div>` : ""}
-  </div>`;
-  return `<div id="fyCard">
-    ${(() => { const nr = newReviews(s); return nr.length ? `<div class="rev-new"><b>🎬 Your recommendations got watched</b>${nr.map(r => `<p><b>${esc(r.name)}</b> watched <b>${esc(r.m.n)}</b>${r.s ? ` <span class="stars">${starStr(r.s)}</span>` : ""}${r.x ? `<br><i>“${esc(r.x)}”</i>` : ""}</p>`).join("")}<button class="link" id="revRead">Got it</button></div>` : ""; })()}
-    ${fresh.length ? `<h4 class="wl-sec">Recommended to you <i>${fresh.length}</i></h4><div class="mw-list">${fresh.map(g => row(g, false)).join("")}</div>` : due.length ? "" : `<h4 class="wl-sec">Recommended to you</h4>${empty("📣", "No tips yet.", "When a friend recommends something, it lands right here.")}`}
-    ${due.length ? `<h4 class="wl-sec">On your watchlist <i>${due.length}</i></h4><div class="mw-list">${due.map(g => row(g, false)).join("")}</div>` : ""}
-    ${sent.length ? `<h4 class="wl-sec">You recommended <i>${sent.length}</i></h4><div class="mw-list">${sent.map(g => row(g, true)).join("")}</div>` : ""}
-  </div>`;
+  return "";
 }
 function findTitle(s, k) {
   return s.wl.get(k)?.m || popList?.find(m => key(m) === k) || ghentList?.find(g => key(g.m) === k)?.m || Object.values(ghentCache).find(g => g?.m && key(g.m) === k)?.m || kp.find(f => key(f.m) === k)?.m || soonList?.l.find(f => key(f.m) === k)?.m || s.sugs.find(g => key(g.m) === k)?.m || [...s.outs.values()].find(o => key(o.m) === k)?.m || Object.values(s.saw).length && Object.keys(s.saw).map(sk => titleBySk(s, sk)).find(m => m && key(m) === k) || Object.values(s.picks).find(m => key(m) === k) || null;
@@ -2145,12 +2112,6 @@ async function shareWrap(kind) {
 }
 // ---------- Leaderboard: every category the club's own data can rank, per year ----------
 let ldYear = new Date().getFullYear(), ldOpen = new Set(), lastWrapHtml = "";
-// Past cinema outings (shown at the bottom of At the cinema).
-function pastOutingsHtml(s) {
-  const today = iso(new Date());
-  const past = [...s.outs.values()].filter(o => o.sc?.d && o.sc.d < today && o.ins.size).sort((a, b) => b.sc.d.localeCompare(a.sc.d));
-  return past.length ? `<div class="past-outs"><h4 class="wl-sec">Past outings</h4>${past.map(o => `<div class="out-i" data-open="${esc(key(o.m))}">${poster(o.m.p, "w92")}<div class="body"><b>${esc(o.m.n)}</b><span class="ticket-line">🎟 ${esc(scLabel(o.sc))}</span><span class="whos">${[...o.ins.values()].map(n => `<span class="who ok">${esc(n)}</span>`).join("")}</span></div></div>`).join("")}</div>` : "";
-}
 function leadersHtml(s) {
   const ids = [...s.members.keys()], nm = id => id === me.id ? "You" : s.members.get(id)?.name || "Someone";
   const inYr = d => d && +String(d).slice(0, 4) === ldYear, yrOf = t => new Date(t).getFullYear();
@@ -2389,7 +2350,7 @@ function renderClub() {
         <div class="club-acts"><button class="cb-act has-badge" id="cbAct" aria-label="What's new" title="What's new">🔔${(n => n ? `<b class="nbadge">${n > 9 ? "9+" : n}</b>` : "")(actNew(s))}</button><button class="cb-find" id="cbFind" aria-label="Log or find a title" title="Log or find any title (press /)">＋<span> Add</span></button><button class="cb-set" id="cbSet" aria-label="Settings" title="Settings">⚙︎</button><button id="cbInvite" title="Invite friends">👥<span> Invite</span></button></div></div>
       <p class="hint" id="clubOffline"${online ? " hidden" : ""}>Can't reach the club right now. What you do is saved here and sent when you're back online.</p>
     </div>
-    <div class="club-tabs" role="tablist">${[["mine", "My wall", sugForMe(s).some(g => sugNew(s, g) || sugDueToday(g))], ["lists", "Library", false], ["weekly", "Explore", false]]
+    <div class="club-tabs" role="tablist">${[["mine", "My wall", sugForMe(s).some(g => sugNew(s, g))], ["lists", "Library", false], ["weekly", "Explore", false]]
       .map(([k, l, dot]) => `<button role="tab" data-ct="${k}" aria-selected="${clubTab === k}"${dot ? ' class="dot"' : ""}>${l}</button>`).join("")}</div>
     <div class="ccol c0"><h2 class="col-title">My wall</h2>    ${(() => { const nNew = sugForMe(s).filter(g => !accAt(s, g, me.id)).length, nW = myWatched(s, me.id).filter(w => +w.d.slice(0, 4) === new Date().getFullYear()).length;
       if (mwPane === "pop" || mwPane === "old" || mwPane === "fy") mwPane = "list"; if (lsPane === "ch") lsPane = "mine";
@@ -2634,7 +2595,7 @@ function myWatchedCard(s) {
   if (items.some(it => !genreCache[key(it.m)])) setTimeout(() => fillGenres(items.map(it => ({ m: it.m }))), 0);
   const gc = {}, gSeen = new Set(); for (const w of yearList) { if (gSeen.has(w.sk)) continue; gSeen.add(w.sk); const g = genreOf(w.m); if (g && g !== "Other") gc[g] = (gc[g] || 0) + 1; } // this year's titles, for whoever is shown (Everyone or Me)
   const topG = Object.entries(gc).sort((a, b) => b[1] - a[1])[0]?.[0], rwN = yearList.filter(w => w.rw).length;
-  const hue = id => [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7), nm = id => id === me.id ? "You" : s.members.get(id)?.name || "?";
+  const nm = id => id === me.id ? "You" : s.members.get(id)?.name || "?";
   let lastMo = "";
   const yrPick = years.length > 1 ? `<select class="mw-yr" data-mwysel aria-label="Year">${years.map(y => `<option value="${y}"${y === mwYear ? " selected" : ""}>${y}</option>`).join("")}</select>` : String(mwYear);
   const cut = isoAdd(iso(new Date()), -31), recent = items.filter(it => it.d >= cut), older = items.filter(it => it.d < cut);
