@@ -161,7 +161,7 @@ function merge(clubId, list) {
     if (e.k === "pin") { e.lid = String(e.lid || "").slice(0, 16); e.v = e.v ? 1 : 0; }
     if (e.k === "acc") { e.sg = String(e.sg || "").slice(0, 16); e.v = e.v ? 1 : 0; }
     if (e.k === "in" || e.k === "odate") { e.ok = String(e.ok || "").slice(0, 200); e.v = e.v ? 1 : 0; }
-    if (e.k === "sug") { e.to = Array.isArray(e.to) ? e.to.slice(0, 30).map(x => String(x).slice(0, 16)) : []; e.d = /^\d{4}-\d\d-\d\d$/.test(e.d) ? e.d : ""; e.wk = e.wk ? 1 : 0; }
+    if (e.k === "sug") { e.pv = e.pv ? 1 : 0; e.to = Array.isArray(e.to) ? e.to.slice(0, 30).map(x => String(x).slice(0, 16)) : []; e.d = /^\d{4}-\d\d-\d\d$/.test(e.d) ? e.d : ""; e.wk = e.wk ? 1 : 0; }
     if (e.sc) e.sc = typeof e.sc === "object" ? { c: String(e.sc.c || "").slice(0, 40), d: /^\d{4}-\d\d-\d\d$/.test(e.sc.d) ? e.sc.d : "", h: /^\d\d:\d\d$/.test(e.sc.h) ? e.sc.h : "", u: /^https:\/\//.test(e.sc.u) ? String(e.sc.u).slice(0, 300) : "" } : null;
     map[e.i] = e; fresh.push(e);
   }
@@ -234,7 +234,7 @@ function derive(clubId) {
       case "vote": rd.votes.set(e.a, e.v || ""); break;
       case "seen": rd.seen.set(e.a, { s: e.s || 0, name: e.n }); break;
       case "say": if (e.sk) { let k = e.sk; const h = k.indexOf("#"); if (h > 0 && fixK(k.slice(h + 1))) k = skOf(fixK(k.slice(h + 1))); (s.talk[k] ||= []).push(e); } else rd.says.push(e); break;
-      case "sug": if (e.m && e.d) s.sugs.push({ id: e.i, m: fixes[key(e.m)] || e.m, a: e.a, by: e.n || "Someone", to: e.to, d: e.d, wk: !!e.wk, at: e.t }); break;
+      case "sug": if (e.m && e.d) s.sugs.push({ id: e.i, m: fixes[key(e.m)] || e.m, a: e.a, by: e.n || "Someone", to: e.to, d: e.d, wk: !!e.wk, at: e.t, pv: !!e.pv }); break;
       case "sugdrop": if (e.sg) { const m = (s.sugDrop ||= new Map()); (m.get(e.sg) || m.set(e.sg, new Set()).get(e.sg)).add(e.a); } break;
       case "acc": if (e.sg) (s.acc[e.sg] ||= new Map()).set(e.a, { v: !!e.v, at: e.t, name: e.n }); break;
       // "fix": someone swapped a wrong match (e.g. the 2002 film for the 2026 series) for everyone.
@@ -618,7 +618,7 @@ function activity(s, clubId) {
     if (false) ;
     else if (e.k === "rx" && e.e && m && (s.saw[e.sk]?.get(me.id)?.v || s.sugs.some(g => g.a === me.id && key(g.m) === key(m)))) out.push({ t: e.t, who, m, ic: e.e, txt: `reacted to your <b>${esc(m.n)}</b>` });
     else if (e.k === "say" && m && e.sk && (s.saw[e.sk]?.get(me.id)?.v || (s.talk[e.sk] || []).some(x => x.a === me.id))) out.push({ t: e.t, who, m, ic: "💬", txt: `on <b>${esc(m.n)}</b>`, x: e.x });
-    else if (e.k === "sug" && m && e.a !== me.id) out.push({ t: e.t, who, m, ic: "👍", txt: `recommends <b>${esc(m.n)}</b> to the club` });
+    else if (e.k === "sug" && m && e.a !== me.id && (!e.pv || (e.to || []).includes(me.id))) out.push({ t: e.t, who, m, ic: e.pv ? "📨" : "👍", txt: e.pv ? `sent you <b>${esc(m.n)}</b>` : `recommends <b>${esc(m.n)}</b> to the club` });
     else if (e.k === "list" && !e.pt) out.push({ t: e.t, who, ic: "📋", txt: `shared a list: <b>${esc(e.name || "a list")}</b>`, list: e.lid });
   }
   return out.reverse().slice(0, 80);
@@ -949,7 +949,8 @@ function cineHtml(dayIso) {
 }
 const ymd = d => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 // Suggestions: who it's for, whether they've seen it, and the days it comes up (once, or weekly until seen).
-const sugTo = (s, g) => { const gone = s.sugDrop?.get(g.id); return [...s.members.keys()].filter(id => id !== g.a && !gone?.has(id)); }; // v243: every recommendation goes to the whole club (old personal ones too)
+// Club tips go to everyone (old personal ones from before v243 too). v251: a "📨 Send to" (pv) goes only to the friends picked.
+const sugTo = (s, g) => { const gone = s.sugDrop?.get(g.id); return (g.pv ? g.to.filter(id => s.members.has(id)) : [...s.members.keys()]).filter(id => id !== g.a && !gone?.has(id)); };
 const sawAt = (s, m, id) => { const x = sawMap(s, m)?.get(id); return x?.v ? x.at || 1 : 0; };
 const sugOpen = (s, g, id) => !sawAt(s, g.m, id);
 // The same title suggested twice (by one friend or several) shows once: "From Emma and Rikkert".
@@ -1500,9 +1501,11 @@ function forYouCard(s, part) {
   const row = (g, out) => {
     const rec = sugTo(s, g), done = out ? rec.length && rec.every(id => !sugOpen(s, g, id)) : !sugOpen(s, g, me.id);
     const by = accBy(s, g, me.id), d = g.d || today, talkN = talkOf(s, g.m).length;
-    const ppl = out ? rec.map(id => { const open = sugOpen(s, g, id), acc = accAt(s, g, id), x = sawMap(s, g.m)?.get(id); return `<span class="mw-p" style="--c:${frCol(s, id)}"${x?.x ? ` title="${esc(x.x)}"` : ""}>${esc(s.members.get(id)?.name || "?")}${!open ? ` ✓${x?.s ? " " + starStr(x.s) : ""}` : acc ? " 👍" : ""}</span>`; }).join("")
-      : `<span class="mw-p" style="--c:${frCol(s, g.a)}">From ${esc(g.by)}</span>`;
-    const status = [out ? (done ? "Everyone watched it" : "") : done ? "You watched it" : by ? "✓ On your watchlist" : "", talkN ? `💬 ${talkN}` : "", out || done || by ? `<button class="link" data-sugdrop="${esc((g.ids || [g.id]).join(","))}">remove</button>` : ""].filter(Boolean).join(" · ");
+    const person = id => { const open = sugOpen(s, g, id), acc = accAt(s, g, id), x = sawMap(s, g.m)?.get(id); return `<span class="mw-p" style="--c:${frCol(s, id)}"${x?.x ? ` title="${esc(x.x)}"` : ""}>${esc(s.members.get(id)?.name || "?")}${!open ? ` ✓${x?.s ? " " + starStr(x.s) : ""}` : acc ? " 👍" : ""}</span>`; };
+    const nSaw = rec.filter(id => !sugOpen(s, g, id)).length;
+    const ppl = out ? (g.pv ? `<span class="rec-badge pv">📨 Sent to</span>${rec.map(person).join("")}` : `<span class="rec-badge">👍 Club</span><small class="hint">${nSaw ? `${nSaw} of ${rec.length} watched it` : "nobody watched it yet"}</small>`)
+      : `<span class="mw-p" style="--c:${frCol(s, g.a)}">${g.pv ? "📨 " : ""}From ${esc(g.by)}${g.pv ? ", just for you" : ""}</span>`;
+    const status = [out ? (done ? "Everyone watched it" : "") : done ? "You watched it" : by ? "✓ On your watchlist" : "", talkN ? `💬 ${talkN}` : "", out || done || by ? `<button class="link" data-sugdrop="${esc((g.ids || [g.id]).join(","))}">${out ? "take back" : "remove"}</button>` : ""].filter(Boolean).join(" · ");
     return `<div class="mw-i sug-row${done ? " done" : ""}" data-open="${esc(key(g.m))}"><span class="mw-d"><b>${+d.slice(8)}</b><small>${esc(new Date(d + "T12:00").toLocaleDateString(undefined, { month: "short" }))}</small></span>${poster(g.m.p, "w92")}<div class="body"><b>${esc(g.m.n)}${g.m.y ? ` <small>${esc(g.m.y)}</small>` : ""}${isTv(g.m) ? ` <span class="tv-tag">Series</span>` : ""}</b><div class="mw-ppl">${ppl}</div>${status ? `<small class="hint">${status}</small>` : ""}</div>${out ? "" : !done && !by ? `<span class="sug-acts"><button class="acc-btn" data-acc="${esc(g.id)}">＋ Watchlist</button><button class="sug-x" data-sugdrop="${esc((g.ids || [g.id]).join(","))}" aria-label="Dismiss" title="Not for me">✕</button></span>` : ""}</div>`;
   };
   if (part === "tips") { // v241: short strip on top of the Watched wall, only recommendations you haven't saved or dismissed yet
@@ -1605,14 +1608,16 @@ function openTitle(s, m, focusSuggest) {
     ${(() => { const pv = s.sawPrev[sk]?.get(me.id), cur = s.saw[sk]?.get(me.id); if (!pv || (cur?.v && (!pv.x || cur.x === pv.x) && (!pv.d || cur.d === pv.d) && (!pv.s || cur.s === pv.s))) return "";
       return `<button class="chip ts-restore" data-tsrestore>↺ Bring back your earlier log${pv.m?.y ? ` of ${esc(pv.m.n)} (${esc(pv.m.y)})` : ""}${pv.d ? ` · ${esc(pv.d)}` : ""}${pv.s ? ` · ${starStr(pv.s, true)}` : ""}${pv.x ? ` · “${esc(pv.x.slice(0, 50))}”` : ""}</button>`; })()}
     <div class="ts-acts">
-      ${others.length ? `<button class="ts-act${sugs.some(g => g.a === me.id) ? " on" : ""}" id="tsSugOpen"><span>👍</span>${sugs.some(g => g.a === me.id) ? "Recommended ✓" : "Recommend to club"}</button>` : ""}
+      ${others.length ? `<button class="ts-act${sugs.some(g => g.a === me.id && !g.pv) ? " on" : ""}" id="tsSugOpen"><span>👍</span>${sugs.some(g => g.a === me.id && !g.pv) ? "Recommended ✓" : "Recommend to club"}</button><button class="ts-act" id="tsSendOpen"><span>📨</span>Send to…</button>` : ""}
       <button class="ts-act" data-tspost><span>📸</span>Post</button>
       <a class="ts-act" href="${esc(imdbUrl(m))}" target="_blank" rel="noopener"><span>🔗</span>IMDb</a>
       <button class="ts-act" data-tsmore><span>⋯</span>More</button>
     </div>
+    ${others.length ? `<div class="ts-send" hidden><small class="hint">📨 Send ${esc(m.n)} to:</small><div class="wl-views ts-to">${others.map(([id, x]) => `<button class="chip" data-sendto="${esc(id)}" style="--c:${frCol(s, id)}">${esc(x.name)}</button>`).join("")}</div><button class="primary" id="tsSendGo" disabled>Pick who to send it to</button></div>` : ""}
     ${(() => { const mineG = sugs.filter(g => g.a === me.id), by = [...new Map(forMe.map(g => [g.a, g])).values()]; if (!by.length && !mineG.length) return "";
       const st = by.some(g => accAt(s, g, me.id)) || wl?.adders.has(me.id), saw = by.length && !sugOpen(s, by[0], me.id);
-      return `<div class="sug-due"><span class="rec-badge">👍 Tip</span> ${by.length ? `from <b>${esc(by.map(g => s.members.get(g.a)?.name || g.by).join(" & "))}</b>${saw ? " · you watched it" : st ? " · ✓ on your watchlist" : ""}` : ""}${mineG.length ? `${by.length ? "<br>" : ""}You recommended this to the club · <button class="link" data-sugdrop="${esc(mineG.map(g => g.id).join(","))}">take back</button>` : ""}</div>`; })()}
+      const pvOnly = by.length && by.every(g => g.pv);
+      return `<div class="sug-due"><span class="rec-badge${pvOnly ? " pv" : ""}">${pvOnly ? "📨 Sent to you" : "👍 Tip"}</span> ${by.length ? `${pvOnly ? "by" : "from"} <b>${esc(by.map(g => s.members.get(g.a)?.name || g.by).join(" & "))}</b>${saw ? " · you watched it" : st ? " · ✓ on your watchlist" : ""}` : ""}${mineG.length ? `${by.length ? "<br>" : ""}${(c => c.length ? `You recommended this to the club · <button class="link" data-sugdrop="${esc(c.map(g => g.id).join(","))}">take back</button>` : "")(mineG.filter(g => !g.pv))}${(p => p.length ? `${mineG.some(g => !g.pv) ? "<br>" : ""}📨 You sent this to ${esc([...new Set(p.flatMap(g => sugTo(s, g)))].map(id => s.members.get(id)?.name || "?").join(", "))} · <button class="link" data-sugdrop="${esc(p.map(g => g.id).join(","))}">take back</button>` : "")(mineG.filter(g => g.pv))}` : ""}</div>`; })()}
     <div class="ts-fix" hidden>${isTv(m) ? `<div class="ts-seasons"><small class="hint">Loading seasons…</small></div>` : ""}<div class="ts-fixrow"><button class="chip" data-tsfix>✎ Wrong match? Pick the right one</button>${m.t === "tv" ? `<button class="chip" data-tsfilm>${isTv(m) ? "🎬 It's a film" : "📺 It's a series"}</button>` : ""}</div></div>
 
     ${wl && [...wl.adders.keys()].some(a => a !== me.id) ? `<small class="hint">On ${esc([...wl.adders.entries()].filter(([a]) => a !== me.id).map(([, n]) => n).join(", "))}'s list</small>` : ""}
@@ -1687,10 +1692,18 @@ function openTitle(s, m, focusSuggest) {
   bg.querySelector("[data-tsedit]")?.addEventListener("click", () => { if (titleSheet === bg) titleSheet = null; openReview(s, sk, m, { host: bg }); });
   // One tap: a recommendation always goes to the whole club (v243).
   bg.querySelector("#tsSugOpen")?.addEventListener("click", () => {
-    if (s.sugs.some(g => g.a === me.id && key(g.m) === key(m) && !(s.sugDrop?.get(g.id)?.has(me.id)))) { M.toast(`You already recommended ${m.n} to the club.`); return; }
+    if (s.sugs.some(g => g.a === me.id && !g.pv && key(g.m) === key(m) && !(s.sugDrop?.get(g.id)?.has(me.id)))) { M.toast(`You already recommended ${m.n} to the club.`); return; }
     close(); act("sug", { m, to: ["*"], d: iso(new Date()), wk: 0 }, { title: `${me.name} recommends ${m.n}`, body: "Open Marquee to see it." });
     M.toast(`Recommended ${m.n} to the club.`);
   });
+  // 📨 Send to…: just for the friends you pick (v251).
+  const sendBox = bg.querySelector(".ts-send"), sendGo = bg.querySelector("#tsSendGo"), sendTo = new Set();
+  bg.querySelector("#tsSendOpen")?.addEventListener("click", e => { sendBox.hidden = !sendBox.hidden; e.currentTarget.classList.toggle("on", !sendBox.hidden); if (!sendBox.hidden) sendBox.scrollIntoView({ block: "nearest" }); });
+  bg.querySelectorAll("[data-sendto]").forEach(b => b.onclick = () => { const id = b.dataset.sendto; sendTo.has(id) ? sendTo.delete(id) : sendTo.add(id); b.classList.toggle("on", sendTo.has(id));
+    const names = [...sendTo].map(x => s.members.get(x)?.name).join(", "); sendGo.disabled = !sendTo.size; sendGo.textContent = sendTo.size ? `📨 Send to ${names}` : "Pick who to send it to"; });
+  sendGo?.addEventListener("click", () => { const to = [...sendTo], names = to.map(x => s.members.get(x)?.name).join(", ");
+    close(); act("sug", { m, to, pv: 1, d: iso(new Date()), wk: 0 }, { to: to.filter(id => !id.startsWith("demo_")), title: `${me.name} sent you ${m.n}`, body: "Just for you. Open Marquee to see it." });
+    M.toast(`Sent ${m.n} to ${names}.`); });
 }
 
 
@@ -2663,7 +2676,7 @@ function myWatchedCard(s) {
     const rx = s.rx[it.sk], cnt = e => [...(rx?.values() || [])].filter(x => x === e).length, myRx = rx?.get(me.id), talkN = (s.talk[it.sk] || []).length;
     const bar = `<div class="mw-rx">${RX.map(e => `<button class="${myRx === e ? "on" : ""}" data-rx="${esc(it.sk)}" data-e="${e}" aria-label="React ${e}">${e}${cnt(e) ? `<i>${cnt(e)}</i>` : ""}</button>`).join("")}<button data-rxtalk="${esc(key(it.m))}" aria-label="Reply">💬${talkN ? `<i>${talkN}</i>` : ""}</button></div>`;
     const gs = recBy.get(key(it.m)) || [], g0 = gs[0], onList = g0 && (gs.some(g => accAt(s, g, me.id)) || s.wl.get(key(it.m))?.adders.has(me.id));
-    const recLine = g0 ? `<div class="mw-ppl"><span class="rec-badge">👍 Tip from ${esc(gs.map(g => s.members.get(g.a)?.name || g.by).join(" & "))}</span></div>${it.only ? `<small class="hint">Not logged as watched yet</small>` : ""}` : "";
+    const recLine = g0 ? `<div class="mw-ppl"><span class="rec-badge${gs.every(g => g.pv) ? " pv" : ""}">${gs.every(g => g.pv) ? "📨 Sent to you by" : "👍 Tip from"} ${esc(gs.map(g => s.members.get(g.a)?.name || g.by).join(" & "))}</span></div>${it.only ? `<small class="hint">Not logged as watched yet</small>` : ""}` : "";
     const recAct = !g0 || sawAt(s, it.m, me.id) ? "" : onList ? `<div class="fd-act"><i class="row-ok">✓ On your list</i></div>` : `<div class="fd-act"><button class="acc-btn" data-acc="${esc(g0.id)}">＋ Watchlist</button></div>`;
     if (it.only) return `${head}<div class="mw-i fd-rec" data-open="${esc(key(it.m))}"><span class="mw-d"><b>${+it.d.slice(8)}</b><small>${esc(fmtDay(it.d, "wd"))}</small></span>${poster(it.m.p, "w92")}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${isTv(it.m) ? ` <span class="tv-tag">Series</span>` : ""}</b>${recLine}${recAct}${bar}</div></div>`;
     return `${head}<div class="mw-i${g0 ? " fd-rec" : ""}" data-open="${esc(key(it.m))}"><span class="mw-d"><b>${+it.d.slice(8)}</b><small>${esc(fmtDay(it.d, "wd"))}</small></span>${poster(it.m.p, "w92")}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${isTv(it.m) ? ` <span class="tv-tag">${it.ss ? esc(ssLabel(it.ss)) : "Series"}</span>` : ""}${it.rw ? ` <span class="rw-tag">↻ ${it.rw === 1 ? "rewatch" : `${it.rw + 1}th watch`}</span>` : ""}</b>${chips ? `<div class="mw-ppl">${chips}</div>` : ""}${recLine}${recAct}${revs}${bar}</div></div>`;
@@ -2697,7 +2710,7 @@ function openReview(s, sk, m0, opts = {}) {
     ${tvish ? `<div class="rev-ss"><small class="hint">Seasons you've watched</small><div class="ss-grid"><small class="hint">Loading seasons…</small></div></div>` : ""}
     <label class="rev-d">Watched on <input type="date" id="revD" value="${opts.log ? today : prev?.d || today}" max="${today}"></label>
     ${prev && !tvish ? `<small class="hint rev-rw"${opts.log || prev.old ? "" : " hidden"}>↻ You've logged this before, so this counts as a rewatch. Your earlier watch stays on your wall.</small>` : ""}
-    ${m && s.members.size > 1 && !prev ? `<div class="rev-rec"><small class="hint">👍 Recommend it to the club?</small><div class="wl-views rec-to"><button class="chip${opts.rec ? "" : " on"}" data-rec="">No</button><button class="chip${opts.rec ? " on" : ""}" data-rec="*">Yes, recommend</button></div></div>` : ""}
+    ${m && s.members.size > 1 && !prev ? `<div class="rev-rec"><small class="hint">👍 Recommend it to the club?</small><div class="wl-views rec-to"><button class="chip${opts.rec ? "" : " on"}" data-rec="">No</button><button class="chip${opts.rec ? " on" : ""}" data-rec="*">Yes, recommend</button></div><small class="hint">📨 Or send it to just one friend:</small><div class="wl-views rec-to">${[...s.members.entries()].filter(([id]) => id !== me.id).map(([id, x]) => `<button class="chip" data-recsend="${esc(id)}">${esc(x.name)}</button>`).join("")}</div></div>` : ""}
     <button class="primary" id="revSave">Save</button></div>${prev && !opts.log && !tvish ? `<button class="link" id="revAgain">↻ I watched it again</button>` : ""}${prev ? `<button class="link" id="revUn">Mark as not watched</button>` : ""}</div></div>`);
   // Opened from a title sheet: it takes that window's place, so there is no second window popping up.
   if (opts.host?.isConnected) { const sh = bg.querySelector(".sheet"); sh.classList.add("swap-in"); opts.host.querySelector(".sheet").replaceWith(sh); bg = opts.host; } else document.body.appendChild(bg);
@@ -2710,7 +2723,8 @@ function openReview(s, sk, m0, opts = {}) {
     grid.querySelector("[data-ssall]")?.addEventListener("click", () => { n.forEach(k => picked.add(k)); grid.querySelectorAll("[data-ss]").forEach(b => b.classList.add("on")); });
   }).catch(() => { const g = bg.querySelector(".ss-grid"); if (g) g.innerHTML = `<small class="hint">Couldn't load the seasons.</small>`; });
   // Step 1: when did you watch it? Step 2 (stars, review, seasons, recommend) only shows after that choice.
-  let old = false, again = !!opts.log; const recTo = new Set(opts.rec ? ["*"] : []);
+  let old = false, again = !!opts.log; const recTo = new Set(opts.rec ? ["*"] : []), recSend = new Set();
+  bg.querySelectorAll("[data-recsend]").forEach(b => b.onclick = () => { const id = b.dataset.recsend; recSend.has(id) ? recSend.delete(id) : recSend.add(id); b.classList.toggle("on", recSend.has(id)); });
   bg.querySelectorAll("[data-rec]").forEach(b => b.onclick = () => { const id = b.dataset.rec;
     if (!id) recTo.clear(); else if (id === "*") { recTo.clear(); recTo.add("*"); } else { recTo.delete("*"); recTo.has(id) ? recTo.delete(id) : recTo.add(id); }
     bg.querySelectorAll("[data-rec]").forEach(c => c.classList.toggle("on", c.dataset.rec === "" ? !recTo.size : recTo.has(c.dataset.rec))); });
@@ -2745,6 +2759,9 @@ function openReview(s, sk, m0, opts = {}) {
       act("sug", { m, to, d: iso(new Date()), wk: 0 }, others.length ? { to: others, title: `${me.name} recommends ${m.n}${sc ? " " + starStr(sc, true) : ""}`, body: x || "Watched it and says you should too." } : null);
       M.toast(`Recommended ${m.n} to the club.`);
     }
+    if (recSend.size && m) { const to = [...recSend];
+      act("sug", { m, to, pv: 1, d: iso(new Date()), wk: 0 }, { to: to.filter(id => !id.startsWith("demo_")), title: `${me.name} sent you ${m.n}${sc ? " " + starStr(sc, true) : ""}`, body: x || "Just for you." });
+      if (!rec) M.toast(`Sent ${m.n} to ${to.map(id => s.members.get(id)?.name).join(", ")}.`); }
     if (m && (sc || x) && !old) {
       const t = el(`<div class="post-offer"><span>Saved. Share it on Instagram?</span><button class="primary">Make a post</button><button class="link" aria-label="No thanks">✕</button></div>`);
       document.body.appendChild(t); const bye = () => t.remove(); setTimeout(bye, 9000);
