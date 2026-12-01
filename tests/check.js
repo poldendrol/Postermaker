@@ -2,14 +2,15 @@
 // Usage: node tests/check.js <url> <width> <light|dark>. Exits 1 when something is broken. All network calls are mocked.
 const { chromium } = require('playwright');
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mN8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==', 'base64');
-const W0 = +(process.argv[3] || 390), dark = process.argv[4] === 'dark', out = `tests-out/${W0}-${dark ? 'dark' : 'light'}`;
-async function run() { const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: W0, height: 900 }, deviceScaleFactor: 1, colorScheme: dark ? 'dark' : 'light' }); const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message + ' @ ' + String(e.stack || '').split('\n').slice(1, 4).join(' | ')));
+const W0 = +(process.argv[3] || 390), dark = process.argv[4] === 'dark', friend = process.env.ROLE === 'friend', out = `tests-out/${W0}-${dark ? 'dark' : 'light'}${friend ? '-friend' : ''}`;
+async function run() { const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: W0, height: 900 }, deviceScaleFactor: 1, colorScheme: dark ? 'dark' : 'light' }); const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => /firebasejs|gstatic/.test(e.message) || errs.push(e.message + ' @ ' + String(e.stack || '').split('\n').slice(1, 4).join(' | ')));
   await p.route(/gstatic\.com|googleapis\.com|firebaseio\.com/, r => r.abort()); // never touch the real Firebase from tests
   await p.route('https://ntfy.sh/**', r => r.fulfill({ body: '', headers: { 'access-control-allow-origin': '*' } }));
   await p.route('https://image.tmdb.org/**', r => { r.fulfill({ body: PNG, contentType: 'image/png', headers: { 'access-control-allow-origin': '*' } }); });
   await p.route(/themoviedb\.org/, r => { const u = new URL(r.request().url()); const id = +(u.pathname.match(/\/(\d+)/) || [])[1] || 0; const G = [['Drama'], ['Comedy'], ['Horror']][id % 3];
     r.fulfill({ body: JSON.stringify({ id, genres: G.map(name => ({ name })), results: /popular|trending|upcoming|discover|now_playing/.test(u.pathname) ? [1,2,3,4,5,6,7,8].map(i => ({ id: 100 + i, title: 'Film ' + i, name: 'Show ' + i, poster_path: `/p${i}.jpg`, vote_average: 7 + i / 10, release_date: '2026-12-1' + (i % 9), first_air_date: '2026-01-01', genre_ids: [18], popularity: 100 - i })) : [], overview: 'A tense and beautiful film about friends, fear and one very long night.', backdrop_path: `/b${id}.jpg`, poster_path: `/p${id}.jpg`, vote_average: 7.4, runtime: 118, credits: { cast: [{ name: 'Claes Bang' }, { name: 'Dolly Wells' }] } }), headers: { 'content-type': 'application/json', 'access-control-allow-origin': '*' } }); });
   await p.goto(process.argv[2]); await p.evaluate(() => localStorage.setItem('marqueeTour3', 'true')); await p.fill('#cbName', 'Bram'); await p.fill('#cbClub', 'People of the Couch'); await p.click('#cbCreate'); await p.waitForTimeout(600);
+  if (friend) await p.evaluate(() => { window.__friend = 1; });
   await p.evaluate(() => { const k = Object.keys(localStorage).find(k => k.startsWith('marqueeClubEv_')); const map = JSON.parse(localStorage.getItem(k)); const me = Object.values(map)[0].a; let t = Date.now() - 3e6;
     const add = (a, n, x) => { const id = 'x' + Math.random().toString(36).slice(2, 10); map[id] = { i: id, a, n, t: t++, r: 0, ...x }; };
     const F = { fr1: 'Rikkert', fr2: 'Kristian', fr3: 'Wannes' }; for (const [a, n] of Object.entries(F)) add(a, n, { k: 'join' });
@@ -25,11 +26,12 @@ async function run() { const b = await chromium.launch(); const ctx = await b.ne
     add(me, 'Bram', { k: 'list', lid: 'l1', pv: 'v1', name: 'Best sci-fi', pt: 0, np: 1, items: [4, 6, 7, 8, 9].map(m) });
     add('fr1', 'Rikkert', { k: 'saw', sk: sk(7), v: 1, old: 1, m: m(7) }); add('fr2', 'Kristian', { k: 'saw', sk: sk(8), v: 1, old: 1, m: m(8) });
     add('fr1', 'Rikkert', { k: 'say', sk: sk(1), x: '@Bram agreed, but too long' }); add('fr3', 'Wannes', { k: 'say', sk: sk(1), x: 'Who is up for the sequel?' });
-    localStorage.setItem(k, JSON.stringify(map)); localStorage.setItem('marqueeLists', JSON.stringify({ l1: { id: 'l1', name: 'Best sci-fi', items: [4, 6, 7, 8, 9].map(m), at: Date.now() } }));
+    if (window.__friend) { for (const e of Object.values(map)) if (e.k === 'meta') { e.a = 'fr1'; e.n = 'Rikkert'; e.t = 1; } for (const [id, e] of Object.entries(map)) if (e.k === 'list' && e.a === me) e.a = 'fr1'; }
+    localStorage.setItem(k, JSON.stringify(map)); if (!window.__friend) localStorage.setItem('marqueeLists', JSON.stringify({ l1: { id: 'l1', name: 'Best sci-fi', items: [4, 6, 7, 8, 9].map(m), at: Date.now() } }));
   });
   await p.reload(); await p.waitForTimeout(1800);
   const shot = async n => { await p.waitForTimeout(500); await p.screenshot({ path: `${out}-${n}.png` }).catch(() => {}); };
-  const errs2 = []; p.on('pageerror', e => errs2.push(e.message)); p.on('console', m => { if (m.type() === 'error' && !/favicon|ERR_|Failed to load/.test(m.text())) errs2.push(m.text()); });
+  const errs2 = []; p.on('pageerror', e => { if (!/firebasejs|gstatic/.test(e.message)) errs2.push(e.message); }); p.on('console', m => { if (m.type() === 'error' && !/favicon|ERR_|Failed to load|EventSource|firebasejs/.test(m.text())) errs2.push(m.text()); });
   const phone = W0 < 900, bad = [];
   const tab = async t => { if (phone) { await p.evaluate(t => document.querySelector(`.club-tabs [data-ct="${t}"]`)?.click(), t); await p.waitForTimeout(400); } };
   const cnt = sel => p.locator(sel).count();
@@ -78,11 +80,22 @@ async function run() { const b = await chromium.launch(); const ctx = await b.ne
   // EXPLORE: checklists
   await p.click('[data-rtv=ch]'); await p.waitForTimeout(800); await shot('e-ch'); await over('checklists');
   await ok('checklists render', (await p.evaluate(() => document.getElementById('listsView')?.innerText.length || 0)) > 20);
+  await ok(friend ? 'friend cannot make lists' : 'owner can make lists', (await cnt('#lsNew')) === (friend ? 0 : 1));
   await p.click('[data-rtv=pop]'); await p.waitForTimeout(300);
+  // Wall: older logs link goes to Seen Before
+  await tab('mine'); if (await cnt('[data-toarch]')) { await p.click('[data-toarch]'); await p.waitForTimeout(500); await ok('older logs open Seen Before', await cnt('#arCard') === 1 && await cnt('[data-lsv=arch].on') === 1); } else bad.push('no older-logs link');
+  await tab('lists'); await p.click('[data-lsv=mine]'); await p.waitForTimeout(300);
+  // What's new feed
+  await p.click('#cbAct').catch(() => bad.push('bell')); await sheet('feed');
   // Other views
   for (const v of ['cine', 'leaders']) { await p.evaluate(v => document.querySelector(`#nav [data-view="${v}"]`)?.click(), v); await p.waitForTimeout(900); await shot('v-' + v); await over(v); }
   await p.evaluate(() => document.querySelector('#nav [data-view="club"]')?.click()); await p.waitForTimeout(500);
   await p.click(phone ? '#cbFab' : '#cbFind').catch(() => bad.push('add button')); await sheet('add');
+  await p.evaluate(() => { const b = document.getElementById('cbSet'); if (b && b.offsetParent) b.click(); else document.querySelector('#nav [data-view="settings"], .nav-pc[data-view="settings"]')?.click(); }); await p.waitForTimeout(700); await shot('v-settings'); await over('settings'); await ok('settings opens', await p.evaluate(() => document.body.dataset.view) === 'settings');
+  await p.evaluate(() => document.querySelector('#nav [data-view="club"]')?.click()); await p.waitForTimeout(500);
+  // Tour: every step points at something that exists
+  await p.evaluate(() => { localStorage.removeItem('marqueeTour3'); }); await p.reload(); await p.waitForTimeout(2500);
+  for (let i = 0; i < 12 && await cnt('.tour-tip'); i++) { await p.waitForTimeout(400); await ok(`tour step ${i + 1} highlights something`, await cnt('.tour-on') > 0); await shot('tour-' + (i + 1)); await p.click('[data-tnext]').catch(() => {}); await p.waitForTimeout(500); }
   await b.close(); return { bad, errs: [...errs, ...errs2] }; }
 run().then(({ bad, errs }) => { console.log(`${W0}px ${dark ? 'dark' : 'light'}: ${bad.length + errs.length ? 'FAIL' : 'ok'}`); bad.forEach(x => console.log('  broken:', x)); errs.forEach(x => console.log('  error:', x)); process.exit(bad.length + errs.length ? 1 : 0); })
   .catch(e => { console.log(`${W0}px ${dark ? 'dark' : 'light'}: FAIL\n  crashed:`, e.message); process.exit(1); });

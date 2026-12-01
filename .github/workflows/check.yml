@@ -23,7 +23,7 @@ jobs:
         run: |
           python3 -m http.server 8811 >/dev/null 2>&1 &
           sleep 1; mkdir -p tests-out; fail=0
-          for cfg in "390 light" "390 dark" "1380 light" "1380 dark"; do node tests/check.js http://localhost:8811/ $cfg || fail=1; done
+          for cfg in "390 light" "390 dark" "1380 light" "1380 dark"; do node tests/check.js http://localhost:8811/ $cfg || fail=1; done; ROLE=friend node tests/check.js http://localhost:8811/ 390 dark || fail=1; ROLE=friend node tests/check.js http://localhost:8811/ 1380 light || fail=1
           node tests/sync.js http://localhost:8811/ || fail=1
           node tests/archive.js http://localhost:8811/ || fail=1
           exit $fail

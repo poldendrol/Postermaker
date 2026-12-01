@@ -2266,7 +2266,7 @@ function renderClub() {
       <input type="file" id="wlFile" accept=".csv,.zip,text/csv,application/zip" hidden>
       ${lsPane === "arch" ? archiveCard(s) : wlCard(s, cands, lsPane)}</div>`; })()}
     </div><div class="ccol c2"><h2 class="col-title">Explore${(n => n ? ` <small>· ${n} new to you</small>` : "")((popList || []).filter(m => !sawIt(s, m)).length)}</h2>
-    <div class="fr-card" data-tab="weekly">${(() => { if (rtPane !== "soon" && rtPane !== "ch") rtPane = "pop"; return ""; })()}${pulpPick([["pop", "🔥 This week", "Popular"], ["soon", "📅 Belgium", "Coming soon"], ["ch", (nb => nb ? `🏅 ${nb} badge${nb === 1 ? "" : "s"}` : `${allLists(s).length} list${allLists(s).length === 1 ? "" : "s"}`)(allLists(s).filter(l => listProg(s, l).done).length), "Checklists"]], rtPane, "data-rtv", true)}
+    <div class="fr-card" data-tab="weekly">${(() => { if (rtPane !== "soon" && rtPane !== "ch") rtPane = "pop"; return ""; })()}${pulpPick([["pop", "This week", "Popular"], ["soon", "Belgium", "Coming soon"], ["ch", (nb => nb ? `🏅 ${nb} badge${nb === 1 ? "" : "s"}` : `${allLists(s).length} list${allLists(s).length === 1 ? "" : "s"}`)(allLists(s).filter(l => listProg(s, l).done).length), "Checklists"]], rtPane, "data-rtv", true)}
       ${rtPane === "ch" ? `<div id="listsView"></div>` : rtPane === "soon" ? soonHtml(s) : popHtml(s)}</div>
     </div>
 
@@ -2496,7 +2496,7 @@ const libTools = o => `<div class="wl-tools"><input type="search" id="${o.qid}" 
 // v271: the big Mine / Everyone toggle on the Watchlist and the Club archive.
 // v275: styled like the comic tiles above it (dotted yellow when on, grey when off), and shared by both Library tabs.
 // v294: comic tile group (Wall type filter, Popular Films / Series).
-const comicSeg = (attr, opts, cur) => `<div class="scope mw-type" role="tablist" style="grid-template-columns:repeat(${opts.length},1fr)">${opts.map(([k, l], i) => `<button class="pulp-head sc${i % 2 ? " alt" : ""}${k === cur ? " on" : ""}" ${attr}="${k}" role="tab" aria-selected="${k === cur}"><span class="bang">${l}</span></button>`).join("")}</div>`;
+const comicSeg = (attr, opts, cur) => `<div class="scope mw-type${opts.length < 3 ? " n2" : ""}" role="tablist" style="grid-template-columns:repeat(${opts.length},1fr)">${opts.map(([k, l], i) => `<button class="pulp-head sc${i % 2 ? " alt" : ""}${k === cur ? " on" : ""}" ${attr}="${k}" role="tab" aria-selected="${k === cur}"><span class="bang">${l}</span></button>`).join("")}</div>`;
 // v292: Everyone on the left, Mine on the right.
 const scopeToggle = (attr, cur, opts) => `<div class="scope" role="tablist">${[...opts].reverse().map(([k, ic, l, n], i) => `<button class="pulp-head sc${i ? " alt" : ""}${k === cur ? " on" : ""}" ${attr}="${k}" role="tab" aria-selected="${k === cur}"><span class="bang">${l}</span><span class="chapter">${n}</span></button>`).join("")}</div>`;
 // v278: Ratings (Library): every score given in Marquee, newest first, with "was 3.5" when someone changed their score.
