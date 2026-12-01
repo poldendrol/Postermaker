@@ -4,6 +4,7 @@ const { chromium } = require('playwright');
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mN8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==', 'base64');
 const W0 = +(process.argv[3] || 390), dark = process.argv[4] === 'dark', out = `tests-out/${W0}-${dark ? 'dark' : 'light'}`;
 async function run() { const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: W0, height: 900 }, deviceScaleFactor: 1, colorScheme: dark ? 'dark' : 'light' }); const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message + ' @ ' + String(e.stack || '').split('\n').slice(1, 4).join(' | ')));
+  await p.route(/gstatic\.com|googleapis\.com|firebaseio\.com/, r => r.abort()); // never touch the real Firebase from tests
   await p.route('https://ntfy.sh/**', r => r.fulfill({ body: '', headers: { 'access-control-allow-origin': '*' } }));
   await p.route('https://image.tmdb.org/**', r => { r.fulfill({ body: PNG, contentType: 'image/png', headers: { 'access-control-allow-origin': '*' } }); });
   await p.route(/themoviedb\.org/, r => { const u = new URL(r.request().url()); const id = +(u.pathname.match(/\/(\d+)/) || [])[1] || 0; const G = [['Drama'], ['Comedy'], ['Horror']][id % 3];

@@ -14,6 +14,7 @@ const { chromium } = require('playwright');
     const fake = async () => ({ F, db: {} });
     Object.defineProperty(window, 'MarqueeFB', { get: () => fake, set: () => {} });
   });
+  await p.route(/gstatic\.com|googleapis\.com|firebaseio\.com/, r => r.abort()); // never touch the real Firebase from tests
   await p.route('https://ntfy.sh/**', r => r.fulfill({ body: '', headers: { 'access-control-allow-origin': '*' } }));
   await p.route(/themoviedb|tmdb/, r => r.fulfill({ body: '{"results":[]}', headers: { 'content-type': 'application/json', 'access-control-allow-origin': '*' } }));
   await p.goto(process.argv[2]); await p.evaluate(() => localStorage.setItem('marqueeTour3', 'true')); await p.fill('#cbName', 'Bram'); await p.fill('#cbClub', 'Test Club'); await p.click('#cbCreate'); await p.waitForTimeout(1500);

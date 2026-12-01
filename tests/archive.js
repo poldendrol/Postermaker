@@ -1,6 +1,7 @@
 // Archive check: everything on the Wall and everything rated shows in the Club archive, with the same score; unrated imports/seen-before stay out.
 const { chromium } = require('playwright');
 (async () => { const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message + ' @ ' + String(e.stack || '').split('\n').slice(1, 4).join(' | ')));
+  await p.route(/gstatic\.com|googleapis\.com|firebaseio\.com/, r => r.abort()); // never touch the real Firebase from tests
   await p.route('https://ntfy.sh/**', r => r.fulfill({ body: '' })); await p.route(/themoviedb|gstatic/, r => r.fulfill({ body: '{"results":[]}', contentType: 'application/json' }));
   await p.goto(process.argv[2]); await p.evaluate(() => { localStorage.setItem('marqueeTour3', 'true'); localStorage.setItem('marqueeDebug', '1'); }); await p.fill('#cbName', 'Bram'); await p.fill('#cbClub', 'A'); await p.click('#cbCreate'); await p.waitForTimeout(800);
   await p.evaluate(() => { const k = Object.keys(localStorage).find(k => k.startsWith('marqueeClubEv_')); const map = JSON.parse(localStorage.getItem(k)); const me = Object.values(map)[0].a; let t = Date.now() - 50 * 864e5;

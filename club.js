@@ -2166,7 +2166,7 @@ function historyHtml(s) {
 let clubTab = "mine"; // opening the app always lands on My wall
 const navTab = () => document.querySelectorAll("#nav [data-ct]").forEach(b => b.toggleAttribute("aria-current", document.body.dataset.view === "club" && b.dataset.ct === clubTab));
 document.addEventListener("marquee:view", () => setTimeout(navTab, 0));
-addEventListener("marquee-auth", () => { if (view && !view.hidden) renderClub(); });
+addEventListener("marquee-auth", () => { if (view && !view.hidden && me && active() && lastState && !showStart) renderClub(); }); // not on the start screen (no club yet): that crashed and wiped what you typed
 document.addEventListener("marquee:clubtab", e => { setClubTab(e.detail); render(); });
 function setClubTab(t) { clubTab = t; setTimeout(navTab, 0); try { sessionStorage.setItem("marqueeClubTab", t); } catch {} view.dataset.tab = t; view.querySelectorAll("[data-ct]").forEach(b => b.setAttribute("aria-selected", b.dataset.ct === t)); $("cbGear")?.classList.toggle("on", t === "set"); window.scrollTo({ top: 0 }); requestAnimationFrame(fitPicks); }
 // First visit: four tips that point at the three columns (or the phone tabs) and the Log button. Shown once per device.
