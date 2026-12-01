@@ -1050,7 +1050,7 @@ function outings(s) {
 }
 
 // ---------- club watchlist ----------
-let wlScope = LS.get("marqueeWlScope", "mine") === "club" ? "club" : "mine", wlAll = false, wlQs = {}, wlMsg = "", wlType = "all", wlView = "common", wlNobody = false, wlFiltOpen = false, wlFr4 = false;
+let wlScope = LS.get("marqueeLibScope", LS.get("marqueeWlScope", "mine") === "club" ? "all" : "mine") === "all" ? "club" : "mine", wlAll = false, wlQs = {}, wlMsg = "", wlType = "all", wlView = "common", wlNobody = false, wlFiltOpen = false, wlFr4 = false;
 // Watchlist: "mine" (what I added) or "club" (what the friends I pick added). wlFriends empty = all friends.
 let wlMode = LS.get("marqueeWlMode", "club"), wlFriends = new Set(LS.get("marqueeWlFriends", [])), wlUnseen = LS.get("marqueeWlUnseen", true);
 function parseCsv(text) {
@@ -1539,7 +1539,7 @@ function openTitle(s, m, focusSuggest) {
 
 // ---------- Lists: imports, your own lists and ready-made ones (Oscars, top rated…), with a badge for every list you finish ----------
 let listsEl = null;
-function openListsTab() { lsPane = "ch"; LS.set("marqueeLsPane", "ch"); M.setView("club"); setClubTab("lists"); render(); }
+function openListsTab() { mwPane = "ch"; M.setView("club"); setClubTab("mine"); render(); }
 let wlApi = null, lsOpen = null, oscYear = new Date().getFullYear(), oscMode = "win", bestYear = new Date().getFullYear() - 1;
 const myLists = () => Object.values(LS.get("marqueeLists", {})).filter(l => l && !l.gone && Array.isArray(l.items)).sort((a, b) => (b.at || 0) - (a.at || 0));
 function saveList(l) { const all = LS.get("marqueeLists", {}); all[l.id] = { ...l, at: now() }; LS.set("marqueeLists", all); window.MarqueeAccount?.save?.(); }
@@ -1934,11 +1934,11 @@ function bindWl(s, cands) {
   view.querySelectorAll("[data-popt]").forEach(x => x.onclick = () => { if (popType === x.dataset.popt) return; popType = x.dataset.popt; popList = null; render(); });
   view.querySelectorAll("[data-rtv]").forEach(x => x.onclick = () => { rtPane = x.dataset.rtv; LS.set("marqueeRtPane", rtPane); render(); });
   view.querySelectorAll("[data-cpv]").forEach(x => x.onclick = () => { clubPane = x.dataset.cpv; LS.set("marqueeClubPane", clubPane); render(); });
-  view.querySelectorAll("[data-wls]").forEach(x => x.onclick = () => { wlScope = x.dataset.wls; LS.set("marqueeWlScope", wlScope); render(); });
+  view.querySelectorAll("[data-wls]").forEach(x => x.onclick = () => { wlScope = x.dataset.wls; arScope = wlScope === "club" ? "all" : "mine"; arWho = new Set(); LS.set("marqueeLibScope", arScope); render(); });
   view.querySelectorAll("[data-lsv]").forEach(x => x.onclick = () => { lsPane = x.dataset.lsv; LS.set("marqueeLsPane", lsPane); wlAll = false; render(); });
   view.querySelectorAll("[data-arso]").forEach(x => x.onclick = () => { arSort = x.dataset.arso; LS.set("marqueeArSort2", arSort); render(); });
   view.querySelectorAll("[data-arty]").forEach(x => x.onclick = () => { arType = x.dataset.arty; render(); });
-  view.querySelectorAll("[data-arsc]").forEach(x => x.onclick = () => { arScope = x.dataset.arsc; LS.set("marqueeArScope", arScope); arWho = new Set(); render(); });
+  view.querySelectorAll("[data-arsc]").forEach(x => x.onclick = () => { arScope = x.dataset.arsc; wlScope = arScope === "all" ? "club" : "mine"; LS.set("marqueeLibScope", arScope); arWho = new Set(); render(); });
   view.querySelectorAll("[data-arfo]").forEach(x => x.onclick = () => { arFiltOpen = !arFiltOpen; render(); });
   view.querySelectorAll("[data-armin]").forEach(x => x.onclick = () => { arMin = +x.dataset.armin; render(); });
   view.querySelectorAll("[data-arwho]").forEach(x => x.onclick = () => { const id = x.dataset.arwho; if (!id) { if (arWho.size) arWho.clear(); else arWhoOpen = !arWhoOpen; } else arWho.has(id) ? arWho.delete(id) : arWho.add(id); render(); });
@@ -1950,7 +1950,7 @@ function bindWl(s, cands) {
   view.querySelectorAll("[data-sug]").forEach(b => b.onclick = () => openTitleByKey(s, b.dataset.sug, true));
   document.querySelectorAll("#clubView [data-open], #cineView [data-open]").forEach(b => b.onclick = e => { if (e.target.closest("a, [data-wldrop], [data-saw], [data-rx], [data-rxtalk], [data-mwrate], [data-acc], [data-sugdrop], [data-rxmore]")) return; openTitleByKey(s, b.dataset.open); });
   document.querySelectorAll("[data-rxmore]").forEach(b => b.onclick = e => { e.stopPropagation(); b.closest(".mw-rx").classList.toggle("open"); });
-  document.querySelectorAll("[data-toarch]").forEach(b => b.onclick = () => { mwPane = "arch"; setClubTab("mine"); render(); window.scrollTo(0, 0); });
+  document.querySelectorAll("[data-toarch]").forEach(b => b.onclick = () => { lsPane = "arch"; LS.set("marqueeLsPane", lsPane); setClubTab("lists"); render(); window.scrollTo(0, 0); });
 }
 
 // ---------- face-off ----------
@@ -2173,9 +2173,9 @@ function setClubTab(t) { clubTab = t; setTimeout(navTab, 0); try { sessionStorag
 // First visit: four tips that point at the three columns (or the phone tabs) and the Log button. Shown once per device.
 const TOUR = [
   { tab: "mine", a: '[data-mwv="list"]', t: "See what you and your friends watched, and what they recommend you." },
-  { tab: "mine", a: '[data-mwv="arch"]', t: "Everything the club ever watched, with everyone's score." },
+  { tab: "mine", a: '[data-mwv="ch"]', t: "Complete lists of movies." },
   { tab: "lists", a: '[data-lsv="mine"]', t: "Keep track of what you want to watch." },
-  { tab: "lists", a: '[data-lsv="ch"]', t: "Complete lists of movies." },
+  { tab: "lists", a: '[data-lsv="arch"]', t: "Everything the club ever watched, with everyone's score." },
   { tab: "weekly", a: '[data-rtv="pop"]', t: "See the most popular movies at the moment." },
   { tab: "weekly", a: '[data-rtv="soon"]', t: "See which films are coming to the cinema, by release date." },
   { a: "#cbFind, #cbFab", t: "Add a movie or series to your watchlist here, or log one you just watched." },
@@ -2234,15 +2234,15 @@ function renderClub() {
     <div class="club-tabs" role="tablist">${[["mine", "Club", sugForMe(s).some(g => sugNew(s, g))], ["lists", "Library", false], ["weekly", "Explore", false]]
       .map(([k, l, dot]) => `<button role="tab" data-ct="${k}" aria-selected="${clubTab === k}"${dot ? ' class="dot"' : ""}>${l}</button>`).join("")}</div>
     <div class="ccol c0"><h2 class="col-title">Club${(n => n ? ` <small>· ${n} watched in 30 days</small>` : "")([...s.members.keys()].reduce((a, id) => a + myWatched(s, id).filter(w => w.d >= isoAdd(iso(new Date()), -30)).length, 0))}</h2>    ${(() => { const nNew = sugForMe(s).filter(g => !accAt(s, g, me.id)).length, nW = myWatched(s, me.id).filter(w => +w.d.slice(0, 4) === new Date().getFullYear()).length;
-      // v263: Club archive moved to the Club column, Checklists to the Library column.
-      if (mwPane !== "list" && mwPane !== "arch") { if (mwPane === "ch") { lsPane = "ch"; LS.set("marqueeLsPane", "ch"); } mwPane = "list"; } const na = archiveView(s).length;
-      return `<div class="fr-card" data-tab="mine">${loginNudge() || installNudge()}${pulpPick([["list", nNew ? `👍 ${nNew} new` : `${nW} in ${new Date().getFullYear()}`, "Wall", nNew], ["arch", `${na} title${na === 1 ? "" : "s"}`, "Archive"]], mwPane, "data-mwv")}
-      ${mwPane === "arch" ? archiveCard(s) : `${chalBar(s)}${forYouCard(s, "tips")}${myWatchedCard(s)}`}</div>`; })()}
+      // v275: Club = Wall + Checklists, Library = Watchlist + Archive (they share one Mine / Everyone toggle).
+      if (mwPane === "arch") { mwPane = "list"; lsPane = "arch"; } if (mwPane !== "list" && mwPane !== "ch") mwPane = "list";
+      return `<div class="fr-card" data-tab="mine">${loginNudge() || installNudge()}${pulpPick([["list", nNew ? `👍 ${nNew} new` : `${nW} in ${new Date().getFullYear()}`, "Wall", nNew], ["ch", (nb => nb ? `🏅 ${nb} badge${nb === 1 ? "" : "s"}` : `${allLists(s).length} list${allLists(s).length === 1 ? "" : "s"}`)(allLists(s).filter(l => listProg(s, l).done).length), "Checklists"]], mwPane, "data-mwv")}
+      ${mwPane === "ch" ? `<div id="listsView"></div>` : `${chalBar(s)}${forYouCard(s, "tips")}${myWatchedCard(s)}`}</div>`; })()}
     </div><div class="ccol c1"><h2 class="col-title">Library${(n => n ? ` <small>· ${n} to watch</small>` : "")(myWlCount(s))}</h2>
-    ${(() => { if (lsPane !== "ch") lsPane = "mine";
-      return `<div class="fr-card" data-tab="lists">${pulpPick([["mine", `${myWlCount(s)} to watch`, "Watchlist"], ["ch", (nb => nb ? `🏅 ${nb} badge${nb === 1 ? "" : "s"}` : `${allLists(s).length} list${allLists(s).length === 1 ? "" : "s"}`)(allLists(s).filter(l => listProg(s, l).done).length), "Checklists"]], lsPane, "data-lsv")}
+    ${(() => { if (lsPane === "ch") { lsPane = "mine"; mwPane = "ch"; } if (lsPane !== "arch") lsPane = "mine"; const na = archiveView(s).length;
+      return `<div class="fr-card" data-tab="lists">${pulpPick([["mine", `${myWlCount(s)} to watch`, "Watchlist"], ["arch", `${na} title${na === 1 ? "" : "s"}`, "Archive"]], lsPane, "data-lsv")}
       <input type="file" id="wlFile" accept=".csv,.zip,text/csv,application/zip" hidden>
-      ${lsPane === "ch" ? `<div id="listsView"></div>` : wlCard(s, cands, lsPane)}</div>`; })()}
+      ${lsPane === "arch" ? archiveCard(s) : wlCard(s, cands, lsPane)}</div>`; })()}
     </div><div class="ccol c2"><h2 class="col-title">Explore${(n => n ? ` <small>· ${n} new to you</small>` : "")((popList || []).filter(m => !sawIt(s, m)).length)}</h2>
     <div class="fr-card" data-tab="weekly">${(() => { if (rtPane !== "soon") rtPane = "pop"; return ""; })()}${pulpPick([["pop", "🔥 This week", "Popular"], ["soon", "📅 Belgium", "Coming soon"]], rtPane, "data-rtv")}
       ${rtPane === "soon" ? soonHtml(s) : popHtml(s)}</div>
@@ -2424,7 +2424,7 @@ function myWatched0(s, who) {
   return out.sort((a, b) => b.d.localeCompare(a.d) || (b.at || 0) - (a.at || 0)); // same day: the last one logged on top
 }
 // ---------- Club archive (Library): every title anyone in the club ever watched, imports and "seen before" included, with everyone's score ----------
-let arScope = LS.get("marqueeArScope", "all") === "mine" ? "mine" : "all", arFiltOpen = false, arWhoOpen = false, arSort = LS.get("marqueeArSort2", "new"), arType = "all", arQ = "", arWho = new Set(), arMin = 0; // arMin: 0 = everything, 0.1 = rated only, 4 / 4.5 = at least that score. arWho: only titles these people watched (empty = everyone)
+let arScope = wlScope === "club" ? "all" : "mine", arFiltOpen = false, arWhoOpen = false, arSort = LS.get("marqueeArSort2", "new"), arType = "all", arQ = "", arWho = new Set(), arMin = 0; // arMin: 0 = everything, 0.1 = rated only, 4 / 4.5 = at least that score. arWho: only titles these people watched (empty = everyone)
 // Test hook (tests/*.js): only when localStorage has marqueeDebug.
 try { if (localStorage.getItem("marqueeDebug")) window.MarqueeDebug = { derive: id => derive(id), myWatched: (s, id) => myWatched(s, id), archiveItems: s => archiveItems(s), archiveView: s => archiveView(s), key: m => key(m) }; } catch {}
 function archiveItems(s) {
@@ -2464,7 +2464,8 @@ function archiveRows(s) {
       ${it.nr < it.ppl.size ? `<small class="hint">${it.ppl.size} watched · ${it.nr ? `${it.nr} rated` : "no scores yet"}</small>` : ""}</div><div class="ar-avg">${it.avg ? `<b>★ ${sc10(it.avg)}</b><small>club</small>` : `<small>no scores</small>`}</div></div>`; }).join("");
 }
 // v271: the big Mine / Everyone toggle on the Watchlist and the Club archive.
-const scopeToggle = (attr, cur, opts) => `<div class="scope" role="tablist">${opts.map(([k, ic, l, n]) => `<button class="${k === cur ? "on" : ""}" ${attr}="${k}" role="tab" aria-selected="${k === cur}"><span class="sc-ic" aria-hidden="true">${ic}</span>${l}<i>${n}</i></button>`).join("")}</div>`;
+// v275: styled like the comic tiles above it (dotted yellow when on, grey when off), and shared by both Library tabs.
+const scopeToggle = (attr, cur, opts) => `<div class="scope" role="tablist">${opts.map(([k, ic, l, n], i) => `<button class="pulp-head sc${i ? " alt" : ""}${k === cur ? " on" : ""}" ${attr}="${k}" role="tab" aria-selected="${k === cur}"><span class="bang">${ic} ${l}</span><span class="chapter">${n}</span></button>`).join("")}</div>`;
 function archiveCard(s) {
   const all = archiveView(s), nTv = all.filter(it => isTv(it.m)).length, mixed = nTv && nTv < all.length; if (!mixed) arType = "all";
   if (arScope === "mine") arWho = new Set([me.id]); else if (arWho.size === 1 && arWho.has(me.id)) arWho = new Set();
