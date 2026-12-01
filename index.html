@@ -1422,6 +1422,10 @@ body[data-view=club] header { display: none; } /* the old "Marquee, Instagram po
 @media (min-width: 900px) { #clubView .scope.mw-type .pulp-head.sc .bang { font-size: 15px; } }
 /* v288: comic toggles sit in one group track, like the All / Films / Series pills */
 #clubView .scope { background: var(--field); border-radius: 14px; padding: 6px 7px 7px; gap: 7px; }
+/* v290: every inactive comic tile is the same grey (no light/dark variation from the yellow or red underneath) */
+.wl-pick .pulp-head:not(.on), .wl-pick .pulp-head.alt:not(.on), .wl-pick .pulp-head.dot:not(.on), .scope .pulp-head:not(.on), .scope .pulp-head.alt:not(.on) { filter: none; opacity: 1; background-color: #4b4b4b; background-image: radial-gradient(rgba(0,0,0,.28) 1.2px, transparent 1.4px); }
+.wl-pick .pulp-head:not(.on) .bang, .scope .pulp-head:not(.on) .bang { color: #d6d6d6; }
+.wl-pick .pulp-head:not(.dot):not(.on) .chapter, .scope .pulp-head:not(.on) .chapter { background: #111; color: #d6d6d6; }
 </style>
 </head>
 <body>
