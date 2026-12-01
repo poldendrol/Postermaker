@@ -2652,7 +2652,7 @@ function myWatchedCard(s) {
     // All reactions always show (the user didn't like them hidden behind ＋).
     const used = e => cnt(e) || myRx === e;
     // v298: no emoji row (too busy). Two buttons: log it (Just watched / Seen it before) and comment. Reactions people already gave show as a small tally.
-    const bar = `<div class="mw-acts"><button class="mw-act" data-rxtip="${esc(key(it.m))}" title="Recommend it to friends"><span>👍</span>Tip</button><button class="mw-act" data-rxtalk="${esc(key(it.m))}" aria-label="Comment"><span>💬</span>${talkN ? talkN : "Comment"}</button></div>`;
+    const bar = `<div class="mw-acts"><button class="mw-act" data-rxtalk="${esc(key(it.m))}" aria-label="Comment"><span>💬</span>${talkN ? talkN : "Comment"}</button></div>`;
     const gs = recBy.get(key(it.m)) || [], g0 = gs[0], onList = g0 && (gs.some(g => accAt(s, g, me.id)) || s.wl.get(key(it.m))?.adders.has(me.id));
     const recLine = g0 ? `<div class="mw-ppl"><span class="rec-badge${gs.every(g => g.pv) ? " pv" : ""}">${gs.every(g => g.pv) ? "📨 Sent to you by" : "👍 Tip from"} ${esc(gs.map(g => s.members.get(g.a)?.name || g.by).join(" & "))}</span></div>${it.only ? `<small class="hint">Not logged as watched yet</small>` : ""}` : "";
     const recAct = !g0 || sawAt(s, it.m, me.id) ? "" : onList ? `<div class="fd-act"><i class="row-ok">✓ On your list</i></div>` : `<div class="fd-act"><button class="acc-btn" data-acc="${esc(g0.id)}">＋ Watchlist</button></div>`;
