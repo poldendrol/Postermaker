@@ -2188,7 +2188,7 @@ const TOUR = [
   { tab: "mine", a: '[data-mwv="list"]', t: "See what you and your friends watched, and what they recommend you." },
   { tab: "mine", a: '[data-mwv="ch"]', t: "Complete lists of movies." },
   { tab: "lists", a: '[data-lsv="mine"]', t: "Keep track of what you want to watch." },
-  { tab: "lists", a: '[data-lsv="arch"]', t: "Everything the club ever watched, with everyone's score." },
+  { tab: "lists", a: '[data-lsv="arch"]', t: "Everything you and your friends marked as seen, with or without a score." },
   { tab: "lists", a: '[data-lsv="rate"]', t: "Every score you and your friends gave, newest first." },
   { tab: "weekly", a: '[data-rtv="pop"]', t: "See the most popular movies at the moment." },
   { tab: "weekly", a: '[data-rtv="soon"]', t: "See which films are coming to the cinema, by release date." },
@@ -2254,7 +2254,7 @@ function renderClub() {
       ${mwPane === "ch" ? `<div id="listsView"></div>` : `${chalBar(s)}${forYouCard(s, "tips")}${myWatchedCard(s)}`}</div>`; })()}
     </div><div class="ccol c1"><h2 class="col-title">Library${(n => n ? ` <small>· ${n} to watch</small>` : "")(myWlCount(s))}</h2>
     ${(() => { if (lsPane === "ch") { lsPane = "mine"; mwPane = "ch"; } if (lsPane !== "arch" && lsPane !== "rate") lsPane = "mine"; const na = archiveView(s).length;
-      return `<div class="fr-card" data-tab="lists">${pulpPick([["mine", `${myWlCount(s)} to watch`, "Watchlist"], ["arch", `${na} title${na === 1 ? "" : "s"}`, "Archive"], ["rate", `${ratingGroups(s, "all").length} titles`, "Ratings"]], lsPane, "data-lsv", true)}
+      return `<div class="fr-card" data-tab="lists">${pulpPick([["mine", `${myWlCount(s)} to watch`, "Watchlist"], ["arch", `${na} title${na === 1 ? "" : "s"}`, "Seen"], ["rate", `${ratingGroups(s, "all").length} titles`, "Ratings"]], lsPane, "data-lsv", true)}
       <input type="file" id="wlFile" accept=".csv,.zip,text/csv,application/zip" hidden>
       ${lsPane === "rate" ? ratingsCard(s) : lsPane === "arch" ? archiveCard(s) : wlCard(s, cands, lsPane)}</div>`; })()}
     </div><div class="ccol c2"><h2 class="col-title">Explore${(n => n ? ` <small>· ${n} new to you</small>` : "")((popList || []).filter(m => !sawIt(s, m)).length)}</h2>
@@ -2461,10 +2461,10 @@ function archiveItems(s) {
 // Unrated imports and unrated "seen before" titles stay out of it (they still count elsewhere, e.g. who has seen a title).
 function archiveView(s) {
   if (s._archV) return s._archV;
-  // v283: the Archive holds only what was logged on the Wall (no imports, no "seen it before", no rating-only entries).
-  const out = [], onWall = new Map([...s.members.keys()].map(id => [id, new Set(myWatched(s, id).map(w => key(w.m)))]));
+  // v284: the Library's "Seen" tile: every title anyone marked as seen (wall logs, seen before, imports), with or without a score.
+  const out = [];
   for (const it of archiveItems(s)) {
-    const ppl = new Map([...it.ppl].filter(([id]) => onWall.get(id)?.has(it.k))); if (!ppl.size) continue;
+    const ppl = it.ppl; if (!ppl.size) continue;
     const sc = [...ppl.values()].map(x => x.s).filter(Boolean);
     out.push({ ...it, ppl, avg: sc.length ? sc.reduce((a, b) => a + b, 0) / sc.length : 0, nr: sc.length });
   }
@@ -2473,7 +2473,7 @@ function archiveView(s) {
 function archiveRows(s) {
   const list = archiveView(s).filter(it => (arType === "all" || (arType === "tv") === isTv(it.m)) && (!arQ || it.m.n.toLowerCase().includes(arQ)) && (!arWho.size || [...arWho].some(id => it.ppl.has(id))) && (!arMin || [...it.ppl.entries()].some(([id, x]) => (!arWho.size || arWho.has(id)) && (x.s || 0) >= arMin)))
     .sort(arSort === "az" ? (a, b) => a.m.n.localeCompare(b.m.n) : arSort === "avg" && arWho.size === 1 ? ((id => (a, b) => (b.ppl.get(id)?.s || 0) - (a.ppl.get(id)?.s || 0) || b.avg - a.avg || a.m.n.localeCompare(b.m.n))([...arWho][0])) : arSort === "new" ? (a, b) => b.last - a.last || a.m.n.localeCompare(b.m.n) : arSort === "most" ? (a, b) => b.ppl.size - a.ppl.size || b.avg - a.avg || a.m.n.localeCompare(b.m.n) : (a, b) => b.avg - a.avg || b.nr - a.nr || a.m.n.localeCompare(b.m.n));
-  if (!list.length) return arQ || arWho.size || arMin ? `<p class="hint">Nothing in the archive matches${arQ ? ` “${esc(arQ)}”` : ""}${arWho.size ? ` for ${esc([...arWho].map(id => id === me.id ? "you" : s.members.get(id)?.name || "?").join(" or "))}` : ""}${arMin ? ` with ${arMin > .1 ? `${arMin}★ or more` : "a score"}` : ""}.</p>` : empty("🎞️", "Nothing watched yet.", "Everything logged on the Wall ends up here, with everyone's score.");
+  if (!list.length) return arQ || arWho.size || arMin ? `<p class="hint">Nothing in Seen matches${arQ ? ` “${esc(arQ)}”` : ""}${arWho.size ? ` for ${esc([...arWho].map(id => id === me.id ? "you" : s.members.get(id)?.name || "?").join(" or "))}` : ""}${arMin ? ` with ${arMin > .1 ? `${arMin}★ or more` : "a score"}` : ""}.</p>` : empty("🎞️", "Nothing watched yet.", "Everything anyone marks as seen shows up here, with everyone's score.");
   return list.map(it => { const ppl = [...it.ppl.entries()].sort((a, b) => (b[0] === me.id) - (a[0] === me.id) || (b[1].s || 0) - (a[1].s || 0));
     return `<div class="mw-i ar-i" data-open="${esc(key(it.m))}">${poster(it.m.p, "w92")}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${isTv(it.m) ? ` <span class="tv-tag">Series</span>` : ""}</b>
       <div class="mw-ppl">${ppl.map(([id, x]) => `<span class="mw-p${id === me.id ? " me" : ""}" style="--c:${id === me.id ? "#ffd400" : frCol(s, id)}">${esc(id === me.id ? "You" : s.members.get(id)?.name || x.name || "?")}${x.s ? " " + starStr(x.s) : ""}</span>`).join("")}</div>
@@ -2497,11 +2497,12 @@ function ratingHist(s) {
   for (const e of E) { if (e.k !== "saw" || !e.sk) continue; const k = e.a + "|" + skBase(e.sk) + "|" + (e.m ? key(e.m) : "");
     if (!e.v) { row.delete(k); continue; }
     const srs = e.sr ? Object.values(e.sr).map(Number).filter(v => v > 0) : [], sc = Math.round((+e.s || (srs.length ? srs.reduce((a, b) => a + b, 0) / srs.length : 0)) * 10) / 10;
-    if (!sc || e.imp || burst.has(e) || !s.members.has(e.a)) continue;
+    if (!sc || !s.members.has(e.a)) continue; // v284: imported scores count too, dated by their diary date (or sinking to the bottom)
+    const imp = e.imp || burst.has(e), t = imp ? Date.parse(e.wd || e.d || "") || 0 : e.t;
     const m = titleBySk(s, e.sk) || e.m; if (!m?.n) continue;
     const r = row.get(k);
     if (r) { r.s = sc; r.m = m; if (e.x) r.x = e.x; }
-    else row.set(k, { a: e.a, sk: e.sk, m, s: sc, t: e.t, x: e.x || "" });
+    else row.set(k, { a: e.a, sk: e.sk, m, s: sc, t, x: e.x || "" });
   }
   const out = [...row.values()].sort((x, y) => x.t - y.t);
   return (s._rh = out.reverse());
@@ -2641,7 +2642,7 @@ function myWatchedCard(s) {
     ${items.length ? "" : `${empty("🛋️", "The couch is empty.", "Tap ＋ Add to log what you watched.")}`}
     ${typeSeg ? `<div class="mw-ctl">${typeSeg}</div>` : ""}
     <div class="mw-list">${recent.length ? rowsOf(recent) : items.length ? `${empty("💤", "Quiet month.", "Nothing watched in the last 31 days. Older logs are below.")}` : ""}</div>
-    ${older.length ? `<button class="link mw-toarch" data-toarch>Older logs (${older.length}) are in the Archive →</button>` : ""}
+    ${older.length ? `<button class="link mw-toarch" data-toarch>Older logs (${older.length}) are under Seen →</button>` : ""}
     ${whoName ? "" : forYouCard(s, "sentList")}
   </div>`;
 }

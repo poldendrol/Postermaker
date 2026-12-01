@@ -1,4 +1,4 @@
-// Archive check (also: the owner's imported scores are removed once, seen kept; Newest order keeps original watch dates; imports without a diary date sink): everything on the Wall shows in the archive with the same score; imports and seen-before stay out (v283).
+// Archive check (also: the owner's imported scores are removed once, seen kept; Newest order keeps original watch dates; imports without a diary date sink): Seen (v284) holds everything marked seen incl. imports and seen-before; Ratings include imported scores.
 const { chromium } = require('playwright');
 (async () => { const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message + ' @ ' + String(e.stack || '').split('\n').slice(1, 4).join(' | ')));
   await p.route(/gstatic\.com|googleapis\.com|firebaseio\.com/, r => r.abort()); // never touch the real Firebase from tests
@@ -27,13 +27,13 @@ const { chromium } = require('playwright');
       if (!it) probs.push(`missing ${w.m.n} for ${s.members.get(id).name}`); else if (w.s && !it.ppl.get(id).s) probs.push(`no score in archive: ${w.m.n} (${s.members.get(id).name} ★${w.s} on wall)`); else if (w.s && Math.abs(it.ppl.get(id).s - w.s) > .05 && w.rw === undefined && !w.ss) probs.push(`score differs ${w.m.n}: wall ${w.s} archive ${it.ppl.get(id).s}`); }
     const V = D.archiveView(s).filter(a => a.last > 0 || a.m.n === 'Coward').sort((a, b) => b.last - a.last); const cx = Object.entries(s.saw).find(([k]) => k.includes('coward'))?.[1].get([...s.members.keys()].find(id => s.members.get(id).name === 'Bram')); return { cow: cx && { v: cx.v, s: cx.s }, rh: D.ratingHist(s).map(r => r.m.n + ':' + r.s + '|' + r.a), rg: D.ratingGroups(s, 'all').map(g => D.key(g.m)), rgN: D.ratingGroups(s, 'all').map(g => g.m.n + '[' + g.ppl.length + ']'), order: V.map(a => a.m.n), heat: D.archiveView(s).find(a => a.m.n === 'Heat').last, heatWant: Date.parse(new Date(Date.now() - 6 * 864e5).toISOString().slice(0, 10)), probs, arch: D.archiveView(s).map(a => `${a.m.n}[${[...a.ppl.entries()].map(([i, x]) => s.members.get(i)?.name + ':' + x.s).join(',')}]`), members: [...s.members.values()].map(m => m.name) }; });
   await b.close(); const names = res.arch.map(x => x.split('[')[0]);
-  if (names.includes('Unrated Old') || names.includes('Unrated Import')) res.probs.push('unrated import/seen-before shows in archive');
+  if (!names.includes('Unrated Old') || !names.includes('Unrated Import')) res.probs.push('v284: Seen must include unrated imports and seen-before');
   if (!names.includes('Logged No Score')) res.probs.push('logged but unrated title missing');
   if (!res.cow || !res.cow.v || res.cow.s !== 4) res.probs.push('imported score not restored: ' + JSON.stringify(res.cow));
-  if (names.includes('Coward')) res.probs.push('v283: a rated import must not show in the archive (wall logs only)');
+  if (res.order.indexOf('Coward') !== res.order.length - 1) res.probs.push('undated import is not at the bottom of Newest: ' + res.order.join(', '));
   if (res.rh.filter(x => x.startsWith('Heat:')).length !== 1 || !res.rh.some(x => x.startsWith('Heat:4.5|'))) res.probs.push('ratings history should show Heat once with the new 4.5: ' + res.rh.join(', '));
   if (new Set(res.rg).size !== res.rg.length) res.probs.push('ratings groups repeat a title: ' + res.rg.join(', '));
   if (new Set(res.rh.map(x => x.replace(/:[\d.]+\|/, '|'))).size !== res.rh.length) res.probs.push('ratings history has double entries: ' + res.rh.join(', '));
-  if (res.rh.some(x => x.startsWith('Coward'))) res.probs.push('imported score shows in ratings history');
+  if (!res.rh.some(x => x.startsWith('Coward:4|'))) res.probs.push('v284: imported score must show in Ratings: ' + res.rh.join(', '));
   if (res.heat !== res.heatWant) res.probs.push('re-rating moved Heat to a new date');
   const ok = !res.probs.length && !errs.length; console.log(`archive: ${ok ? 'ok' : 'FAIL'}`); [...res.probs, ...errs].forEach(x => console.log('  ' + x)); process.exit(ok ? 0 : 1); })().catch(e => { console.log('archive: FAIL', e.message); process.exit(1); });
