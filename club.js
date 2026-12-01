@@ -1944,7 +1944,7 @@ function bindWl(s, cands) {
   view.querySelectorAll("[data-cpv]").forEach(x => x.onclick = () => { clubPane = x.dataset.cpv; LS.set("marqueeClubPane", clubPane); render(); });
   view.querySelectorAll("[data-wls]").forEach(x => x.onclick = () => { wlScope = x.dataset.wls; LS.set("marqueeWlScope", wlScope); render(); });
   view.querySelectorAll("[data-lsv]").forEach(x => x.onclick = () => { lsPane = x.dataset.lsv; LS.set("marqueeLsPane", lsPane); wlAll = false; render(); });
-  view.querySelectorAll("[data-arso]").forEach(x => x.onclick = () => { arSort = x.dataset.arso; LS.set("marqueeArSort", arSort); render(); });
+  view.querySelectorAll("[data-arso]").forEach(x => x.onclick = () => { arSort = x.dataset.arso; LS.set("marqueeArSort2", arSort); render(); });
   view.querySelectorAll("[data-arty]").forEach(x => x.onclick = () => { arType = x.dataset.arty; render(); });
   view.querySelectorAll("[data-arsc]").forEach(x => x.onclick = () => { arScope = x.dataset.arsc; LS.set("marqueeArScope", arScope); arWho = new Set(); render(); });
   view.querySelectorAll("[data-arfo]").forEach(x => x.onclick = () => { arFiltOpen = !arFiltOpen; render(); });
@@ -2434,7 +2434,7 @@ function myWatched0(s, who) {
   return out.sort((a, b) => b.d.localeCompare(a.d) || (b.at || 0) - (a.at || 0)); // same day: the last one logged on top
 }
 // ---------- Club archive (Library): every title anyone in the club ever watched, imports and "seen before" included, with everyone's score ----------
-let arScope = LS.get("marqueeArScope", "all") === "mine" ? "mine" : "all", arFiltOpen = false, arWhoOpen = false, arSort = LS.get("marqueeArSort", "avg"), arType = "all", arQ = "", arWho = new Set(), arMin = 0; // arMin: 0 = everything, 0.1 = rated only, 4 / 4.5 = at least that score. arWho: only titles these people watched (empty = everyone)
+let arScope = LS.get("marqueeArScope", "all") === "mine" ? "mine" : "all", arFiltOpen = false, arWhoOpen = false, arSort = LS.get("marqueeArSort2", "new"), arType = "all", arQ = "", arWho = new Set(), arMin = 0; // arMin: 0 = everything, 0.1 = rated only, 4 / 4.5 = at least that score. arWho: only titles these people watched (empty = everyone)
 // Test hook (tests/*.js): only when localStorage has marqueeDebug.
 try { if (localStorage.getItem("marqueeDebug")) window.MarqueeDebug = { derive: id => derive(id), myWatched: (s, id) => myWatched(s, id), archiveItems: s => archiveItems(s), archiveView: s => archiveView(s), key: m => key(m) }; } catch {}
 function archiveItems(s) {
@@ -2484,7 +2484,7 @@ function archiveCard(s) {
       // v268: same layout as the Watchlist: one sort row with a Filter button (type + score fold away), then the club as a row of faces.
       const nf = arMin ? 1 : 0, nm = id => id === me.id ? "You" : s.members.get(id)?.name || "?";
       const nOf = id => all.filter(it => it.ppl.has(id) && (!arMin || (it.ppl.get(id).s || 0) >= arMin)).length;
-      return `<div class="wl-filt"><div class="wl-frow">${seg("data-arso", [["avg", arWho.size === 1 ? `★ ${arWho.has(me.id) ? "Mine" : esc(nm([...arWho][0]))}` : "★ Club"], ["new", "Newest"], ["most", "Most seen"], ["az", "A–Z"]], arSort)}</div>
+      return `<div class="wl-filt"><div class="wl-frow">${seg("data-arso", [["new", "Newest"], ["avg", "★ Rating"], ["most", "Most seen"], ["az", "A–Z"]], arSort)}</div>
         ${arFiltOpen ? `<div class="wl-frow">${seg("data-armin", [[0, "Any score"], [.1, "Rated"], [4, "★ 4+"], [4.5, "★ 4.5+"]], arMin)}</div>` : ""}
         ${ids.length > 1 || mixed ? `<div class="ar-avs">${mixed ? seg("data-arty", [["all", "All"], ["movie", "Films"], ["tv", "Series"]], arType) : ""}${ids.length < 2 || arScope === "mine" ? "" : `<button class="ar-av all${arWho.size ? "" : " on"}" data-arwho="">${arWho.size ? "✕ Clear" : `Pick friends ${arWhoOpen ? "▴" : "▾"}`}</button>${!arWhoOpen && !arWho.size ? "" : ids.map(id => `<button class="ar-av${arWho.has(id) ? " on" : ""}" style="--c:${id === me.id ? "#ffd400" : frCol(s, id)}" data-arwho="${esc(id)}" title="${esc(nm(id))} · ${nOf(id)}" aria-label="${esc(nm(id))}, ${nOf(id)} titles">${esc(id === me.id ? "Me" : nm(id).slice(0, 2))}</button>`).join("")}`}</div>
         ${arWho.size && arScope !== "mine" ? `<p class="hint ar-whohint">Showing what <b>${[...arWho].map(nm).map(esc).join(" or ")}</b> watched · ${all.filter(it => [...arWho].some(id => it.ppl.has(id))).length} titles</p>` : ""}` : ""}</div>`; })()}` : ""}
