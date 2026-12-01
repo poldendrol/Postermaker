@@ -2490,15 +2490,17 @@ function ratingHist(s) {
   const E = oneId(sameNameRepair(Object.values(evs(c.id)).filter(e => !e.gone))).sort((x, y) => x.t - y.t || (x.i < y.i ? -1 : 1));
   const burst = new Set(); { const per = {}; for (const e of E) if (e.k === "saw" && e.v) (per[e.a] ||= []).push(e);
     for (const xs of Object.values(per)) for (let i = 0, j = 0; i < xs.length; i = j) { j = i + 1; while (j < xs.length && xs[j].t - xs[j - 1].t <= 5) j++; if (j - i >= 5) for (let k = i; k < j; k++) burst.add(xs[k]); } }
-  const prev = new Map(), out = [];
+  const row = new Map();
   for (const e of E) { if (e.k !== "saw" || !e.sk) continue; const k = e.a + "|" + skBase(e.sk) + "|" + (e.m ? key(e.m) : "");
-    if (!e.v) { prev.delete(k); continue; }
+    if (!e.v) { row.delete(k); continue; }
     const srs = e.sr ? Object.values(e.sr).map(Number).filter(v => v > 0) : [], sc = Math.round((+e.s || (srs.length ? srs.reduce((a, b) => a + b, 0) / srs.length : 0)) * 10) / 10;
-    const was = prev.get(k); if (sc) prev.set(k, sc);
-    if (!sc || e.imp || burst.has(e) || !s.members.has(e.a) || was === sc) continue;
+    if (!sc || e.imp || burst.has(e) || !s.members.has(e.a)) continue;
     const m = titleBySk(s, e.sk) || e.m; if (!m?.n) continue;
-    out.push({ a: e.a, sk: e.sk, m, s: sc, was: was || 0, t: e.t, x: e.x || "" });
+    const r = row.get(k);
+    if (r) { r.s = sc; r.m = m; if (e.x) r.x = e.x; }
+    else row.set(k, { a: e.a, sk: e.sk, m, s: sc, t: e.t, x: e.x || "" });
   }
+  const out = [...row.values()].sort((x, y) => x.t - y.t);
   return (s._rh = out.reverse());
 }
 function ratingsCard(s) {
@@ -2508,7 +2510,7 @@ function ratingsCard(s) {
   for (const r of list) { const d = iso(new Date(r.t)), m = d.slice(0, 7);
     if (m !== mo) { mo = m; rows += `<h5 class="mw-mo">${esc(fmtDay(d, "mo"))}${d.slice(0, 4) !== iso(new Date()).slice(0, 4) ? " " + d.slice(0, 4) : ""}</h5>`; }
     rows += `<div class="mw-i rt-i" data-open="${esc(key(r.m))}"><span class="mw-d"><b>${+d.slice(8)}</b><small>${esc(fmtDay(d, "wd"))}</small></span>${poster(r.m.p, "w92")}<div class="body"><b>${esc(r.m.n)}${r.m.y ? ` <small>${esc(r.m.y)}</small>` : ""}</b>
-      <div class="mw-ppl"><span class="mw-p" style="--c:${r.a === me.id ? "#ffd400" : frCol(s, r.a)}">${esc(nm(r.a))} ${starStr(r.s)}</span>${r.was ? `<span class="rt-was">${r.s > r.was ? "▲" : "▼"} was ${starStr(r.was)}</span>` : ""}</div>
+      <div class="mw-ppl"><span class="mw-p" style="--c:${r.a === me.id ? "#ffd400" : frCol(s, r.a)}">${esc(nm(r.a))} ${starStr(r.s)}</span></div>
       ${r.x ? `<small class="hint rt-x">“${esc(r.x.slice(0, 90))}${r.x.length > 90 ? "…" : ""}”</small>` : ""}</div></div>`; }
   return `<div id="rtCard">${scopeToggle("data-arsc", arScope, [["mine", "🙋", "Mine", mine.length], ["all", "👥", "Everyone", all.length]])}
     ${list.length ? `<div class="mw-list">${rows}</div>` : empty("⭐", "No ratings yet.", arScope === "mine" ? "Rate something you watched and it shows up here." : "Ratings from the club show up here.")}</div>`;
