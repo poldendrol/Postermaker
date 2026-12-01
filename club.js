@@ -75,14 +75,18 @@ function wireScore(root, get, set) {
     const at = x => { const r = t.getBoundingClientRect(); return clamp(Math.max(0, Math.min(1, (x - r.left) / r.width)) * 5); };
     let drag = null;
     const show = v => { if (v !== b._v) { b._v = v; paintStars(root, v); if (drag?.touch) navigator.vibrate?.(6); } };
-    t.onpointerdown = e => { e.preventDefault(); try { t.setPointerCapture?.(e.pointerId); } catch {} drag = { x0: e.clientX, v0: at(e.clientX), touch: e.pointerType !== "mouse" }; b._v = null; show(drag.v0); };
+    // v309: on touch, a vertical swipe (scrolling or pulling the sheet down) never rates: it's undone the moment it turns out vertical.
+    const undo = () => { drag = null; b._v = null; paintStars(root, get() || 0); };
+    t.onpointerdown = e => { const touch = e.pointerType !== "mouse"; if (!touch) e.preventDefault(); drag = { x0: e.clientX, y0: e.clientY, v0: at(e.clientX), touch, lock: !touch }; b._v = null; if (!touch) { try { t.setPointerCapture?.(e.pointerId); } catch {} show(drag.v0); } };
     t.onpointermove = e => {
       if (!drag) { if (e.pointerType === "mouse") show(at(e.clientX)); return; } // hover preview
       if (!drag.touch) return show(at(e.clientX));
-      const dx = e.clientX - drag.x0; show(Math.abs(dx) < 8 ? drag.v0 : clamp(drag.v0 + Math.trunc(dx / 22) * .1)); // slow, precise sliding
+      const dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
+      if (!drag.lock) { if (Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx)) return undo(); if (Math.abs(dx) < 8) return; drag.lock = true; try { t.setPointerCapture?.(e.pointerId); } catch {} } show(Math.abs(dx) < 8 ? drag.v0 : clamp(drag.v0 + Math.trunc(dx / 22) * .1)); // slow, precise sliding
     };
     const pop = () => { const o = b.querySelector(".ms-out"); o.classList.remove("pop"); void o.offsetWidth; o.classList.add("pop"); }; // a little bounce when a score lands
-    t.onpointerup = t.onpointercancel = () => { if (!drag) return; drag = null; set(b._v); pop(); };
+    t.onpointerup = () => { if (!drag) return; if (b._v == null) show(drag.v0); drag = null; set(b._v); pop(); }; // a tap (no movement) still rates
+    t.onpointercancel = () => { if (drag) undo(); };
     t.onpointerleave = e => { if (!drag && e.pointerType === "mouse") { b._v = null; paintStars(root, get() || 0); } };
     const nudge = d => { const v = clamp((get() || 0) + d * .1); b._v = v; paintStars(root, v); set(v); pop(); };
     t.onkeydown = e => { const d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key]; if (d) { e.preventDefault(); nudge(d); } };
