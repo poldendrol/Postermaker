@@ -1791,6 +1791,16 @@ function removeDemo() {
 }
 // Back to right after the list imports: keeps imported watched titles and bulk-imported watchlists (and real friends' activity);
 // removes test friends and everything else you did since. Reversible with Undo (the events are kept as tombstones).
+// v276 (the club owner asked, 2026-12-01): imported titles keep "seen" but lose their imported score. Runs once on the owner's
+// device; the new events reach everyone, so the scores disappear for the whole club. Titles rated in Marquee are untouched.
+function unrateImports(s, c) {
+  if (!me || s.owner !== me.id || LS.get("marqueeImpUnrated_" + c.id, false)) return;
+  const list = Object.entries(s.saw).filter(([, mp]) => { const x = mp.get(me.id); return x?.v && x.imp && (x.s > 0 || (x.sr && Object.keys(x.sr).length)); });
+  if (!list.length) return;
+  LS.set("marqueeImpUnrated_" + c.id, true);
+  actMany(list.map(([sk, mp]) => { const x = mp.get(me.id), m = x.m || titleBySk(s, sk); return ["saw", { sk, v: 1, imp: 1, ...(x.old ? { old: 1 } : {}), ...(x.x ? { x: x.x } : {}), ...(x.ss ? { ss: x.ss } : {}), ...(m ? { m } : {}) }]; }));
+  M.toast(`Scores removed from ${list.length} imported title${list.length === 1 ? "" : "s"}. They still count as seen.`);
+}
 function resetToImports() {
   const c = active(); if (!c) return;
   const map = evs(c.id), mine = Object.values(map).filter(e => e.a === me.id && !e.gone && !e.demo);
@@ -2277,6 +2287,7 @@ function renderClub() {
   bindWl(s, cands);
   requestAnimationFrame(fitPicks);
   setTimeout(() => scheduleDigest(s, c), 0);
+  setTimeout(() => unrateImports(s, c), 1500);
   $("sbQ")?.addEventListener("input", e => { sbQ = e.target.value.toLowerCase(); keepInputs(renderClub); });
   document.querySelectorAll("[data-mww]").forEach(b => b.onclick = () => { mwWho = b.dataset.mww; LS.set("marqueeMwWho", mwWho === "*" ? "*" : ""); mwAll = false; renderClub(); });
   document.getElementById("mwDiary")?.addEventListener("click", () => { mwDiary = !mwDiary; LS.set("marqueeMwDiary", mwDiary); renderClub(); });
@@ -2395,7 +2406,7 @@ function scheduleDigest(s, c) {
 // Change your score on a title you logged, keeping everything else about the log.
 function rescore(sk, m, v) {
   const x = lastState?.saw[sk]?.get(me.id); if (!x?.v) return false;
-  act("saw", { sk, v: 1, ...(x.old ? { old: 1 } : x.d ? { d: x.d } : {}), s: v, ...(x.x ? { x: x.x } : {}), ...(x.ss ? { ss: x.ss } : {}), ...(x.sr ? { sr: x.sr } : {}), ...(x.imp ? { imp: 1 } : {}), ...(x.wd ? { wd: x.wd } : {}), m: x.m || { t: m.t, i: m.i, n: m.n, y: m.y, p: m.p } });
+  act("saw", { sk, v: 1, ...(x.old ? { old: 1 } : x.d ? { d: x.d } : {}), s: v, ...(x.x ? { x: x.x } : {}), ...(x.ss ? { ss: x.ss } : {}), ...(x.sr ? { sr: x.sr } : {}), ...(x.imp ? { imp: 1 } : {}), m: x.m || { t: m.t, i: m.i, n: m.n, y: m.y, p: m.p } });
   return true;
 }
 // Quick edit from the wall: just the stars, no full sheet.
