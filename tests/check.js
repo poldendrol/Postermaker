@@ -1,0 +1,76 @@
+// Automatic check of the club screens (run by .github/workflows/check.yml on every push).
+// Usage: node tests/check.js <url> <width> <light|dark>. Exits 1 when something is broken. All network calls are mocked.
+const { chromium } = require('playwright');
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mN8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==', 'base64');
+const W0 = +(process.argv[3] || 390), dark = process.argv[4] === 'dark', out = `tests-out/${W0}-${dark ? 'dark' : 'light'}`;
+async function run() { const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: W0, height: 900 }, deviceScaleFactor: 1, colorScheme: dark ? 'dark' : 'light' }); const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+  await p.route('https://ntfy.sh/**', r => r.fulfill({ body: '', headers: { 'access-control-allow-origin': '*' } }));
+  await p.route('https://image.tmdb.org/**', r => { r.fulfill({ body: PNG, contentType: 'image/png', headers: { 'access-control-allow-origin': '*' } }); });
+  await p.route(/themoviedb\.org/, r => { const u = new URL(r.request().url()); const id = +(u.pathname.match(/\/(\d+)/) || [])[1] || 0; const G = [['Drama'], ['Comedy'], ['Horror']][id % 3];
+    r.fulfill({ body: JSON.stringify({ id, genres: G.map(name => ({ name })), results: /popular|trending|upcoming|discover|now_playing/.test(u.pathname) ? [1,2,3,4,5,6,7,8].map(i => ({ id: 100 + i, title: 'Film ' + i, name: 'Show ' + i, poster_path: `/p${i}.jpg`, vote_average: 7 + i / 10, release_date: '2026-12-1' + (i % 9), first_air_date: '2026-01-01', genre_ids: [18], popularity: 100 - i })) : [], overview: 'A tense and beautiful film about friends, fear and one very long night.', backdrop_path: `/b${id}.jpg`, poster_path: `/p${id}.jpg`, vote_average: 7.4, runtime: 118, credits: { cast: [{ name: 'Claes Bang' }, { name: 'Dolly Wells' }] } }), headers: { 'content-type': 'application/json', 'access-control-allow-origin': '*' } }); });
+  await p.goto(process.argv[2]); await p.evaluate(() => localStorage.setItem('marqueeTour3', 'true')); await p.fill('#cbName', 'Bram'); await p.fill('#cbClub', 'People of the Couch'); await p.click('#cbCreate'); await p.waitForTimeout(600);
+  await p.evaluate(() => { const k = Object.keys(localStorage).find(k => k.startsWith('marqueeClubEv_')); const map = JSON.parse(localStorage.getItem(k)); const me = Object.values(map)[0].a; let t = Date.now() - 3e6;
+    const add = (a, n, x) => { const id = 'x' + Math.random().toString(36).slice(2, 10); map[id] = { i: id, a, n, t: t++, r: 0, ...x }; };
+    const F = { fr1: 'Rikkert', fr2: 'Kristian', fr3: 'Wannes' }; for (const [a, n] of Object.entries(F)) add(a, n, { k: 'join' });
+    const N = ['Coward', 'Clayface', 'Severance', 'Dune', 'Heat', 'Arrival', 'Alien', 'Solaris', 'Blade Runner', 'Dracula'];
+    const m = i => ({ t: i === 3 ? 'tv' : 'movie', i, n: N[i - 1], y: i > 6 ? '1979' : '2026', p: `/p${i}.jpg` }), sk = i => 't:' + N[i - 1].toLowerCase().replace(/\W/g, '') + '#' + (i === 3 ? 'tv' : 'movie') + ':' + i;
+    const today = new Date(), dd = n => new Date(today - n * 864e5).toISOString().slice(0, 10);
+    const saw = (a, i, s, d, x) => add(a, F[a] || 'Bram', { k: 'saw', sk: sk(i), v: 1, s, d: dd(d), ...(x ? { x } : {}), m: m(i) });
+    saw(me, 1, 4.1, 1, 'Great one'); saw('fr1', 1, 4, 3, 'Zwaar filmke wel'); saw('fr2', 1, 3.6, 2);
+    saw('fr1', 2, 3.2, 2); saw('fr3', 2, 2.5, 4, 'Nope.'); saw(me, 4, 4.8, 5, 'Masterpiece on the big screen'); saw('fr2', 4, 4.5, 6);
+    saw('fr3', 5, 4.2, 8); saw(me, 3, 4.5, 9); saw('fr1', 6, 3.9, 12); for (const i of [2,6,8,9]) add(me, 'Bram', { k: 'wl', m: m(i) }); add('fr1', 'Rikkert', { k: 'wl', m: m(6) }); add('fr2', 'Kristian', { k: 'wl', m: m(9) }); add('fr2', 'Kristian', { k: 'wl', m: m(7) }); saw(me, 10, 3.8, 40); saw('fr3', 10, 2.0, 41);
+    add('fr1', 'Rikkert', { k: 'rx', sk: sk(1), e: '🔥' }); add('fr2', 'Kristian', { k: 'rx', sk: sk(1), e: '😂' });
+    add('fr1', 'Rikkert', { k: 'sug', m: m(5), to: [me], d: dd(0), wk: 0 }); add('fr2', 'Kristian', { k: 'sug', m: m(7), to: ['*'], d: dd(1), wk: 0 });
+    add(me, 'Bram', { k: 'list', lid: 'l1', pv: 'v1', name: 'Best sci-fi', pt: 0, np: 1, items: [4, 6, 7, 8, 9].map(m) });
+    add('fr1', 'Rikkert', { k: 'saw', sk: sk(7), v: 1, old: 1, m: m(7) }); add('fr2', 'Kristian', { k: 'saw', sk: sk(8), v: 1, old: 1, m: m(8) });
+    add('fr1', 'Rikkert', { k: 'say', sk: sk(1), x: '@Bram agreed, but too long' }); add('fr3', 'Wannes', { k: 'say', sk: sk(1), x: 'Who is up for the sequel?' });
+    localStorage.setItem(k, JSON.stringify(map)); localStorage.setItem('marqueeLists', JSON.stringify({ l1: { id: 'l1', name: 'Best sci-fi', items: [4, 6, 7, 8, 9].map(m), at: Date.now() } }));
+  });
+  await p.reload(); await p.waitForTimeout(1800);
+  const shot = async n => { await p.waitForTimeout(500); await p.screenshot({ path: `${out}-${n}.png` }).catch(() => {}); };
+  const errs2 = []; p.on('pageerror', e => errs2.push(e.message)); p.on('console', m => { if (m.type() === 'error' && !/favicon|ERR_|Failed to load/.test(m.text())) errs2.push(m.text()); });
+  const phone = W0 < 900, bad = [];
+  const tab = async t => { if (phone) { await p.evaluate(t => document.querySelector(`.club-tabs [data-ct="${t}"]`)?.click(), t); await p.waitForTimeout(400); } };
+  const cnt = sel => p.locator(sel).count();
+  const ok = async (name, cond) => { if (!cond) bad.push(name); };
+  const over = async n => { const o = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (o > 1) bad.push(`overflow ${o}px at ${n}`); };
+  const sheet = async n => { await p.waitForTimeout(700); const c = await cnt('body > .sheet-bg'); await ok(`${n} sheet opens`, c > 0); await shot(n); await p.evaluate(() => document.querySelectorAll('.sheet-bg').forEach(x => x.remove())); await p.waitForTimeout(200); };
+  // CLUB: wall
+  await tab('mine'); await shot('c-wall'); await over('wall');
+  await ok('wall tile', await cnt('[data-mwv=list]') === 1); await ok('archive tile in club', await cnt('[data-mwv=arch]') === 1);
+  await ok('no archive tile in library', await cnt('[data-lsv=arch]') === 0); await ok('checklists tile in library', await cnt('[data-lsv=ch]') === 1);
+  await ok('wall rows', await cnt('#mwCard .mw-i') > 0); await ok('wall reactions visible', await cnt('.mw-rx button') > 4);
+  await p.click('[data-mwt=tips]'); await p.waitForTimeout(300); await ok('tips filter rows', await cnt('#mwCard .mw-list .mw-i') > 0); await p.click('[data-mwt=all]'); await p.waitForTimeout(300);
+  await p.click('#mwCard .mw-list .mw-i >> nth=0'); await sheet('c-wall-title');
+  // CLUB: archive
+  await p.click('[data-mwv=arch]'); await p.waitForTimeout(500); await shot('c-arch'); await over('archive');
+  await ok('archive rows', await cnt('[data-tab=mine] .ar-i') > 0); await ok('wall hidden in archive', await cnt('#mwCard') === 0);
+  const n0 = await cnt('[data-tab=mine] .ar-i'); await p.click('[data-armin="4"]').catch(() => bad.push('archive score chip')); await p.waitForTimeout(300); await ok('archive 4+ filter narrows', await cnt('[data-tab=mine] .ar-i') <= n0);
+  await p.click('[data-armin="0"]').catch(() => {}); await p.click('[data-tab=mine] .ar-i >> nth=0'); await sheet('c-arch-title');
+  await p.click('[data-mwv=list]'); await p.waitForTimeout(400); await ok('back to wall', await cnt('#mwCard') === 1);
+  // LIBRARY: watchlist
+  await tab('lists'); await shot('l-wl'); await over('watchlist');
+  await ok('watchlist rows', await cnt('[data-tab=lists] .wl-ar') > 0); await ok('watchlist dates', await cnt('[data-tab=lists] .wl-ar .mw-d') > 0);
+  await p.click('[data-wlfo]'); await p.waitForTimeout(300); await ok('filter opens', await cnt('[data-f4]') === 1);
+  await p.click('[data-nb="1"]'); await p.waitForTimeout(300); await ok('filter count shows', /Filter · 1/.test(await p.locator('[data-wlfo]').innerText())); await p.click('[data-nb="0"]'); await p.waitForTimeout(300);
+  await p.click('[data-tab=lists] .wl-ar >> nth=0'); await sheet('l-wl-title');
+  // LIBRARY: combined watchlist
+  const nMine = await cnt('[data-tab=lists] .wl-ar');
+  await p.click('[data-wls=club]'); await p.waitForTimeout(400); await shot('l-wl-club'); await over('combined watchlist');
+  await ok('combined has more titles', await cnt('[data-tab=lists] .wl-ar') > nMine); await ok('combined shows who wants it', await cnt('[data-tab=lists] .wl-ar .mw-p') > 0);
+  await p.click('[data-wls=mine]'); await p.waitForTimeout(400); await ok('back to mine', await cnt('[data-tab=lists] .wl-ar') === nMine);
+  // LIBRARY: checklists
+  await p.click('[data-lsv=ch]'); await p.waitForTimeout(800); await shot('l-ch'); await over('checklists');
+  await ok('checklists render', (await p.evaluate(() => document.getElementById('listsView')?.innerText.length || 0)) > 20);
+  await p.click('[data-lsv=mine]'); await p.waitForTimeout(400);
+  // EXPLORE
+  await tab('weekly'); await shot('e-pop'); await over('popular'); await ok('popular rows', await cnt('.pop-row') > 0);
+  await p.click('.pop-row >> nth=0'); await sheet('e-pop-title');
+  await p.click('[data-rtv=soon]'); await p.waitForTimeout(600); await shot('e-soon'); await over('soon'); await p.click('[data-rtv=pop]'); await p.waitForTimeout(300);
+  // Other views
+  for (const v of ['cine', 'leaders']) { await p.evaluate(v => document.querySelector(`#nav [data-view="${v}"]`)?.click(), v); await p.waitForTimeout(900); await shot('v-' + v); await over(v); }
+  await p.evaluate(() => document.querySelector('#nav [data-view="club"]')?.click()); await p.waitForTimeout(500);
+  await p.click(phone ? '#cbFab' : '#cbFind').catch(() => bad.push('add button')); await sheet('add');
+  await b.close(); return { bad, errs: [...errs, ...errs2] }; }
+run().then(({ bad, errs }) => { console.log(`${W0}px ${dark ? 'dark' : 'light'}: ${bad.length + errs.length ? 'FAIL' : 'ok'}`); bad.forEach(x => console.log('  broken:', x)); errs.forEach(x => console.log('  error:', x)); process.exit(bad.length + errs.length ? 1 : 0); })
+  .catch(e => { console.log(`${W0}px ${dark ? 'dark' : 'light'}: FAIL\n  crashed:`, e.message); process.exit(1); });

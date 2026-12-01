@@ -334,7 +334,7 @@ async function send(clubId, list, ntfyOnly) {
     if (cur.length > 1 && (TAG + b64(cur)).length > 3400) { cur.pop(); chunks.push(cur); cur = [e]; }
   }
   if (cur.length) chunks.push(cur);
-  if (!ntfyOnly) fsSend(clubId, list).catch(e => console.warn("club sync", e));
+  if (!ntfyOnly) { outAdd(clubId, list); fsSend(clubId, list).then(ok => ok && outDel(clubId, list)).catch(e => console.warn("club sync", e)); }
   for (const c of chunks) await post({ topic: topic(clubId), message: TAG + b64(c) });
 }
 // Firebase copy of the club history (free plan, anonymous sign-in): ntfy only keeps ~12 hours, Firestore keeps everything,
@@ -342,12 +342,27 @@ async function send(clubId, list, ntfyOnly) {
 const fsKey = id => "marqueeFsT_" + id;
 const clean = e => JSON.parse(JSON.stringify(e));
 async function fsDb() { if (!window.MarqueeFB) return null; try { return await window.MarqueeFB(); } catch (e) { console.warn("club sync", e); return null; } }
+// v264: every copy carries rt, the time it reached Firebase. Others fetch by rt, so an event made offline days ago (old t) still
+// reaches everyone once it's uploaded. Events that haven't reached Firebase yet wait in an outbox and go again on the next open.
+const outKey = id => "marqueeOut_" + id;
+function outAdd(clubId, list) { const o = new Set(LS.get(outKey(clubId), [])); for (const e of list) if (e?.i && !e.demo) o.add(e.i); LS.set(outKey(clubId), [...o].slice(-2000)); }
+function outDel(clubId, list) { const done = new Set(list.map(e => e.i)), o = LS.get(outKey(clubId), []); if (o.length) LS.set(outKey(clubId), o.filter(i => !done.has(i))); }
+async function outFlush(clubId) {
+  const ids = LS.get(outKey(clubId), []); if (!ids.length) return;
+  const map = evs(clubId), list = ids.map(i => map[i]).filter(Boolean);
+  if (list.length < ids.length) outDel(clubId, ids.filter(i => !map[i]).map(i => ({ i })));
+  if (!list.length) return;
+  if (!(await fsDb())) return; // Firebase unreachable: keep them for next time (ntfy re-sends recent ones anyway)
+  if (await fsSend(clubId, list)) outDel(clubId, list);
+}
+const noRt = d => { const { rt, ...e } = d.data(); return e; };
 async function fsSend(clubId, list) {
-  list = list.filter(e => e && e.i && !e.demo && !String(e.a || "").startsWith("demo_")); if (!list.length) return;
-  const fb = await fsDb(); if (!fb) return; const { F, db } = fb;
-  for (let i = 0; i < list.length; i += 400) { const part = list.slice(i, i + 400);
-    try { const b = F.writeBatch(db); for (const e of part) b.set(F.doc(db, "clubs", clubId, "ev", e.i), clean(e)); await b.commit(); }
-    catch (err) { console.warn("club sync batch", err); for (const e of part) await F.setDoc(F.doc(db, "clubs", clubId, "ev", e.i), clean(e)).catch(() => {}); } }
+  list = list.filter(e => e && e.i && !e.demo && !String(e.a || "").startsWith("demo_")); if (!list.length) return true;
+  const fb = await fsDb(); if (!fb) return false; const { F, db } = fb; let ok = true;
+  for (let i = 0; i < list.length; i += 400) { const part = list.slice(i, i + 400), rt = Date.now();
+    try { const b = F.writeBatch(db); for (const e of part) b.set(F.doc(db, "clubs", clubId, "ev", e.i), { ...clean(e), rt }); await b.commit(); }
+    catch (err) { console.warn("club sync batch", err); for (const e of part) await F.setDoc(F.doc(db, "clubs", clubId, "ev", e.i), { ...clean(e), rt }).catch(() => { ok = false; }); } }
+  return ok;
 }
 async function fsBackfill(clubId) {
   if (LS.get("marqueeFsUp_" + clubId, false) || !me) return;
@@ -356,20 +371,25 @@ async function fsBackfill(clubId) {
 }
 async function fsPull(clubId) {
   const fb = await fsDb(); if (!fb) return null;
-  const { F, db } = fb, since = Math.max(0, LS.get(fsKey(clubId), 0) - 864e5);
-  const snap = await F.getDocs(F.query(F.collection(db, "clubs", clubId, "ev"), F.where("t", ">", since)));
-  const got = snap.docs.map(d => d.data()); let top = LS.get(fsKey(clubId), 0); for (const e of got) if (e.t > top && e.t <= now() + 6e5) top = e.t;
-  LS.set(fsKey(clubId), top);
+  const { F, db } = fb, top0 = LS.get(fsKey(clubId), 0), since = Math.max(0, top0 - 864e5), rtKey = "marqueeFsRt_" + clubId, rt0 = LS.get(rtKey, 0);
+  const col = F.collection(db, "clubs", clubId, "ev");
+  const snaps = await Promise.all([F.getDocs(F.query(col, F.where("t", ">", since))), ...(top0 ? [F.getDocs(F.query(col, F.where("rt", ">", Math.max(0, (rt0 || top0) - 864e5))))] : [])]);
+  const docs = snaps.flatMap(sn => sn.docs), got = docs.map(noRt); let top = top0, rtTop = rt0;
+  for (const d of docs) { const x = d.data(); if (x.t > top && x.t <= now() + 6e5) top = x.t; if (x.rt > rtTop && x.rt <= Date.now() + 6e5) rtTop = x.rt; }
+  LS.set(fsKey(clubId), top); LS.set(rtKey, rtTop || top);
   return merge(clubId, got);
 }
 let fsUnsub = null, fsClub = null;
 async function fsLive(clubId) {
   if (fsClub === clubId) return; fsUnsub?.(); fsUnsub = null; fsClub = clubId; if (!clubId) return;
   const fb = await fsDb(); if (!fb || fsClub !== clubId) return; const { F, db } = fb;
-  fsUnsub = F.onSnapshot(F.query(F.collection(db, "clubs", clubId, "ev"), F.where("t", ">", now() - 6e5)), snap => {
-    const got = snap.docChanges().map(c => c.doc.data()); if (!got.length) return;
+  const onSnap = snap => {
+    const got = snap.docChanges().map(c => noRt(c.doc)); if (!got.length) return;
     const fresh = merge(clubId, got); if (fresh.length) { announce(clubId, fresh); render(); }
-  }, e => console.warn("club live", e));
+  }, col = F.collection(db, "clubs", clubId, "ev");
+  const u1 = F.onSnapshot(F.query(col, F.where("t", ">", now() - 6e5)), onSnap, e => console.warn("club live", e));
+  const u2 = F.onSnapshot(F.query(col, F.where("rt", ">", Date.now() - 6e5)), onSnap, e => console.warn("club live", e)); // late uploads of older events
+  fsUnsub = () => { u1(); u2(); };
 }
 // Your streaming services (for the weekly "now on your services" push), stored under your member id.
 async function fsServices() {
@@ -388,7 +408,7 @@ async function pull(clubId) {
   return (pulling[clubId] = (async () => {
     try {
     let fresh = [], ok = false;
-    try { const got = await fsPull(clubId); if (got) { fresh.push(...got); ok = true; fsBackfill(clubId); fsServices(); } } catch (e) { console.warn("club sync", e); }
+    try { const got = await fsPull(clubId); if (got) { fresh.push(...got); ok = true; fsBackfill(clubId); fsServices(); outFlush(clubId).catch(() => {}); } } catch (e) { console.warn("club sync", e); }
     try {
       const r = await fetch(`${NTFY}/${topic(clubId)}/json?poll=1&since=all`);
       if (!r.ok) throw new Error("ntfy " + r.status);
@@ -483,6 +503,7 @@ function fitPicks() {
 }
 addEventListener("resize", () => requestAnimationFrame(fitPicks));
 document.addEventListener("marquee:view", () => setTimeout(fitPicks, 30));
+document.addEventListener("mq-install", () => { if (lastState && !document.querySelector(".nudge.inst")) renderClub(); });
 // ---------- unread badge & alerts ----------
 const readKey = id => "marqueeClubRead_" + id;
 function unread(clubId) {
@@ -850,7 +871,6 @@ function donut(parts, total, label) {
 }
 
 // ---------- calendar ----------
-const CAL = { home: { off: 0, sel: null }, cine: { off: 0, sel: null } };
 let calNominate = () => {};
 // Ghent cinema listings: screenings.json is refreshed daily by a GitHub Action (scripts/cinemas.mjs).
 const CINEMAS = ["KASKcinema", "Sphinx", "Studio Skoop", "Kinepolis Gent", "Elsewhere"];
@@ -859,7 +879,7 @@ const chipOf = x => x.o ? (/kinepolis/i.test(x.c) ? "Kinepolis Gent" : "Elsewher
 let cine = null, cineByDay = {};
 // Kinepolis Gent's own programme can't be read automatically, so its films come from TMDB's Belgian release dates:
 // a film shows as "Opens" on its release day and as "Showing" for five weeks after. Times are on Kinepolis's site.
-let kp = [], kpAll = false;
+let kp = [];
 const KP_RUN = 35;
 const kpOn = () => !cineOff().has("Kinepolis Gent");
 const dayDiff = (a, b) => Math.round((new Date(a + "T12:00") - new Date(b + "T12:00")) / 864e5);
@@ -941,24 +961,6 @@ function ghentHtml(s) {
     const cs = [...new Set(g.l.map(x => x.c))], nx = g.l.filter(x => x.d).sort((a, b) => (a.d + a.h).localeCompare(b.d + b.h))[0];
     return cnCard(m, m.n, g.r, c, sawIt(s, m), !!s.wl.get(key(m))?.adders.has(me.id), `<small class="cn-nx">${esc(cs.join(", "))}${nx ? `<br>Next: ${esc(nx.d === today ? "today" : fmtDay(nx.d, "wd"))} ${esc(nx.h)}` : ""}</small>`); }).join("")}</div>`;
 }
-let calAll = LS.get("marqueeCalAll2", true); // false: the cinema calendar shows outings and Kinepolis releases only
-function cineHtml(dayIso) {
-  if (!cine && !kp.length) return "";
-  const off = cineOff();
-  const have = new Set((cine?.screenings || []).map(chipOf)); if (kp.length) have.add("Kinepolis Gent");
-  const opens = kpOpening(dayIso), running = kpRunning(dayIso);
-  const kpFilm = (f, tag) => `<div class="cine-f"><span class="ct">${tag}</span><a href="${esc(KP_URL)}" target="_blank" rel="noopener">${esc(f.m.n)}</a><span class="cf-acts"><button class="link" data-cn="${esc(JSON.stringify({ c: "Kinepolis Gent", d: dayIso, t: f.m.n, u: KP_URL, h: [] }))}" title="Suggest for cinema night" aria-label="Suggest for cinema night">+🎟</button></span></div>`;
-  const kpHtml = opens.length || running.length ? `<div class="cine-c"><span class="cine-name">Kinepolis Gent <small class="hint">times on Kinepolis</small></span>${opens.map(f => kpFilm(f, "Opens")).join("")}${running.slice(0, kpAll ? 99 : 8).map(f => kpFilm(f, "Showing")).join("")}${!kpAll && running.length > 8 ? `<button class="link" id="kpMore">+ ${running.length - 8} more</button>` : ""}</div>` : "";
-  const chips = `<div class="cine-chips">${CINEMAS.filter(c => have.has(c)).map(c => `<button class="chip${off.has(c) ? "" : " on"}" data-cine="${esc(c)}" aria-pressed="${!off.has(c)}">${esc(c)}</button>`).join("")}</div>`;
-  const list = calAll ? cineByDay[dayIso] || [] : [];
-  if (!list.length) return `<div class="cine"><b class="cine-h">Film in Ghent</b>${calAll ? chips : ""}${kpHtml || `<small class="hint">${calAll ? "No screenings listed for this day." : "Nothing opening this day."}</small>`}<a class="link kp-link" href="https://kinepolis.be/nl/bioscopen/kinepolis-gent" target="_blank" rel="noopener">Kinepolis Gent full programme ↗</a></div>`;
-  const by = {};
-  for (const x of list) { const f = ((by[x.c] ||= {})[x.t] ||= { t: x.t, u: x.u, h: [] }); if (x.h && !f.h.includes(x.h)) f.h.push(x.h); }
-  return `<div class="cine"><b class="cine-h">Film in Ghent</b>${chips}${Object.entries(by).map(([c, films]) => `<div class="cine-c"><span class="cine-name">${esc(c)}</span>
-    ${Object.values(films).map(f => `<div class="cine-f"><span class="ct">${f.h.join(" · ") || "–"}</span><a href="${esc(f.u)}" target="_blank" rel="noopener">${esc(f.t)}</a><span class="cf-acts"><button class="link" data-cn="${esc(JSON.stringify({ c, d: dayIso, t: f.t, u: f.u, h: f.h }))}" title="Suggest this screening for cinema night" aria-label="Suggest for cinema night">+🎟</button></span></div>`).join("")}</div>`).join("")}${kpHtml}
-    <a class="link kp-link" href="https://kinepolis.be/nl/bioscopen/kinepolis-gent" target="_blank" rel="noopener">Kinepolis Gent full programme ↗</a>
-    <small class="hint">From the cinemas' own sites and UiT in Vlaanderen, updated every morning. Kinepolis films from TMDB release dates.</small></div>`;
-}
 const ymd = d => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 // Suggestions: who it's for, whether they've seen it, and the days it comes up (once, or weekly until seen).
 // Club tips go to everyone (old personal ones from before v243 too). v251: a "📨 Send to" (pv) goes only to the friends picked.
@@ -990,57 +992,6 @@ function acceptSug(s, g) {
   M.toast(`${g.m.n} is on your watchlist.`);
 }
 
-function calEvents(s, mode) {
-  const ev = {};
-  if (mode === "home") {
-    for (const r of Object.keys(s.picks).map(Number).sort((a, b) => a - b)) {
-      const m = s.picks[r], d = nightAfter(m.at, s.day);
-      ev[ymd(d)] = { k: "past", m, r, d };
-    }
-  } else {
-    for (const mo of Object.values(s.mon)) if (mo.pick?.sc?.d) { const [y, m, d] = mo.pick.sc.d.split("-").map(Number); ev[ymd(new Date(y, m - 1, d, 12))] = { k: "cine", m: mo.pick, d: new Date(y, m - 1, d, 12) }; }
-    for (const o of s.outs.values()) if (o.sc?.d && o.ins.size) { const [y, m, d] = o.sc.d.split("-").map(Number); ev[ymd(new Date(y, m - 1, d, 12))] = { k: "cine", m: { ...o.m, sc: o.sc }, o, d: new Date(y, m - 1, d, 12) }; }
-  }
-  return ev;
-}
-function calHtml(s, ev, mode) {
-  // Five weeks: last week, this week and three ahead. Arrows move four weeks.
-  const st = CAL[mode], home = mode === "home";
-  const start = new Date(); start.setHours(12, 0, 0, 0); start.setDate(start.getDate() - (start.getDay() + 6) % 7 - 7 + st.off * 28);
-  const end = new Date(start); end.setDate(end.getDate() + 34);
-  const today = ymd(new Date());
-  if (!st.sel) st.sel = today;
-  // At home: suggestions to you or from you land on their days (weekly ones repeat until seen).
-  const sugBy = {};
-  if (home) for (const g of [...sugForMe(s), ...sugMine(s)]) for (const d of sugDays(g, iso(start), iso(end))) (sugBy[d] ||= []).push(g);
-  let cells = "";
-  for (let i = 0; i < 35; i++) {
-    const day = new Date(start); day.setDate(start.getDate() + i);
-    const d = day.getDate(), k = ymd(day), di = iso(day), e = ev[k], cls = `${k === today ? " today" : ""}${k === st.sel ? " sel" : ""}`;
-    const lbl = d === 1 || i === 0 ? day.toLocaleDateString(undefined, { month: "short" }) + " " + d : d;
-    const sg = sugBy[di] || [];
-    const nc = home ? sg.length : (calAll ? (cineByDay[di] || []).length : 0) + kpOpening(di).length;
-    const cnt = nc ? `<i class="cnt" title="${nc} ${home ? "to watch" : calAll ? "screenings in Ghent" : "new at Kinepolis"}">${nc}</i>` : "";
-    const startSg = sg.filter(g => g.d === di); // the poster only on the day it was suggested; reminders after that are just a number
-    const th = e ? poster(e.m.p, "w92") : startSg.length ? poster(startSg[0].m.p, "w92") : "";
-    if (!th && !nc) { cells += `<button class="cal-d${cls}" data-cal="${k}" aria-label="${esc(nightLabel(day))}"><em>${lbl}</em></button>`; continue; }
-    cells += `<button class="cal-d ${e ? "ev " + e.k : startSg.length ? "ev sug" : "cn"}${cls}" data-cal="${k}" aria-label="${esc(nightLabel(day))}"><em>${lbl}</em>${th ? `<span class="th">${th}</span>` : ""}${e?.k === "cine" ? `<i class="tk" title="Cinema night">🎟</i>` : ""}${cnt}</button>`;
-  }
-  const fmt = d => d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
-  const [sy, sm, sd] = st.sel.split("-").map(Number), selDay = new Date(sy, sm - 1, sd, 12), selIso = iso(selDay), e = ev[st.sel];
-  let info = `<b>${esc(nightLabel(selDay))}</b>`;
-  if (e?.k === "cine") info += `<span class="cn-line">🎟 <b>Outing:</b> ${esc(e.m.n)} · ${esc(scLabel(e.m.sc))}${e.o ? ` · ${[...e.o.ins.values()].map(esc).join(", ")}` : ""}</span>`;
-  if (e?.k === "past") info += `<span>Watched together: ${esc(e.m.n)}${e.m.y ? ` (${esc(e.m.y)})` : ""}</span>`;
-  if (home) {
-    const sg = sugBy[selIso] || [];
-    info += sg.length ? sg.map(g => `<div class="cal-sug" data-open="${esc(key(g.m))}">${poster(g.m.p, "w92")}<span><b>${esc(g.m.n)}</b><small class="hint">${g.a === me.id ? `You → ${esc(whoLabel(s, g))}` : `From ${esc(g.by)}`} · ${g.d === selIso ? "suggested" : "weekly reminder"}</small></span></div>`).join("")
-      : `<small class="hint">Nothing to watch this day. Tap a title on the club watchlist to recommend it.</small>`;
-  }
-  return `<div class="cal-main"><div class="cal-nav"><button class="link" data-cm="-1" aria-label="Earlier weeks">‹</button><b>${fmt(start)} – ${fmt(end)}</b><button class="link" data-cm="1" aria-label="Later weeks">›</button></div>
-    <div class="cal">${["M", "T", "W", "T", "F", "S", "S"].map(x => `<span class="cal-h">${x}</span>`).join("")}${cells}</div>
-    <div class="cal-key">${home ? `<span><i class="k cnt">2</i>Reminders</span><span><i class="k past"></i>Watched together</span>` : `<span>🎟 Outing</span><span><i class="k cnt">3</i>${calAll ? "Screenings in Ghent" : "New at Kinepolis"}</span><button class="chip${calAll ? " on" : ""}" id="calAll">All Ghent screenings</button>`}</div></div>
-    <div class="cal-info">${info}${home ? "" : cineHtml(selIso)}</div>`;
-}
 // Cinema: one week at a time. Tap a day: your picks first, then every film as a poster card with its times per cinema.
 let cineSel = "", cineWk = 0, cineWhen = LS.get("marqueeCineWhen", "all"); // all | day (before 18:00) | eve (18:00 and later)
 function cineDayHtml(s) {
@@ -1089,159 +1040,17 @@ function bindCineDay(s) {
   box.querySelectorAll("[data-cwk]").forEach(b => b.onclick = () => { cineWk = Math.max(0, cineWk + +b.dataset.cwk); cineSel = isoAdd(iso(new Date()), cineWk * 7); box._redraw(); });
   box.querySelectorAll("[data-cine]").forEach(b => b.onclick = () => { const off = cineOff(), c = b.dataset.cine; off.has(c) ? off.delete(c) : off.add(c); LS.set("marqueeCinemasOff", [...off]); indexCine(); box._redraw(); });
 }
-function bindCal(s, ev, mode) {
-  const box = $(mode === "home" ? "cbCalH" : "cbCal"); if (!box) return;
-  const st = CAL[mode];
-  const redraw = box._redraw = () => { box.innerHTML = calHtml(s, ev, mode); bindCal(s, ev, mode); };
-  box.querySelectorAll("[data-cine]").forEach(b => b.onclick = () => { const off = cineOff(), c = b.dataset.cine; off.has(c) ? off.delete(c) : off.add(c); LS.set("marqueeCinemasOff", [...off]); indexCine(); redraw(); });
-  box.querySelectorAll("[data-cn]").forEach(b => b.onclick = () => { const x = JSON.parse(b.dataset.cn); pickTime(x, h => cineNominate({ c: x.c, d: x.d, h, u: x.u }, x.t)); });
-  box.querySelectorAll("[data-cm]").forEach(b => b.onclick = () => { st.off += +b.dataset.cm; redraw(); });
-  box.querySelector("#calAll")?.addEventListener("click", () => { calAll = !calAll; LS.set("marqueeCalAll2", calAll); redraw(); });
-  box.querySelectorAll("[data-cal]").forEach(b => b.onclick = () => { st.sel = b.dataset.cal; kpAll = false; redraw(); });
-  box.querySelectorAll("[data-open]").forEach(b => b.onclick = () => openTitleByKey(s, b.dataset.open));
-  box.querySelector("#kpMore")?.addEventListener("click", () => { kpAll = true; redraw(); });
-}
 
 // ---------- cinema night (monthly) ----------
-let cineNominate = () => {};
-function pickTime(x, done) {
-  const times = x.h && x.h.length ? x.h : [""];
-  if (times.length === 1) { done(times[0]); return; }
-  const bg = el(`<div class="sheet-bg"><div class="sheet" role="dialog" aria-label="Pick a time"><h3>${esc(x.t)}</h3><p class="hint">${esc(x.c)} · which screening?</p>
-    <div class="row-btns" style="display:flex;gap:8px;flex-wrap:wrap">${times.map(h => `<button data-h="${esc(h)}">${esc(h)}</button>`).join("")}</div><button id="ptCancel">Cancel</button></div></div>`);
-  document.body.appendChild(bg);
-  bg.addEventListener("click", e => { const b = e.target.closest("[data-h]"); if (b) { bg.remove(); done(b.dataset.h); } else if (e.target === bg || e.target.id === "ptCancel") bg.remove(); });
-}
-// Match a cinema title to TMDB so the vote shows a poster; fall back to the bare title.
-async function matchMovie(title) {
-  const yr = (title.match(/\((\d{4})\)\s*$/) || [])[1], q = title.replace(/\s*\(\d{4}\)\s*$/, "");
-  try {
-    const d = await M.tm("/search/movie", yr ? { query: q, year: yr } : { query: q });
-    const x = (d.results || [])[0];
-    if (x) return { t: "movie", i: x.id, n: x.title, y: (x.release_date || "").slice(0, 4), p: x.poster_path || "" };
-  } catch {}
-  let h = 0; for (const ch of q) h = (h * 31 + ch.charCodeAt(0)) | 0;
-  return { t: "movie", i: -Math.abs(h) || -1, n: q, y: yr || "", p: "" };
-}
 const KP_URL = "https://kinepolis.be/nl/bioscopen/kinepolis-gent";
-function openScreenings(onPick, initial = "") {
-  const soon = new Date(); soon.setDate(soon.getDate() + 60);
-  const today = iso(new Date()), until = iso(soon);
-  const films = {};
-  for (const x of cine?.screenings || []) {
-    if (x.d < today || x.d > until) continue;
-    const f = (films[x.c + "|" + x.t] ||= { c: x.c, t: x.t, u: x.u, shows: [] }); f.shows.push(x);
-  }
-  const list = Object.values(films).sort((a, b) => a.t.localeCompare(b.t));
-  const bg = el(`<div class="sheet-bg"><div class="sheet" role="dialog" aria-label="Suggest a screening"><h3>Suggest a screening</h3>
-    ${cine ? `<input type="search" id="scQ" placeholder="Filter films or cinemas" autocomplete="off">` : `<p class="hint">Ghent listings aren't loaded right now.</p>`}
-    <div id="scNow"></div>
-    <div class="sc-list" id="scList"></div>
-    <button id="scAny">Or search any movie</button><button id="scCancel">Cancel</button></div></div>`);
-  document.body.appendChild(bg);
-  const box = bg.querySelector("#scList"); let open = null;
-  const draw = () => {
-    const q = (bg.querySelector("#scQ")?.value || "").toLowerCase();
-    const shown = list.filter(f => !q || f.t.toLowerCase().includes(q) || f.c.toLowerCase().includes(q)).slice(0, 60);
-    box.innerHTML = shown.length ? shown.map((f, i) => `<div class="sc-f"><button class="sc-t" data-f="${list.indexOf(f)}"><b>${esc(f.t)}</b><small>${esc(f.c)} · ${f.shows.length} screening${f.shows.length === 1 ? "" : "s"}</small></button>
-      ${open === list.indexOf(f) ? `<div class="sc-times">${f.shows.slice(0, 24).map((x, j) => `<button class="chip" data-s="${j}">${esc(scLabel({ c: "", d: x.d, h: x.h }).replace(/^ · /, ""))}</button>`).join("")}</div>` : ""}</div>`).join("")
-      : `<p class="hint">${cine ? "Nothing matches." : ""}</p>`;
-  };
-  if (initial && bg.querySelector("#scQ")) { bg.querySelector("#scQ").value = initial; const hit = list.filter(f => f.t === initial); if (hit.length === 1) open = list.indexOf(hit[0]); }
-  draw();
-  // Kinepolis Gent blocks automated reading of its programme, so instead list what TMDB says is in Belgian cinemas now
-  // (wide releases all play at Kinepolis). The date and time get set after the vote.
-  let now = [];
-  const drawNow = () => {
-    const q = (bg.querySelector("#scQ")?.value || "").toLowerCase(), shown = now.filter(m => !q || m.n.toLowerCase().includes(q) || "kinepolis".includes(q));
-    bg.querySelector("#scNow").innerHTML = shown.length ? `<h4 class="wl-sec">Now in cinemas · Kinepolis Gent</h4><div class="sc-now">${shown.map((m, i) => `<button data-now="${now.indexOf(m)}">${poster(m.p, "w92")}<small>${esc(m.n)}</small></button>`).join("")}</div>
-      <a class="link" href="${KP_URL}" target="_blank" rel="noopener">Kinepolis Gent times ↗</a>` : "";
-  };
-  kpList("/movie/now_playing").then(l => { now = l.map(f => f.m); drawNow(); }).catch(() => {});
-  bg.querySelector("#scQ")?.addEventListener("input", () => { draw(); drawNow(); });
-  bg.addEventListener("click", e => {
-    if (e.target === bg || e.target.id === "scCancel") { bg.remove(); return; }
-    if (e.target.id === "scAny") { bg.remove(); onPick(null); return; }
-    const nb = e.target.closest("[data-now]"); if (nb) { const m = now[+nb.dataset.now]; bg.remove(); onPick({ c: "Kinepolis Gent", d: "", h: "", u: KP_URL }, m.n, m); return; }
-    const t = e.target.closest("[data-f]"); if (t) { open = open === +t.dataset.f ? null : +t.dataset.f; draw(); return; }
-    const sb = e.target.closest("[data-s]");
-    if (sb && open != null) { const f = list[open], x = f.shows[+sb.dataset.s]; bg.remove(); onPick({ c: x.c, d: x.d, h: x.h, u: x.u }, f.t); }
-  });
-  setTimeout(() => bg.querySelector("#scQ")?.focus(), 50);
-}
-// Pick or change the outing's date: one of the film's Ghent screenings, or any date, time and place.
-function openDate(pick, done) {
-  const k = seenKey(pick.n), today = iso(new Date());
-  const shows = (cine?.screenings || []).filter(x => x.d >= today && seenKey(x.t) === k).slice(0, 30);
-  const cur = pick.sc || {};
-  const bg = el(`<div class="sheet-bg"><div class="sheet" role="dialog" aria-label="Set the date"><h3>When do we go to ${esc(pick.n)}?</h3>
-    ${shows.length ? `<p class="hint">Screenings in Ghent:</p><div class="sc-times">${shows.map((x, i) => `<button class="chip" data-i="${i}">${esc(scLabel(x))}</button>`).join("")}</div><p class="hint">Or pick your own:</p>` : ""}
-    <div style="display:flex;gap:8px"><label style="flex:1">Date <input type="date" id="odD" value="${esc(cur.d || "")}" min="${today}"></label><label style="flex:1">Time <input type="time" id="odH" value="${esc(cur.h || "20:00")}"></label></div>
-    <label>Where <input type="text" id="odC" maxlength="40" value="${esc(cur.c || "")}" placeholder="Cinema"></label>
-    <button class="primary" id="odGo">Save date</button><button id="odCancel">Cancel</button></div></div>`);
-  document.body.appendChild(bg);
-  bg.addEventListener("click", e => {
-    if (e.target === bg || e.target.id === "odCancel") { bg.remove(); return; }
-    const c = e.target.closest("[data-i]"); if (c) { const x = shows[+c.dataset.i]; bg.remove(); done({ c: x.c, d: x.d, h: x.h, u: x.u }); return; }
-    if (e.target.id === "odGo") {
-      const d = bg.querySelector("#odD").value; if (!d) { M.toast("Pick a date first."); return; }
-      bg.remove(); done({ c: bg.querySelector("#odC").value.trim(), d, h: bg.querySelector("#odH").value, u: cur.u || "" });
-    }
-  });
-}
 // Upcoming outings: no date yet, or a date from today on. Soonest first, undated last.
 function outings(s) {
   const today = iso(new Date());
   return [...s.outs.values()].filter(o => !o.sc?.d || o.sc.d >= today).sort((a, b) => (a.sc?.d || "9999").localeCompare(b.sc?.d || "9999") || b.at - a.at);
 }
-// Day-before reminder: queued with a send time; the same id per outing, so a new date replaces the old reminder.
-function scheduleOutingReminder(s, o, plus) {
-  if (!o.sc?.d || !window.MarqueePush) return;
-  const at = new Date(o.sc.d + "T18:00"); at.setDate(at.getDate() - 1);
-  if (at.getTime() < now()) return;
-  const to = [...new Set([...o.ins.keys(), ...(plus ? [plus] : []), me.id])].filter(id => !id.startsWith("demo_"));
-  let h = 0; for (const ch of active().id + o.ok) h = (h * 31 + ch.charCodeAt(0)) | 0;
-  window.MarqueePush.send({ id: "rem_" + (h >>> 0).toString(36), to, url: "./?view=cine", at: at.getTime(), title: `Tomorrow: ${o.m.n}`, body: `${scLabel(o.sc)}${o.spot ? ` · after: ${o.spot}` : ""}. Got your ticket?` });
-}
-function outingIcs(o) {
-  const d = o.sc.d.replace(/-/g, ""), [hh, mm] = (o.sc.h || "20:00").split(":"), stamp = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
-  const clean = t => String(t).replace(/[,;\n]/g, " ");
-  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Marquee//Movie club//EN", "BEGIN:VEVENT", `UID:${encodeURIComponent(o.ok).slice(0, 60)}@marquee`, `DTSTAMP:${stamp}`,
-    `DTSTART:${d}T${hh}${mm}00`, `DURATION:PT3H`, `SUMMARY:${clean(o.m.n)} at ${clean(o.sc.c || "the cinema")}`, `LOCATION:${clean(o.sc.c || "")}`, `DESCRIPTION:${clean([...o.ins.values()].join(", "))}${o.spot ? clean(" · after: " + o.spot) : ""}`,
-    "BEGIN:VALARM", "TRIGGER:-P1D", "ACTION:DISPLAY", `DESCRIPTION:Tomorrow: ${clean(o.m.n)}`, "END:VALARM", "END:VEVENT", "END:VCALENDAR"];
-  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([lines.join("\r\n")], { type: "text/calendar" })); a.download = "outing.ics";
-  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-}
-function bindCinema(s) {
-  const nom = async (sc, title, m) => {
-    m ||= await matchMovie(title);
-    const x = { m, sc };
-    if (s.outs.has(ckey(x))) { M.toast("That outing is already planned."); return; }
-    await act("nom", { tr: "m", r: monthOf(new Date()), m, sc }, { view: "cine", title: `${me.name} wants to see ${m.n}`, body: `${sc ? scLabel(sc) + ". " : ""}Tap "I'm in" if you want to come.` });
-    M.toast(`${m.n} is up. Friends can tap "I'm in".`);
-  };
-  cineNominate = (sc, title) => nom(sc, title);
-  $("cnSuggest")?.addEventListener("click", () => openScreenings((sc, title, m) => sc ? nom(sc, title, m) : openSearch("Suggest a film to go see", m => nom(null, m.n, m))));
-  cineEl.querySelectorAll("[data-in]").forEach(b => b.onclick = () => {
-    const o = s.outs.get(b.dataset.in); if (!o) return; const v = o.ins.has(me.id) ? 0 : 1;
-    if (v && o.sc?.d) scheduleOutingReminder(s, o, me.id);
-    act("in", { ok: o.ok, v }, v ? { view: "cine", title: `${me.name} is in for ${o.m.n}`, body: o.sc?.d ? scLabel(o.sc) : "Pick a date in the club." } : null);
-  });
-  cineEl.querySelectorAll("[data-odate]").forEach(b => b.onclick = () => {
-    const o = s.outs.get(b.dataset.odate); if (!o) return;
-    openDate({ ...o.m, sc: o.sc }, sc => (scheduleOutingReminder(s, { ...o, sc }), act("odate", { ok: o.ok, sc }, { view: "cine", title: `${o.m.n}: we're going ${scLabel(sc)}`, body: `${[...o.ins.values()].join(", ")} so far. Tap "I'm in" to join.` })));
-  });
-  cineEl.querySelectorAll("[data-ospot]").forEach(b => b.onclick = () => {
-    const o = s.outs.get(b.dataset.ospot); if (!o) return;
-    const x = prompt("Drinks or dinner after? Where:", o.spot || ""); if (x == null) return;
-    act("ospot", { ok: o.ok, x: x.trim() }, x.trim() ? { to: [...o.ins.keys()], title: `${o.m.n}: after, ${x.trim()}`, body: `${me.name} suggests ${x.trim()} after the film.` } : null);
-  });
-  cineEl.querySelectorAll("[data-oics]").forEach(b => b.onclick = () => { const o = s.outs.get(b.dataset.oics); if (o) outingIcs(o); });
-  cineEl.querySelectorAll("[data-odrop]").forEach(b => b.onclick = () => { const o = s.outs.get(b.dataset.odrop); if (o && confirm(`Remove ${o.m.n}?`)) act("drop", { tr: "m", r: monthOf(new Date()), m: o.m, sc: o.sc }); });
-}
 
 // ---------- club watchlist ----------
-let wlAll = false, wlQs = {}, wlMsg = "", wlType = "all", wlView = "common", wlNobody = false, wlFiltOpen = false, wlFr4 = false;
+let wlScope = LS.get("marqueeWlScope", "mine") === "club" ? "club" : "mine", wlAll = false, wlQs = {}, wlMsg = "", wlType = "all", wlView = "common", wlNobody = false, wlFiltOpen = false, wlFr4 = false;
 // Watchlist: "mine" (what I added) or "club" (what the friends I pick added). wlFriends empty = all friends.
 let wlMode = LS.get("marqueeWlMode", "club"), wlFriends = new Set(LS.get("marqueeWlFriends", [])), wlUnseen = LS.get("marqueeWlUnseen", true);
 function parseCsv(text) {
@@ -1271,9 +1080,11 @@ function wlCard(s, cands, wlMode) {
   const mineAll = base.filter(w => w.adders.has(me.id) && !iSaw(w)), mineN = mineAll.length;
   // Everything you logged as watched in Marquee also shows on your Personal watchlist, with a ✓, in a Watched section at the bottom (imports stay out).
   const mineDone = []; // watched titles live in Seen before
-  let items = wlMode === "mine" ? mineAll : base.filter(w => !iSaw(w) && sel.some(id => w.adders.has(id)));
+  // v264: Mine / Club toggle. Club = everyone's watchlists combined (yours included), minus what you've already seen.
+  const comb = wlMode === "mine" && wlScope === "club", combAll = base.filter(w => !iSaw(w) && [...w.adders.keys()].some(id => s.members.has(id)));
+  let items = comb ? combAll : wlMode === "mine" ? mineAll : base.filter(w => !iSaw(w) && sel.some(id => w.adders.has(id)));
   // Date added: when you put it on your list (Club list: the newest add by a friend you picked).
-  const addedAt = w => wlMode === "mine" ? w.addT?.get(me.id) || w.at || 0 : Math.max(0, ...sel.map(id => w.addT?.get(id) || 0)) || w.at || 0;
+  const addedAt = w => comb ? Math.max(0, ...[...(w.addT?.values() || [])]) || w.at || 0 : wlMode === "mine" ? w.addT?.get(me.id) || w.at || 0 : Math.max(0, ...sel.map(id => w.addT?.get(id) || 0)) || w.at || 0;
   const nTv = items.filter(w => isTv(w.m)).length, mixed = nTv && nTv < items.length;
   const svc = myServices(), onMine = w => (provCache[key(w.m)]?.l || []).some(p => svc.has(p.id));
   const preStream = items;
@@ -1281,13 +1092,14 @@ function wlCard(s, cands, wlMode) {
   // v256: the Personal watchlist looks like the Club archive: friends who saw a title show as score chips, with the club average on the right.
   const arBy = new Map(archiveItems(s).map(it => [it.k, it])), frOf = w => { const it = arBy.get(key(w.m)); return it ? [...it.ppl.entries()].filter(([id]) => id !== me.id) : []; };
   const frAvg = w => { const sc = frOf(w).map(([, x]) => x.s).filter(Boolean); return sc.length ? sc.reduce((a, b) => a + b, 0) / sc.length : 0; };
-  if (wlMode === "mine" && !["added", "club", "az", "year"].includes(wlSort)) wlSort = "added";
+  if (wlMode === "mine" && !["added", "club", "az", "year", ...(comb ? ["want"] : [])].includes(wlSort)) wlSort = comb ? "want" : "added";
   items = items.filter(w => (!wlQ || w.m.n.toLowerCase().includes(wlQ)) && (!mixed || wlType === "all" || (wlType === "tv") === isTv(w.m)) && (wlMode === "club" || !wlStream || onMine(w)) && (!wlNobody || nobodySaw(w.m)) && (!wlFr4 || frOf(w).some(([, x]) => (x.s || 0) >= 4)))
     .sort(wlSort === "club" ? (a, b) => frAvg(b) - frAvg(a) || frOf(b).length - frOf(a).length || a.m.n.localeCompare(b.m.n)
       : wlSort === "az" ? (a, b) => a.m.n.localeCompare(b.m.n)
       : wlSort === "year" ? (a, b) => (+b.m.y || 0) - (+a.m.y || 0) || a.m.n.localeCompare(b.m.n)
       : wlSort === "rate" ? (a, b) => rateOf(b.m) - rateOf(a.m) || a.m.n.localeCompare(b.m.n)
       : wlSort === "added" ? (a, b) => addedAt(b) - addedAt(a) || a.m.n.localeCompare(b.m.n)
+      : wlSort === "want" ? (a, b) => b.adders.size - a.adders.size || addedAt(b) - addedAt(a) || a.m.n.localeCompare(b.m.n)
       : (a, b) => b.adders.size - a.adders.size || b.at - a.at);
   const done = mineDone.filter(w => (!wlQ || w.m.n.toLowerCase().includes(wlQ)) && (!mixed || wlType === "all" || (wlType === "tv") === isTv(w.m)) && !wlNobody);
   const grouped = wlMode !== "mine" && wlSort === "genre" && items.length >= 8 && !wlQ;
@@ -1303,18 +1115,10 @@ function wlCard(s, cands, wlMode) {
       const tipBy = [...new Set(s.sugs.filter(x => x.a !== me.id && key(x.m) === key(w.m) && sugTo(s, x).includes(me.id)).map(x => s.members.get(x.a)?.name || x.by))];
       const at = addedAt(w), ad = at ? new Date(at) : null; // v262: added date on the left, like the dates on the Wall and the ranks in Popular
       return `<div class="mw-i ar-i wl-ar" data-open="${esc(key(w.m))}"><span class="mw-d">${ad ? `<b>${ad.getDate()}</b><small>${esc(ad.toLocaleDateString(undefined, { month: "short" }))}</small>` : `<small>—</small>`}</span>${poster(w.m.p, "w92")}<div class="body"><b>${esc(w.m.n)}${w.m.y ? ` <small>${esc(w.m.y)}</small>` : ""}${isTv(w.m) ? ` <span class="tv-tag">Series</span>` : ""}</b>
-        ${g && g !== "Other" ? `<small class="hint">${esc(g)}</small>` : ""}${tipBy.length ? `<div class="mw-ppl"><span class="rec-badge wl-tip">👍 Tip from ${esc(tipBy.join(" & "))}</span></div>` : ""}
+        ${g && g !== "Other" ? `<small class="hint">${esc(g)}</small>` : ""}${comb ? `<div class="mw-ppl">${[...w.adders.keys()].filter(id => s.members.has(id)).sort((a, b) => (b === me.id) - (a === me.id)).map(id => `<span class="mw-p" style="--c:${id === me.id ? "#ffd400" : frCol(s, id)}">👀 ${esc(id === me.id ? "You" : s.members.get(id)?.name || "?")}</span>`).join("")}</div>` : ""}${tipBy.length ? `<div class="mw-ppl"><span class="rec-badge wl-tip">👍 Tip from ${esc(tipBy.join(" & "))}</span></div>` : ""}
         ${fr.length ? `<div class="mw-ppl">${fr.map(([id, x]) => `<span class="mw-p" style="--c:${frCol(s, id)}">${esc(s.members.get(id)?.name || x.name || "?")}${x.s ? " " + starStr(x.s) : ""}</span>`).join("")}</div>` : `<small class="hint">No friend has seen it yet</small>`}</div>
         <div class="ar-avg">${av ? `<b>★ ${sc10(av)}</b><small>club</small>` : r ? `${rateRing(r)}<small>TMDB</small>` : `<small>no scores</small>`}${pv ? `<img class="row-prov${mp.length ? " mine" : ""}" src="${M.IMG}w92${esc(pv.logo)}" alt="${esc(pv.n)}" title="${esc(pv.n)}">` : ""}</div></div>`; }
-    if (wlMode === "club") { const r = rateOf(w.m), g = genreOf(w.m), fr = wlMode === "club" ? [...w.adders.entries()].filter(([id]) => id !== me.id).map(([, nm]) => nm) : [];
-      const tipBy = wlMode === "mine" ? [...new Set(s.sugs.filter(x => x.a !== me.id && key(x.m) === key(w.m) && sugTo(s, x).includes(me.id)).map(x => s.members.get(x.a)?.name || x.by))] : [];
-      return `<button class="wl-row" data-open="${esc(key(w.m))}" aria-label="${esc(w.m.n)}">${poster(w.m.p, "w92")}<span class="body"><b>${esc(w.m.n)}${w.m.y ? ` <small>${esc(w.m.y)}</small>` : ""}</b>
-        <small class="hint">${[isTv(w.m) ? "Series" : "", g && g !== "Other" ? g : ""].filter(Boolean).map(esc).join(" · ")}${fr.length ? `${isTv(w.m) || (g && g !== "Other") ? " · " : ""}${esc(fr.join(", "))}` : n > 1 ? `${isTv(w.m) || (g && g !== "Other") ? " · " : ""}${n} want it` : ""}</small>
-        ${tipBy.length ? `<span class="rec-badge wl-tip">👍 Tip from ${esc(tipBy.join(" & "))}</span>` : ""}<span class="wl-rb">${r ? rateRing(r) : ""}${pv ? `<img class="row-prov${mp.length ? " mine" : ""}" src="${M.IMG}w92${esc(pv.logo)}" alt="${esc(pv.n)}" title="${esc(pv.n)}">` : ""}${mineSaw ? `<i class="row-ok">✓ seen</i>` : ""}</span></span></button>`; }
-    return `<button class="wl-tile" data-open="${esc(key(w.m))}" aria-label="${esc(w.m.n)}">${poster(w.m.p, "w342")}
-      ${pv ? `<img class="tile-prov${mp.length ? " mine" : ""}" src="${M.IMG}w92${esc(pv.logo)}" alt="${esc(pv.n)}" title="${esc(pv.n)}">` : ""}
-      ${mineSaw ? `<i class="tile-ok" aria-label="You watched it">✓</i>` : ""}${isTv(w.m) ? `<i class="tile-tv">Series</i>` : ""}
-      <span class="tile-t"><b>${esc(w.m.n)}</b>${(() => { const r = rateOf(w.m), bits = [w.m.y || "", n > 1 ? `${n} want it` : ""].filter(Boolean); return bits.length || r ? `<small>${esc(bits.join(" · "))}${r ? rateRing(r) : ""}</small>` : ""; })()}</span></button>`;
+    return "";
   };
   // Long lists become Netflix-style rows per genre (each title in its main genre); short ones stay a simple grid.
   const tiles = list => {
@@ -1331,17 +1135,14 @@ function wlCard(s, cands, wlMode) {
     ${wlMode === "club" && location.hash === "#demo" && !hasDemo(active().id) ? `<button class="fy-demo" data-demo="1">Add test friends</button>` : ""}
     ${false ? "" : `
     ${wlMode === "club" && !friends.length ? `<p class="hint">Your friends' watchlists show up here once they add films. Invite them with the Invite button above.</p>` : ""}
+    ${wlMode === "mine" ? `<div class="seg wl-mode">${[["mine", `Mine · ${mineN}`], ["club", `Club · ${combAll.length}`]].map(([k, l]) => `<button class="${k === wlScope ? "on" : ""}" data-wls="${k}">${l}</button>`).join("")}</div>` : ""}
     <div class="wl-tools">
       ${items.length || wlQ ? `<input type="search" id="wlQ_${wlMode}" class="wlQ" placeholder="Search" value="${esc(wlQ)}" autocomplete="off">` : ""}${wlMode === "club" && friends.length ? "" : ``}</div>
     ${wlMode === "mine" && preStream.length > 1 ? (() => { const seg = (attr, opts, cur) => `<div class="seg">${opts.map(([k, l]) => `<button class="${k === cur ? "on" : ""}" ${attr}="${k}">${l}</button>`).join("")}</div>`;
       const chip = (attr, on, l) => `<button class="chip${on ? " on" : ""}" ${attr}="${on ? 0 : 1}" aria-pressed="${on}">${l}</button>`;
-      return `<div class="wl-filt"><div class="wl-frow">${seg("data-so", [["added", "Added"], ["club", "★ Club score"], ["az", "A–Z"], ["year", "Year"]], wlSort)}${mixed ? seg("data-ty", [["all", "All"], ["movie", "Films"], ["tv", "Series"]], wlType) : ""}${(() => { const nf = (wlFr4 ? 1 : 0) + (wlNobody ? 1 : 0) + (wlStream ? 1 : 0); // v262: the three filters fold into one Filter button
+      return `<div class="wl-filt"><div class="wl-frow">${seg("data-so", [...(comb ? [["want", "👀 Wanted"]] : []), ["added", "Added"], ["club", comb ? "★ Club" : "★ Club score"], ["az", "A–Z"], ["year", "Year"]], wlSort)}${mixed ? seg("data-ty", [["all", "All"], ["movie", "Films"], ["tv", "Series"]], wlType) : ""}${(() => { const nf = (wlFr4 ? 1 : 0) + (wlNobody ? 1 : 0) + (wlStream ? 1 : 0); // v262: the three filters fold into one Filter button
           return `<button class="tog wl-fbtn${nf ? " on" : ""}" data-wlfo aria-expanded="${wlFiltOpen}">Filter${nf ? ` · ${nf}` : ""} ${wlFiltOpen ? "▴" : "▾"}</button>`; })()}</div>
-        ${(() => { return `${wlFiltOpen ? `<div class="ar-who ar-min">${chip("data-f4", wlFr4, "★ Friends 4+")}${chip("data-nb", wlNobody, "👀 Nobody's seen")}${chip("data-st", wlStream, "📺 My services" + (wlStream && provBusy ? "…" : ""))}</div>` : ""}`; })()}</div>`; })() : preStream.length > 1 ? (() => { const seg = (attr, opts, cur) => `<div class="seg">${opts.map(([k, l]) => `<button class="${k === cur ? "on" : ""}" ${attr}="${k}">${l}</button>`).join("")}</div>`;
-      const tog = (attr, on, l) => `<button class="tog${on ? " on" : ""}" ${attr}="${on ? 0 : 1}" aria-pressed="${on}">${l}</button>`;
-      const nf = (mixed && wlType !== "all" ? 1 : 0) + (wlMode === "mine" && wlStream ? 1 : 0) + (wlNobody ? 1 : 0);
-      return `<div class="wl-filt"><div class="wl-frow">${seg("data-so", [["added", "Added"], ["az", "A–Z"], ["genre", "Genre"], ["year", "Year"], ["rate", "★"]], wlSort)}<button class="tog wl-fbtn${nf ? " on" : ""}" data-wlfo aria-expanded="${wlFiltOpen}">Filter${nf ? ` · ${nf}` : ""} ${wlFiltOpen ? "▴" : "▾"}</button></div>
-        ${wlFiltOpen ? `<div class="wl-frow">${mixed ? seg("data-ty", [["all", "All"], ["movie", "Films"], ["tv", "Series"]], wlType) : ""}${wlMode === "mine" ? tog("data-st", wlStream, "📺 My services" + (wlStream && provBusy ? "…" : "")) : ""}${tog("data-nb", wlNobody, "👀 Nobody's seen")}</div>` : ""}</div>`; })() : ""}
+        ${(() => { return `${wlFiltOpen ? `<div class="ar-who ar-min">${chip("data-f4", wlFr4, "★ Friends 4+")}${chip("data-nb", wlNobody, "👀 Nobody's seen")}${chip("data-st", wlStream, "📺 My services" + (wlStream && provBusy ? "…" : ""))}</div>` : ""}`; })()}</div>`; })() : ""}
     ${tiles(shown)}${done.length ? `<details class="g-sec wl-done" data-g="__watched"${genreShut.has("__watched") ? "" : " open"}><summary>✓ Watched <i>${done.length}</i></summary><div class="wl-grid">${done.map(tile).join("")}</div></details>` : ""}${items.length || done.length ? "" : `${!base.length ? empty("🍿", "Nothing to watch? Impossible.", "Tap ＋ Add to put titles here, or import a list in Settings.") : `<p class="hint">${wlMode === "mine" ? "Nothing left to watch on your list. Tap + Add to add more." : "Nothing here that you haven't watched yet."}</p>`}`}
 `}
   </div>`;
@@ -1766,6 +1567,16 @@ function loginNudge() {
   if (M.acct !== "out" || LS.get("marqueeNudgeOff", 0) > Date.now()) return "";
   return `<div class="nudge"><p><b>Log in with your email</b> so you stay the same person on every phone and computer, and nothing you log gets lost.</p><div class="nudge-b"><button class="primary" data-nudge="go">Log in</button><button class="link" data-nudge="later">Not now</button></div></div>`;
 }
+// v264: one-time "Add to home screen" card, from the second day on. Installed, Marquee opens like an app and (on iPhone) can get push notifications.
+function installNudge() {
+  const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  if (standalone || LS.get("marqueeInstallOff", false)) return "";
+  const first = LS.get("marqueeFirstSeen", 0); if (!first) { LS.set("marqueeFirstSeen", Date.now()); return ""; } if (Date.now() - first < 864e5) return "";
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  if (ios) return `<div class="nudge inst"><p><b>📲 Put Marquee on your home screen</b> so it opens like an app and can send you notifications. In Safari, tap <b>Share</b> <span aria-hidden="true">⬆️</span>, then <b>Add to Home Screen</b>.</p><div class="nudge-b"><button class="link" data-inst="off">Got it</button></div></div>`;
+  if (window.MarqueeInstall?.can()) return `<div class="nudge inst"><p><b>📲 Install Marquee</b> so it opens like an app, straight from your home screen.</p><div class="nudge-b"><button class="primary" data-inst="go">Install</button><button class="link" data-inst="off">Not now</button></div></div>`;
+  return "";
+}
 function chalBar(s) {
   const lists = new Map([...s.pub, ...allLists(s)].map(l => [l.id, l])), who = typeof mwWho === "undefined" ? me.id : mwWho === "*" ? "*" : mwWho || me.id;
   const progOf = (l, id) => { const n = l.items.filter(m => id === me.id ? sawIt(s, m) : !!sawMap(s, m).get(id)?.v).length; return { n, total: l.items.length, done: l.items.length > 0 && n === l.items.length }; };
@@ -2124,6 +1935,7 @@ function bindWl(s, cands) {
   view.querySelectorAll("[data-popt]").forEach(x => x.onclick = () => { if (popType === x.dataset.popt) return; popType = x.dataset.popt; popList = null; render(); });
   view.querySelectorAll("[data-rtv]").forEach(x => x.onclick = () => { rtPane = x.dataset.rtv; LS.set("marqueeRtPane", rtPane); render(); });
   view.querySelectorAll("[data-cpv]").forEach(x => x.onclick = () => { clubPane = x.dataset.cpv; LS.set("marqueeClubPane", clubPane); render(); });
+  view.querySelectorAll("[data-wls]").forEach(x => x.onclick = () => { wlScope = x.dataset.wls; LS.set("marqueeWlScope", wlScope); render(); });
   view.querySelectorAll("[data-lsv]").forEach(x => x.onclick = () => { lsPane = x.dataset.lsv; LS.set("marqueeLsPane", lsPane); wlAll = false; render(); });
   view.querySelectorAll("[data-arso]").forEach(x => x.onclick = () => { arSort = x.dataset.arso; LS.set("marqueeArSort", arSort); render(); });
   view.querySelectorAll("[data-arty]").forEach(x => x.onclick = () => { arType = x.dataset.arty; render(); });
@@ -2204,7 +2016,9 @@ function leadersHtml(s) {
   const wlNow = {}; for (const w of s.wl.values()) for (const id of w.adders.keys()) wlNow[id] = (wlNow[id] || 0) + 1;
   const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
   const bestMonth = id => { const c = {}; W[id].forEach(w => c[w.d.slice(0, 7)] = (c[w.d.slice(0, 7)] || 0) + 1); const top = Object.entries(c).sort((a, b) => b[1] - a[1])[0]; return top ? { v: top[1], note: new Date(top[0] + "-15").toLocaleDateString(undefined, { month: "long" }) } : null; };
-  const bestWeek = id => { const days = [...new Set(W[id].map(w => w.d))].sort(); let best = 0; for (const d of days) best = Math.max(best, W[id].filter(w => w.d >= d && w.d <= isoAdd(d, 6)).length); return best; };
+  const bestWeek = id => { // v264: sliding 7-day window over sorted dates (was quadratic and slow for big clubs)
+    const ds = W[id].map(w => Date.parse(w.d + "T12:00Z") / 864e5).sort((a, b) => a - b); let best = 0;
+    for (let i = 0, j = 0; i < ds.length; i++) { while (ds[i] - ds[j] > 6) j++; best = Math.max(best, i - j + 1); } return best; };
   const streak = id => { const wk = new Set(W[id].map(w => { const x = new Date(w.d + "T12:00"); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return iso(x); })); let best = 0; for (const w of wk) { let n = 1, d = w; while (wk.has(isoAdd(d, 7))) { n++; d = isoAdd(d, 7); } best = Math.max(best, n); } return best; };
   const uniq = id => new Set(W[id].map(w => w.sk)).size;
   // Your own wrap-up for the chosen year (only what you logged in Marquee, like every year stat).
@@ -2298,6 +2112,9 @@ function bindLeaders() {
   lead.querySelectorAll("[data-ldy]").forEach(b => b.onclick = () => { ldYear = +b.dataset.ldy; historyHtml(lastState); lead.innerHTML = leadersHtml(lastState); bindLeaders(); });
 }
 // History: everything the club has watched (newest first) with stars and reviews, plus past cinema outings.
+let leadStale = true;
+function drawLeaders(s) { leadStale = false; hist.innerHTML = historyHtml(s); if (lead) { lead.innerHTML = leadersHtml(s); bindLeaders(); } }
+document.addEventListener("marquee:view", e => { if (e.detail === "leaders" && leadStale && lastState) drawLeaders(lastState); });
 function historyHtml(s) {
   const items = [];
   for (const [sk, mp] of Object.entries(s.saw)) {
@@ -2404,7 +2221,6 @@ function renderClub() {
   const vs = cands.length >= 2, vsKey = vs ? `${c.id}:${cur}:${key(cands[0].m)}:${key(cands[1].m)}` : "";
   const vsStill = !vs || vsSeen.has(vsKey) || !!myVote;
   if (vs) vsSeen.add(vsKey);
-  const calH = calEvents(s, "home"), calC = calEvents(s, "cine");
   const cineDot = outings(s).some(o => !o.ins.has(me.id) && o.at > (s.members.get(me.id)?.last || 0) - 864e5 * 7);
   view.dataset.tab = clubTab; setTimeout(navTab, 0);
 
@@ -2418,8 +2234,8 @@ function renderClub() {
       .map(([k, l, dot]) => `<button role="tab" data-ct="${k}" aria-selected="${clubTab === k}"${dot ? ' class="dot"' : ""}>${l}</button>`).join("")}</div>
     <div class="ccol c0"><h2 class="col-title">Club${(n => n ? ` <small>· ${n} watched in 30 days</small>` : "")([...s.members.keys()].reduce((a, id) => a + myWatched(s, id).filter(w => w.d >= isoAdd(iso(new Date()), -30)).length, 0))}</h2>    ${(() => { const nNew = sugForMe(s).filter(g => !accAt(s, g, me.id)).length, nW = myWatched(s, me.id).filter(w => +w.d.slice(0, 4) === new Date().getFullYear()).length;
       // v263: Club archive moved to the Club column, Checklists to the Library column.
-      if (mwPane !== "list" && mwPane !== "arch") { if (mwPane === "ch") { lsPane = "ch"; LS.set("marqueeLsPane", "ch"); } mwPane = "list"; } const na = archiveItems(s).length;
-      return `<div class="fr-card" data-tab="mine">${loginNudge()}${pulpPick([["list", nNew ? `👍 ${nNew} new` : `${nW} in ${new Date().getFullYear()}`, "Wall", nNew], ["arch", `${na} title${na === 1 ? "" : "s"}`, "Club archive"]], mwPane, "data-mwv")}
+      if (mwPane !== "list" && mwPane !== "arch") { if (mwPane === "ch") { lsPane = "ch"; LS.set("marqueeLsPane", "ch"); } mwPane = "list"; } const na = archiveView(s).length;
+      return `<div class="fr-card" data-tab="mine">${loginNudge() || installNudge()}${pulpPick([["list", nNew ? `👍 ${nNew} new` : `${nW} in ${new Date().getFullYear()}`, "Wall", nNew], ["arch", `${na} title${na === 1 ? "" : "s"}`, "Club archive"]], mwPane, "data-mwv")}
       ${mwPane === "arch" ? archiveCard(s) : `${chalBar(s)}${forYouCard(s, "tips")}${myWatchedCard(s)}`}</div>`; })()}
     </div><div class="ccol c1"><h2 class="col-title">Library${(n => n ? ` <small>· ${n} to watch</small>` : "")(myWlCount(s))}</h2>
     ${(() => { if (lsPane !== "ch") lsPane = "mine";
@@ -2452,12 +2268,11 @@ function renderClub() {
             <button class="link" id="cbLeave">Leave this club</button></div>`; }
   if (cineEl) cineEl.innerHTML = `<div class="fr-card cine-card"><div id="cbCal">${cineDayHtml(s)}</div></div>`;
   { const cb = $("cineBadge"); if (cb) cb.hidden = true; } // outings are switched off, so nothing to flag
-  hist.innerHTML = historyHtml(s);
-  if (lead) { lead.innerHTML = leadersHtml(s); bindLeaders(); }
+  // v264: Leaders (and the club wrap-up it uses) only render while that page is open; it fills in when you go there.
+  if (document.body.dataset.view === "leaders") drawLeaders(s); else leadStale = true;
   renderLists(s);
   bind(c, s, cands, movie);
-  bindCinema(s);
-  bindCal(s, calH, "home"); bindCineDay(s);
+  bindCineDay(s);
   bindWl(s, cands);
   requestAnimationFrame(fitPicks);
   setTimeout(() => scheduleDigest(s, c), 0);
@@ -2465,6 +2280,7 @@ function renderClub() {
   document.querySelectorAll("[data-mww]").forEach(b => b.onclick = () => { mwWho = b.dataset.mww; LS.set("marqueeMwWho", mwWho === "*" ? "*" : ""); mwAll = false; renderClub(); });
   document.getElementById("mwDiary")?.addEventListener("click", () => { mwDiary = !mwDiary; LS.set("marqueeMwDiary", mwDiary); renderClub(); });
   document.querySelectorAll("[data-mwy]").forEach(b => b.onclick = () => { mwYear = +b.dataset.mwy; mwAll = false; renderClub(); });
+  document.querySelectorAll("[data-inst]").forEach(b => b.onclick = async () => { if (b.dataset.inst === "go") await window.MarqueeInstall?.go(); LS.set("marqueeInstallOff", true); renderClub(); });
   document.querySelectorAll("[data-nudge]").forEach(b => b.onclick = () => { if (b.dataset.nudge === "later") { LS.set("marqueeNudgeOff", Date.now() + 7 * 864e5); renderClub(); return; } M.setView("settings"); setTimeout(() => { const f = document.getElementById("acctEmail") || document.getElementById("acct"); f?.scrollIntoView({ block: "center" }); f?.focus(); }, 150); });
   document.querySelectorAll("[data-mwwsel]").forEach(x => x.onchange = () => { mwWho = x.value; LS.set("marqueeMwWho", mwWho === "*" ? "*" : ""); mwAll = false; renderClub(); });
   document.querySelectorAll("[data-mwtsel]").forEach(x => x.onchange = () => { mwType = x.value; renderClub(); });
@@ -2608,20 +2424,36 @@ function myWatched0(s, who) {
 }
 // ---------- Club archive (Library): every title anyone in the club ever watched, imports and "seen before" included, with everyone's score ----------
 let arSort = LS.get("marqueeArSort", "avg"), arType = "all", arQ = "", arWho = new Set(), arMin = 0; // arMin: 0 = everything, 0.1 = rated only, 4 / 4.5 = at least that score. arWho: only titles these people watched (empty = everyone)
+// Test hook (tests/*.js): only when localStorage has marqueeDebug.
+try { if (localStorage.getItem("marqueeDebug")) window.MarqueeDebug = { derive: id => derive(id), myWatched: (s, id) => myWatched(s, id), archiveItems: s => archiveItems(s), archiveView: s => archiveView(s), key: m => key(m) }; } catch {}
 function archiveItems(s) {
   if (s._arch) return s._arch;
   const by = new Map();
   for (const [sk, mp] of Object.entries(s.saw)) for (const [id, x] of mp) {
     if (!x?.v || !s.members.has(id)) continue; const m = (x.m && titleBySk(s, skOf(x.m))) || titleBySk(s, sk) || x.m; if (!m?.n) continue;
     const k = m.t && m.i != null ? key(m) : "n:" + skBase(sk); let it = by.get(k); if (!it) by.set(k, it = { k, m, sk, ppl: new Map(), last: 0 });
-    const prev = it.ppl.get(id); if (!prev || (x.at || 0) > (prev.at || 0)) it.ppl.set(id, x);
+    // v264: a series rated per season (no overall score) shows the average of its season scores, like on the Wall.
+    const srs = !x.s && x.sr ? Object.values(x.sr).map(Number).filter(v => v > 0) : [], xs = srs.length ? { ...x, s: Math.round(srs.reduce((a, b) => a + b, 0) / srs.length * 10) / 10 } : x;
+    const prev = it.ppl.get(id); if (!prev || (x.at || 0) > (prev.at || 0)) it.ppl.set(id, xs);
     const d = x.old ? 0 : Date.parse(watchedOn(x) || "") || x.at || 0; if (d > it.last) it.last = d;
   }
   for (const it of by.values()) { const sc = [...it.ppl.values()].map(x => x.s).filter(Boolean); it.avg = sc.length ? sc.reduce((a, b) => a + b, 0) / sc.length : 0; it.nr = sc.length; }
   return (s._arch = [...by.values()]);
 }
+// v264: the Club archive page shows everything that was on the Wall (dated logs) plus everything someone rated.
+// Unrated imports and unrated "seen before" titles stay out of it (they still count elsewhere, e.g. who has seen a title).
+function archiveView(s) {
+  if (s._archV) return s._archV;
+  const out = [];
+  for (const it of archiveItems(s)) {
+    const ppl = new Map([...it.ppl].filter(([, x]) => x.s > 0 || (!x.old && !x.imp))); if (!ppl.size) continue;
+    const sc = [...ppl.values()].map(x => x.s).filter(Boolean);
+    out.push({ ...it, ppl, avg: sc.length ? sc.reduce((a, b) => a + b, 0) / sc.length : 0, nr: sc.length });
+  }
+  return (s._archV = out);
+}
 function archiveRows(s) {
-  const list = archiveItems(s).filter(it => (arType === "all" || (arType === "tv") === isTv(it.m)) && (!arQ || it.m.n.toLowerCase().includes(arQ)) && (!arWho.size || [...arWho].some(id => it.ppl.has(id))) && (!arMin || [...it.ppl.entries()].some(([id, x]) => (!arWho.size || arWho.has(id)) && (x.s || 0) >= arMin)))
+  const list = archiveView(s).filter(it => (arType === "all" || (arType === "tv") === isTv(it.m)) && (!arQ || it.m.n.toLowerCase().includes(arQ)) && (!arWho.size || [...arWho].some(id => it.ppl.has(id))) && (!arMin || [...it.ppl.entries()].some(([id, x]) => (!arWho.size || arWho.has(id)) && (x.s || 0) >= arMin)))
     .sort(arSort === "az" ? (a, b) => a.m.n.localeCompare(b.m.n) : arSort === "avg" && arWho.size === 1 ? ((id => (a, b) => (b.ppl.get(id)?.s || 0) - (a.ppl.get(id)?.s || 0) || b.avg - a.avg || a.m.n.localeCompare(b.m.n))([...arWho][0])) : arSort === "new" ? (a, b) => b.last - a.last || a.m.n.localeCompare(b.m.n) : arSort === "most" ? (a, b) => b.ppl.size - a.ppl.size || b.avg - a.avg || a.m.n.localeCompare(b.m.n) : (a, b) => b.avg - a.avg || b.nr - a.nr || a.m.n.localeCompare(b.m.n));
   if (!list.length) return arQ || arWho.size || arMin ? `<p class="hint">Nothing in the archive matches${arQ ? ` “${esc(arQ)}”` : ""}${arWho.size ? ` for ${esc([...arWho].map(id => id === me.id ? "you" : s.members.get(id)?.name || "?").join(" or "))}` : ""}${arMin ? ` with ${arMin > .1 ? `${arMin}★ or more` : "a score"}` : ""}.</p>` : empty("🎞️", "Nothing watched yet.", "Everything anyone in the club logs or imports shows up here, with everyone's score.");
   return list.map(it => { const ppl = [...it.ppl.entries()].sort((a, b) => (b[0] === me.id) - (a[0] === me.id) || (b[1].s || 0) - (a[1].s || 0));
@@ -2630,7 +2462,7 @@ function archiveRows(s) {
       ${it.nr < it.ppl.size ? `<small class="hint">${it.ppl.size} watched · ${it.nr ? `${it.nr} rated` : "no scores yet"}</small>` : ""}</div><div class="ar-avg">${it.avg ? `<b>★ ${sc10(it.avg)}</b><small>club</small>` : `<small>no scores</small>`}</div></div>`; }).join("");
 }
 function archiveCard(s) {
-  const all = archiveItems(s), nTv = all.filter(it => isTv(it.m)).length, mixed = nTv && nTv < all.length; if (!mixed) arType = "all";
+  const all = archiveView(s), nTv = all.filter(it => isTv(it.m)).length, mixed = nTv && nTv < all.length; if (!mixed) arType = "all";
   const seg = (attr, opts, cur) => `<div class="seg">${opts.map(([k, l]) => `<button class="${k === cur ? "on" : ""}" ${attr}="${k}">${l}</button>`).join("")}</div>`;
   return `<div id="arCard">${location.hash === "#demo" && !hasDemo(active().id) ? `<button class="fy-demo" data-demo="1">Add test friends</button>` : ""}${all.length ? `<div class="wl-tools"><input type="search" id="arQ" class="wlQ" placeholder="Search the archive" value="${esc(arQ)}" autocomplete="off"></div>
     <div class="wl-filt"><div class="wl-frow">${seg("data-arso", [["avg", arWho.size === 1 ? `★ ${arWho.has(me.id) ? "My" : esc(s.members.get([...arWho][0])?.name || "")} score` : "★ Club score"], ["new", "Newest"], ["most", "Most watched"], ["az", "A–Z"]], arSort)}${mixed ? seg("data-arty", [["all", "All"], ["movie", "Films"], ["tv", "Series"]], arType) : ""}</div>

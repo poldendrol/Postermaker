@@ -1,0 +1,31 @@
+name: App check
+# Opens the app in a headless browser on phone and computer sizes, in light and dark mode, and clicks through
+# every column, tab and filter (all network calls are mocked). A red check means something broke.
+on:
+  push:
+    branches: [main]
+    paths: ["club.js", "index.html", "account.js", "push.js", "sw.js", "tests/**", ".github/workflows/check.yml"]
+  workflow_dispatch:
+concurrency: { group: check-${{ github.ref }}, cancel-in-progress: true }
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Install browser
+        run: npm install --no-save --silent playwright@1.49.1 && npx playwright install --with-deps chromium
+      - name: Run checks
+        run: |
+          python3 -m http.server 8811 >/dev/null 2>&1 &
+          sleep 1; mkdir -p tests-out; fail=0
+          for cfg in "390 light" "390 dark" "1380 light" "1380 dark"; do node tests/check.js http://localhost:8811/ $cfg || fail=1; done
+          node tests/sync.js http://localhost:8811/ || fail=1
+          node tests/archive.js http://localhost:8811/ || fail=1
+          exit $fail
+      - name: Screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: screenshots, path: tests-out, retention-days: 7 }
