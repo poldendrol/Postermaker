@@ -2615,7 +2615,7 @@ function myWatchedCard(s) {
   const nm = id => id === me.id ? "You" : s.members.get(id)?.name || "?";
   let lastMo = "";
   const yrPick = years.length > 1 ? `<select class="mw-yr" data-mwysel aria-label="Year">${years.map(y => `<option value="${y}"${y === mwYear ? " selected" : ""}>${y}</option>`).join("")}</select>` : String(mwYear);
-  const cut = isoAdd(iso(new Date()), -31), recent = items.filter(it => it.d >= cut), older = items.filter(it => it.d < cut);
+  const cut = isoAdd(iso(new Date()), -61) /* v309: two months on the wall */, recent = items.filter(it => it.d >= cut), older = items.filter(it => it.d < cut);
   const rowsOf = arr => { lastMo = ""; return arr.map(it => {
     const mo = it.d.slice(0, 7), head = mo !== lastMo ? `<h5 class="mw-mo">${esc(fmtDay(it.d, "mo"))}${+mo.slice(0, 4) !== mwYear ? " " + mo.slice(0, 4) : ""}</h5>` : ""; lastMo = mo;
     // Also anyone who logged it without a date (seen before, an import) but gave it stars, and always you if you've logged it at all: a rating never goes missing from the row.
@@ -2646,7 +2646,7 @@ function myWatchedCard(s) {
     ${!whoName && diaryN ? `<button class="chip${mwDiary ? " on" : ""}" id="mwDiary">${mwDiary ? "✓ " : ""}Include ${diaryN} from my Letterboxd diary</button>` : ""}
     ${items.length ? "" : `${empty("🛋️", "The couch is empty.", "Tap ＋ Add to log what you watched.")}`}
     ${typeSeg ? `<div class="mw-ctl">${typeSeg}</div>` : ""}
-    <div class="mw-list">${recent.length ? rowsOf(recent) : items.length ? `${empty("💤", "Quiet month.", "Nothing watched in the last 31 days. Older logs are below.")}` : ""}</div>
+    <div class="mw-list">${recent.length ? rowsOf(recent) : items.length ? `${empty("💤", "Quiet couple of months.", "Nothing watched in the last two months. Older logs are below.")}` : ""}</div>
     ${older.length ? `<button class="link mw-toarch" data-toarch>Older logs (${older.length}) are under Seen Before →</button>` : ""}
     ${whoName ? "" : forYouCard(s, "sentList")}
   </div>`;

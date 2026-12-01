@@ -20,7 +20,7 @@ async function run() { const b = await chromium.launch(); const ctx = await b.ne
     const saw = (a, i, s, d, x) => add(a, F[a] || 'Bram', { k: 'saw', sk: sk(i), v: 1, s, d: dd(d), ...(x ? { x } : {}), m: m(i) });
     saw(me, 1, 4.1, 1, 'Great one'); saw('fr1', 1, 4, 3, 'Zwaar filmke wel'); saw('fr2', 1, 3.6, 2);
     saw('fr1', 2, 3.2, 2); saw('fr3', 2, 2.5, 4, 'Nope.'); saw(me, 4, 4.8, 5, 'Masterpiece on the big screen'); saw('fr2', 4, 4.5, 6);
-    saw('fr3', 5, 4.2, 8); saw(me, 3, 4.5, 9); saw('fr1', 6, 3.9, 12); for (const i of [2,6,8,9]) add(me, 'Bram', { k: 'wl', m: m(i) }); add('fr1', 'Rikkert', { k: 'wl', m: m(6) }); add('fr2', 'Kristian', { k: 'wl', m: m(9) }); add('fr2', 'Kristian', { k: 'wl', m: m(7) }); saw(me, 10, 3.8, 40); saw('fr3', 10, 2.0, 41);
+    saw('fr3', 5, 4.2, 8); saw(me, 3, 4.5, 9); saw('fr1', 6, 3.9, 12); for (const i of [2,6,8,9]) add(me, 'Bram', { k: 'wl', m: m(i) }); add('fr1', 'Rikkert', { k: 'wl', m: m(6) }); add('fr2', 'Kristian', { k: 'wl', m: m(9) }); add('fr2', 'Kristian', { k: 'wl', m: m(7) }); saw(me, 10, 3.8, 70); saw('fr3', 10, 2.0, 71);
     add('fr1', 'Rikkert', { k: 'rx', sk: sk(1), e: '🔥' }); add('fr2', 'Kristian', { k: 'rx', sk: sk(1), e: '😂' });
     add('fr1', 'Rikkert', { k: 'sug', m: m(5), to: [me], d: dd(0), wk: 0 }); add('fr2', 'Kristian', { k: 'sug', m: m(7), to: ['*'], d: dd(1), wk: 0 });
     add(me, 'Bram', { k: 'list', lid: 'l1', pv: 'v1', name: 'Best sci-fi', pt: 0, np: 1, items: [4, 6, 7, 8, 9].map(m) });
