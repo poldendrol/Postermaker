@@ -1116,7 +1116,7 @@ function wlCard(s, cands, wlMode) {
       return `<div class="mw-i ar-i wl-ar" data-open="${esc(key(w.m))}">${poster(w.m.p, "w92")}<div class="body"><b>${esc(w.m.n)}${w.m.y ? ` <small>${esc(w.m.y)}</small>` : ""}${isTv(w.m) ? ` <span class="tv-tag">Series</span>` : ""}</b>
         ${g && g !== "Other" ? `<small class="hint">${esc(g)}</small>` : ""}${comb ? `<div class="mw-ppl">${[...w.adders.keys()].filter(id => s.members.has(id)).sort((a, b) => (b === me.id) - (a === me.id)).map(id => `<span class="mw-p" style="--c:${id === me.id ? "#ffd400" : frCol(s, id)}">👀 ${esc(id === me.id ? "You" : s.members.get(id)?.name || "?")}</span>`).join("")}</div>` : ""}${tipBy.length ? `<div class="mw-ppl"><span class="rec-badge wl-tip">👍 Tip from ${esc(tipBy.join(" & "))}</span></div>` : ""}
         ${fr.length ? `<div class="mw-ppl">${fr.map(([id, x]) => `<span class="mw-p" style="--c:${frCol(s, id)}">${esc(s.members.get(id)?.name || x.name || "?")}${x.s ? " " + starStr(x.s) : ""}</span>`).join("")}</div>` : `<small class="hint">No friend has seen it yet</small>`}</div>
-        <div class="ar-avg">${av ? `<b>★ ${sc10(av)}</b><small>club</small>` : r ? `${rateRing(r)}<small>TMDB</small>` : `<small>no scores</small>`}${pv ? `<img class="row-prov${mp.length ? " mine" : ""}" src="${M.IMG}w92${esc(pv.logo)}" alt="${esc(pv.n)}" title="${esc(pv.n)}">` : ""}</div></div>`; }
+        <div class="ar-avg">${av ? `<b>★ ${sc10(av)}</b><small>club</small>` : r ? `${rateRing(r)}<small>TMDB</small>` : `<small>no score</small>`}${pv ? `<img class="row-prov${mp.length ? " mine" : ""}" src="${M.IMG}w92${esc(pv.logo)}" alt="${esc(pv.n)}" title="${esc(pv.n)}">` : ""}</div></div>`; }
     return "";
   };
   // Long lists become Netflix-style rows per genre (each title in its main genre); short ones stay a simple grid.
@@ -1189,16 +1189,18 @@ async function loadPop() {
 function popHtml(s) {
   // Same readable rows as the watchlist: rank, poster, title, score, and whether you've seen it or listed it.
   const tile = (w, rank) => { const r = rateOf(w.m), g = genreOf(w.m), saw = sawIt(s, w.m), mine = w.adders.has(me.id), ch = cnChips(s, w.m);
-    return `<button class="wl-row pop-row" data-open="${esc(key(w.m))}" aria-label="${esc(w.m.n)}"><span class="pop-rk">${rank}</span>${poster(w.m.p, "w92")}<span class="body"><b>${esc(w.m.n)}${w.m.y ? ` <small>${esc(w.m.y)}</small>` : ""}</b>
-      <small class="hint">${[isTv(w.m) ? "Series" : "", g && g !== "Other" ? g : ""].filter(Boolean).map(esc).join(" · ")}</small>
-      ${(c => c.html ? `<span class="mw-ppl">${c.html}</span>` : "")(ch)}${saw ? `<i class="row-ok">✓ seen</i>` : mine ? `<i class="row-ok">On your list</i>` : ""}</span>${cnScore(ch.avg, r).replace(/^<div/, "<span").replace(/<\/div>$/, "</span>")}</button>`; };
+    // v294: same row as Seen Before / Watchlist (no rank column).
+    return `<div class="mw-i ar-i pop-row" data-open="${esc(key(w.m))}" role="button" aria-label="${esc(w.m.n)}">${poster(w.m.p, "w92")}<div class="body"><b>${esc(w.m.n)}${w.m.y ? ` <small>${esc(w.m.y)}</small>` : ""}${isTv(w.m) ? ` <span class="tv-tag">Series</span>` : ""}</b>
+      ${g && g !== "Other" ? `<small class="hint">${esc(g)}</small>` : ""}
+      ${(c => c.html ? `<div class="mw-ppl">${c.html}</div>` : "")(ch)}${saw ? `<small class="hint row-ok">✓ seen</small>` : mine ? `<small class="hint row-ok">On your list</small>` : ""}</div>${cnScore(ch.avg, r)}</div>`; };
   if (!popList) { loadPop(); return `<p class="hint">Loading what's popular this week…</p>`; }
   if (!popList.length) return `<p class="hint">Couldn't load the popular list. Check your connection.</p>`;
   const sg = (attr, opts, cur) => `<div class="seg">${opts.map(([k, l]) => `<button class="${k === cur ? "on" : ""}" ${attr}="${k}">${l}</button>`).join("")}</div>`;
-  const seg = `<div class="wl-filt"><div class="wl-frow">${sg("data-pops", [["pop", "Most popular"], ["rate", "★ Rating"]], popSort)}${sg("data-popt", [["movie", "Films"], ["tv", "Series"]], popType)}</div></div>`;
+  // v294: same look as the other columns: Films / Series as comic tiles, sort as a pill row underneath.
+  const seg = `${comicSeg("data-popt", [["movie", "Films"], ["tv", "Series"]], popType)}<div class="wl-filt"><div class="wl-frow">${sg("data-pops", [["pop", "Most popular"], ["rate", "★ Rating"]], popSort)}</div></div>`;
   const ranked = popList.map((m, i) => ({ m, i })); if (popSort === "rate") ranked.sort((a, b) => rateOf(b.m) - rateOf(a.m));
   if (popGenFor !== popList && ranked.some(({ m }) => !genreCache[key(m)])) { popGenFor = popList; setTimeout(() => fillGenres(ranked.map(({ m }) => ({ m }))), 0); }
-  return `${seg}<div class="wl-grid wl-rows pop-rows">${ranked.map(({ m }, i) => { const w = s.wl.get(key(m)) || { m, adders: new Map() }; return tile({ ...w, m: w.m || m }, i + 1); }).join("")}</div>`;
+  return `${seg}<div class="mw-list pop-rows">${ranked.map(({ m }, i) => { const w = s.wl.get(key(m)) || { m, adders: new Map() }; return tile({ ...w, m: w.m || m }, i + 1); }).join("")}</div>`;
 }
 // ---------- genres for the watchlist rows (cached on this device) ----------
 const genreCache = LS.get("marqueeGenres", {});
@@ -2485,7 +2487,7 @@ function archiveRows(s) {
   return list.map(it => { const ppl = [...it.ppl.entries()].sort((a, b) => (b[0] === me.id) - (a[0] === me.id) || (b[1].s || 0) - (a[1].s || 0));
     return `<div class="mw-i ar-i" data-open="${esc(key(it.m))}">${poster(it.m.p, "w92")}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${isTv(it.m) ? ` <span class="tv-tag">Series</span>` : ""}</b>
       <div class="mw-ppl">${ppl.map(([id, x]) => `<span class="mw-p${id === me.id ? " me" : ""}" style="--c:${id === me.id ? "#ffd400" : frCol(s, id)}">${esc(id === me.id ? "You" : s.members.get(id)?.name || x.name || "?")}${x.s ? " " + starStr(x.s) : ""}</span>`).join("")}</div>
-      ${it.nr < it.ppl.size ? `<small class="hint">${it.ppl.size} watched · ${it.nr ? `${it.nr} rated` : "no scores yet"}</small>` : ""}</div><div class="ar-avg">${it.avg ? `<b>★ ${sc10(it.avg)}</b><small>club</small>` : `<small>no scores</small>`}</div></div>`; }).join("");
+      ${it.nr < it.ppl.size ? `<small class="hint">${it.ppl.size} watched · ${it.nr ? `${it.nr} rated` : "no scores yet"}</small>` : ""}</div><div class="ar-avg">${it.avg ? `<b>★ ${sc10(it.avg)}</b><small>club</small>` : `<small>no score</small>`}</div></div>`; }).join("");
 }
 // v282: one toolbar for all three Library tabs: [Search][Filter ▾], then sort + Films/Series on one row, the Filter fold, then extras (friend faces).
 const libSeg = (attr, opts, cur) => `<div class="seg">${opts.map(([k, l]) => `<button class="${k === cur ? "on" : ""}" ${attr}="${k}">${l}</button>`).join("")}</div>`;
@@ -2493,6 +2495,8 @@ const libTools = o => `<div class="wl-tools"><input type="search" id="${o.qid}" 
   <div class="wl-filt"><div class="wl-frow">${o.sort}${o.type || ""}</div>${o.open && o.fold ? o.fold : ""}${o.extra || ""}</div>`;
 // v271: the big Mine / Everyone toggle on the Watchlist and the Club archive.
 // v275: styled like the comic tiles above it (dotted yellow when on, grey when off), and shared by both Library tabs.
+// v294: comic tile group (Wall type filter, Popular Films / Series).
+const comicSeg = (attr, opts, cur) => `<div class="scope mw-type" role="tablist" style="grid-template-columns:repeat(${opts.length},1fr)">${opts.map(([k, l], i) => `<button class="pulp-head sc${i % 2 ? " alt" : ""}${k === cur ? " on" : ""}" ${attr}="${k}" role="tab" aria-selected="${k === cur}"><span class="bang">${l}</span></button>`).join("")}</div>`;
 // v292: Everyone on the left, Mine on the right.
 const scopeToggle = (attr, cur, opts) => `<div class="scope" role="tablist">${[...opts].reverse().map(([k, ic, l, n], i) => `<button class="pulp-head sc${i ? " alt" : ""}${k === cur ? " on" : ""}" ${attr}="${k}" role="tab" aria-selected="${k === cur}"><span class="bang">${l}</span><span class="chapter">${n}</span></button>`).join("")}</div>`;
 // v278: Ratings (Library): every score given in Marquee, newest first, with "was 3.5" when someone changed their score.
@@ -2643,7 +2647,7 @@ function myWatchedCard(s) {
   }).join(""); };
   // v291: All / Films / Series is one group; 👍 Tips is a separate on/off switch next to it, styled differently.
   const segOpts = [["all", "All"], ...(mixed ? [["movie", "Films"], ["tv", "Series"]] : [])], tipsOk = !whoName && recBy.size > 0;
-  const typeSeg = segOpts.length > 1 || tipsOk ? `<div class="mw-type-row">${segOpts.length > 1 ? `<div class="scope mw-type" role="tablist" style="grid-template-columns:repeat(${segOpts.length},1fr)">${segOpts.map(([k, l], i) => `<button class="pulp-head sc${i % 2 ? " alt" : ""}${k === mwType ? " on" : ""}" data-mwt="${k}" role="tab" aria-selected="${k === mwType}"><span class="bang">${l}</span></button>`).join("")}</div>` : ""}${tipsOk ? `<button class="mw-tipsw${mwTips ? " on" : ""}" data-mwt="tips" role="switch" aria-checked="${mwTips}" title="Only show tips friends sent you"><span class="tw-ic">👍</span><span class="tw-l">Tips</span><span class="tw-k" aria-hidden="true"></span></button>` : ""}</div>` : "";
+  const typeSeg = segOpts.length > 1 || tipsOk ? `<div class="mw-type-row">${segOpts.length > 1 ? comicSeg("data-mwt", segOpts, mwType) : ""}${tipsOk ? `<button class="mw-tipsw${mwTips ? " on" : ""}" data-mwt="tips" role="switch" aria-checked="${mwTips}" title="Only show tips friends sent you"><span class="tw-ic">👍</span><span class="tw-l">Tips</span><span class="tw-k" aria-hidden="true"></span></button>` : ""}</div>` : "";
   return `<div id="mwCard">${monthRecap(s)}
     ${(() => { if (!whoName) return ""; const ag = agreeOf(s, me.id, mwWho); if (!ag) return `<p class="hint mw-ag">🤝 Rate 3 films you've both seen to see how much you and ${esc(whoName)} agree.</p>`;
       const sp = ag.split, sm = sp && titleBySk(s, sp.sk);

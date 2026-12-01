@@ -1438,6 +1438,15 @@ body[data-view=club] header { display: none; } /* the old "Marquee, Instagram po
 .mw-tipsw.on .tw-k { background: #ffd400; border-color: #ffd400; }
 .mw-tipsw.on .tw-k::after { left: 13px; background: #111; }
 @media (max-width: 420px) { .mw-tipsw { padding: 0 9px; gap: 5px; } .mw-tipsw .tw-ic { display: none; } .mw-ctl .mw-type-row { gap: 8px; } }
+/* v294: the three columns line up: same tile height on top, comic toggle rows at the same spot and height */
+#clubView .scope { margin: 0 0 12px; min-height: 48px; box-sizing: border-box; align-items: stretch; }
+#clubView .scope .pulp-head.sc { min-height: 34px; }
+.mw-ctl { margin-top: 0; }
+.mw-ctl .mw-type-row { margin: 0 0 12px; }
+#clubView .mw-type-row .scope.mw-type { margin: 0; }
+@media (min-width: 900px) { #clubView .ccol .wl-pick .pulp-head { min-height: 92px; display: flex; flex-direction: column; justify-content: space-between; } }
+@media (min-width: 900px) { #clubView .scope.mw-type .pulp-head.sc .bang { font-size: 17px; } }
+.pop-rows .row-ok { color: var(--ok, #3cb371); font-weight: 700; }
 </style>
 </head>
 <body>
