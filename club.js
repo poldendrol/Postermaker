@@ -1791,14 +1791,6 @@ function removeDemo() {
 }
 // Back to right after the list imports: keeps imported watched titles and bulk-imported watchlists (and real friends' activity);
 // removes test friends and everything else you did since. Reversible with Undo (the events are kept as tombstones).
-// v272: imported titles (IMDb/Letterboxd upload, or a burst of 5+ at once) whose latest state is still the import.
-function myImportSks(s) { return Object.entries(s.saw).filter(([, mp]) => { const x = mp.get(me.id); return x?.v && x.imp; }).map(([sk, mp]) => ({ sk, m: mp.get(me.id).m || titleBySk(s, sk) })); }
-function deleteImports() {
-  const s = lastState; if (!s) return; const list = myImportSks(s); if (!list.length) return;
-  if (!confirm(`Delete ${list.length} imported title${list.length === 1 ? "" : "s"}? Their ratings and "seen" marks go away for everyone in the club. Titles you logged in Marquee stay.`)) return;
-  actMany(list.map(({ sk, m }) => ["saw", { sk, v: 0, ...(m ? { m } : {}) }]));
-  M.toast(`${list.length} imported title${list.length === 1 ? "" : "s"} deleted.`);
-}
 function resetToImports() {
   const c = active(); if (!c) return;
   const map = evs(c.id), mine = Object.values(map).filter(e => e.a === me.id && !e.gone && !e.demo);
@@ -2244,7 +2236,7 @@ function renderClub() {
     <div class="ccol c0"><h2 class="col-title">Club${(n => n ? ` <small>· ${n} watched in 30 days</small>` : "")([...s.members.keys()].reduce((a, id) => a + myWatched(s, id).filter(w => w.d >= isoAdd(iso(new Date()), -30)).length, 0))}</h2>    ${(() => { const nNew = sugForMe(s).filter(g => !accAt(s, g, me.id)).length, nW = myWatched(s, me.id).filter(w => +w.d.slice(0, 4) === new Date().getFullYear()).length;
       // v263: Club archive moved to the Club column, Checklists to the Library column.
       if (mwPane !== "list" && mwPane !== "arch") { if (mwPane === "ch") { lsPane = "ch"; LS.set("marqueeLsPane", "ch"); } mwPane = "list"; } const na = archiveView(s).length;
-      return `<div class="fr-card" data-tab="mine">${loginNudge() || installNudge()}${pulpPick([["list", nNew ? `👍 ${nNew} new` : `${nW} in ${new Date().getFullYear()}`, "Wall", nNew], ["arch", `${na} title${na === 1 ? "" : "s"}`, "Club archive"]], mwPane, "data-mwv")}
+      return `<div class="fr-card" data-tab="mine">${loginNudge() || installNudge()}${pulpPick([["list", nNew ? `👍 ${nNew} new` : `${nW} in ${new Date().getFullYear()}`, "Wall", nNew], ["arch", `${na} title${na === 1 ? "" : "s"}`, "Archive"]], mwPane, "data-mwv")}
       ${mwPane === "arch" ? archiveCard(s) : `${chalBar(s)}${forYouCard(s, "tips")}${myWatchedCard(s)}`}</div>`; })()}
     </div><div class="ccol c1"><h2 class="col-title">Library${(n => n ? ` <small>· ${n} to watch</small>` : "")(myWlCount(s))}</h2>
     ${(() => { if (lsPane !== "ch") lsPane = "mine";
@@ -2273,7 +2265,6 @@ function renderClub() {
     </div>`; }
   { const sd = $("setData"); if (sd) sd.innerHTML = `<b>Club data: ${esc(s.name || c.name)}</b><div style="display:flex;flex-direction:column;gap:10px;margin-top:8px">
             ${hasDemo(c.id) ? `<button id="cbDemoOff">Remove test friends</button>` : ""}
-            ${(n => n ? `<button id="cbDelImp">Delete my imported titles (${n})</button><small class="hint">Removes everything that came from your IMDb/Letterboxd upload, for everyone in the club: the ratings and the "seen" mark. Titles you logged in Marquee stay.</small>` : "")(myImportSks(s).length)}
             ${LS.get("marqueeLastReset_" + c.id, "") ? `<button id="cbUndoReset">Undo the reset</button>` : `<button id="cbReset">Reset to just after my list imports</button>`}
             <button class="link" id="cbLeave">Leave this club</button></div>`; }
   if (cineEl) cineEl.innerHTML = `<div class="fr-card cine-card"><div id="cbCal">${cineDayHtml(s)}</div></div>`;
@@ -2350,7 +2341,6 @@ function bind(c, s, cands, movie) {
   $("revRead")?.addEventListener("click", () => { LS.set(revReadKey(c.id), now()); render(); });
   view.querySelectorAll("[data-demo]").forEach(b => b.onclick = () => { b.disabled = true; addDemo(); });
   $("cbDemoOff")?.addEventListener("click", removeDemo);
-  $("cbDelImp")?.addEventListener("click", deleteImports);
   $("cbReset")?.addEventListener("click", () => { if (confirm("Go back to right after your IMDb/Letterboxd imports? Test friends and everything you did after the imports (ratings, logs, suggestions, single adds) is removed. You can undo it.")) resetToImports(); });
   $("cbUndoReset")?.addEventListener("click", undoReset);
   $("cbSaveSet").onclick = () => {
@@ -2446,7 +2436,8 @@ function archiveItems(s) {
     // v264: a series rated per season (no overall score) shows the average of its season scores, like on the Wall.
     const srs = !x.s && x.sr ? Object.values(x.sr).map(Number).filter(v => v > 0) : [], xs = srs.length ? { ...x, s: Math.round(srs.reduce((a, b) => a + b, 0) / srs.length * 10) / 10 } : x;
     const prev = it.ppl.get(id); if (!prev || (x.at || 0) > (prev.at || 0)) it.ppl.set(id, xs);
-    const d = x.old ? 0 : Date.parse(watchedOn(x) || "") || x.at || 0; if (d > it.last) it.last = d;
+    // Newest = when it was actually watched: re-rating keeps the original date, imports use their diary date (or sink to the bottom), seen-before has none.
+    const d = x.old ? 0 : x.imp ? Date.parse(x.wd || "") || 0 : Date.parse(x.d || "") || x.at0 || x.at || 0; if (d > it.last) it.last = d;
   }
   for (const it of by.values()) { const sc = [...it.ppl.values()].map(x => x.s).filter(Boolean); it.avg = sc.length ? sc.reduce((a, b) => a + b, 0) / sc.length : 0; it.nr = sc.length; }
   return (s._arch = [...by.values()]);
@@ -2576,7 +2567,7 @@ function myWatchedCard(s) {
     ${items.length ? "" : `${empty("🛋️", "The couch is empty.", "Tap ＋ Add to log what you watched.")}`}
     ${typeSeg ? `<div class="mw-ctl">${typeSeg}</div>` : ""}
     <div class="mw-list">${recent.length ? rowsOf(recent) : items.length ? `${empty("💤", "Quiet month.", "Nothing watched in the last 31 days. Older logs are below.")}` : ""}</div>
-    ${older.length ? `<button class="link mw-toarch" data-toarch>Older logs (${older.length}) are in the Club archive →</button>` : ""}
+    ${older.length ? `<button class="link mw-toarch" data-toarch>Older logs (${older.length}) are in the Archive →</button>` : ""}
     ${whoName ? "" : forYouCard(s, "sentList")}
   </div>`;
 }

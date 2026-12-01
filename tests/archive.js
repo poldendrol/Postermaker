@@ -1,4 +1,4 @@
-// Archive check (also: Settings > Delete my imported titles): everything on the Wall and everything rated shows in the Club archive, with the same score; unrated imports/seen-before stay out.
+// Archive check (also: Newest order keeps original watch dates; imports without a diary date sink): everything on the Wall and everything rated shows in the Club archive, with the same score; unrated imports/seen-before stay out.
 const { chromium } = require('playwright');
 (async () => { const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message + ' @ ' + String(e.stack || '').split('\n').slice(1, 4).join(' | ')));
   await p.route(/gstatic\.com|googleapis\.com|firebaseio\.com/, r => r.abort()); // never touch the real Firebase from tests
@@ -13,7 +13,7 @@ const { chromium } = require('playwright');
     const dune = M(1, 'Dune'), sup = M(2, 'Supernatural', true), heat = M(3, 'Heat'), alien = M(4, 'Alien'), sev = M(5, 'Severance', true), re = M(6, 'Resident Evil'), re2 = M(66, 'Resident Evil'), pw = M(7, 'Power', true);
     sawE(me, 'Bram', dune, { s: 4.5, d: dd(3) }); sawE('f1', 'Rikkert', dune, { s: 3, d: dd(2) });
     sawE('f2', 'Niels', sup, { ss: { 1: dd(5), 2: dd(4) }, sr: { 1: 4, 2: 4.5 } }); // seasons rated only
-    sawE('f2b', 'Niels', heat, { s: 4, d: dd(6) }); // second device
+    sawE('f2b', 'Niels', heat, { s: 4, d: dd(6) }); sawE('f2b', 'Niels', heat, { s: 4.5, d: dd(6) }); // second device, re-rated later
     sawE(me, 'Bram', alien, { s: 3.5, d: dd(10) }); sawE(me, 'Bram', alien, { s: 4, d: dd(1), rw: 1 }); // rewatch
     sawE('f1', 'Rikkert', sev, { old: 1, s: 4 }); sawE('f2', 'Niels', M(9, 'Unrated Old'), { old: 1 }); sawE('f2', 'Niels', M(10, 'Unrated Import'), { imp: 1 }); sawE(me, 'Bram', M(11, 'Logged No Score'), { d: dd(4) });
     sawE(me, 'Bram', re, { s: 2, d: dd(7) }); sawE('f1', 'Rikkert', re2, { s: 3, d: dd(7) }); // same name, other id
@@ -22,17 +22,13 @@ const { chromium } = require('playwright');
     sawE(me, 'Bram', M(8, 'Coward'), { s: 4, d: dd(2), imp: 1 }); // import
     localStorage.setItem(k, JSON.stringify(map)); });
   await p.reload(); await p.waitForTimeout(1500);
-  p.on('dialog', d => d.accept());
-  await p.evaluate(() => document.querySelector('#cbSet')?.click()); await p.waitForTimeout(600);
-  await p.evaluate(() => document.querySelectorAll('details').forEach(d => d.open = true)); await p.click('#cbDelImp'); await p.waitForTimeout(800);
-  const delGone = await p.locator('#cbDelImp').count() === 0;
-  const del = await p.evaluate(() => { const D = window.MarqueeDebug, c = Object.keys(localStorage).find(k => k.startsWith('marqueeClubEv_')).slice(14), s = D.derive(c); return D.archiveView(s).map(a => a.m.n); });
   const res = await p.evaluate(() => { const D = window.MarqueeDebug, c = Object.keys(localStorage).find(k => k.startsWith('marqueeClubEv_')).slice(14), s = D.derive(c), A = D.archiveItems(s), probs = [];
     for (const id of s.members.keys()) for (const w of D.myWatched(s, id)) { const it = D.archiveView(s).find(a => a.ppl.has(id) && (D.key(a.m) === D.key(w.m) || a.sk === w.sk));
       if (!it) probs.push(`missing ${w.m.n} for ${s.members.get(id).name}`); else if (w.s && !it.ppl.get(id).s) probs.push(`no score in archive: ${w.m.n} (${s.members.get(id).name} ★${w.s} on wall)`); else if (w.s && Math.abs(it.ppl.get(id).s - w.s) > .05 && w.rw === undefined && !w.ss) probs.push(`score differs ${w.m.n}: wall ${w.s} archive ${it.ppl.get(id).s}`); }
-    return { probs, arch: D.archiveView(s).map(a => `${a.m.n}[${[...a.ppl.entries()].map(([i, x]) => s.members.get(i)?.name + ':' + x.s).join(',')}]`), members: [...s.members.values()].map(m => m.name) }; });
+    const V = D.archiveView(s).filter(a => a.last > 0 || a.m.n === 'Coward').sort((a, b) => b.last - a.last); return { order: V.map(a => a.m.n), heat: D.archiveView(s).find(a => a.m.n === 'Heat').last, heatWant: Date.parse(new Date(Date.now() - 6 * 864e5).toISOString().slice(0, 10)), probs, arch: D.archiveView(s).map(a => `${a.m.n}[${[...a.ppl.entries()].map(([i, x]) => s.members.get(i)?.name + ':' + x.s).join(',')}]`), members: [...s.members.values()].map(m => m.name) }; });
   await b.close(); const names = res.arch.map(x => x.split('[')[0]);
   if (names.includes('Unrated Old') || names.includes('Unrated Import')) res.probs.push('unrated import/seen-before shows in archive');
   if (!names.includes('Logged No Score')) res.probs.push('logged but unrated title missing');
-  if (del.includes('Coward') || !delGone) res.probs.push('deleting my imports did not remove them');
+  if (res.order.indexOf('Coward') !== res.order.length - 1) res.probs.push('undated import is not at the bottom of Newest: ' + res.order.join(', '));
+  if (res.heat !== res.heatWant) res.probs.push('re-rating moved Heat to a new date');
   const ok = !res.probs.length && !errs.length; console.log(`archive: ${ok ? 'ok' : 'FAIL'}`); [...res.probs, ...errs].forEach(x => console.log('  ' + x)); process.exit(ok ? 0 : 1); })().catch(e => { console.log('archive: FAIL', e.message); process.exit(1); });
