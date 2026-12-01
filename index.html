@@ -667,7 +667,7 @@ footer { padding-left: 0; }
 #clubView .wl-pick .pulp-head .bang, #leadView .wl-pick .pulp-head .bang, #cineView .wl-pick .pulp-head .bang { display: block; white-space: normal; margin-top: 4px; font-size: clamp(22px, 6.4vw, 30px); line-height: .95; }
 @media (min-width: 900px) { #clubView .wl-pick .pulp-head .bang, #cineView .wl-pick .pulp-head .bang { font-size: clamp(20px, 2vw, 28px); } }
 #clubView .wl-pick .pulp-head .chapter, #leadView .wl-pick .pulp-head .chapter, #cineView .wl-pick .pulp-head .chapter { font-size: 10px; padding: 3px 6px; }
-.wl-pick .pulp-head:not(.on) { filter: grayscale(1) brightness(.75); opacity: .6; box-shadow: 2px 2px 0 #111; transform: rotate(0); }
+.wl-pick .pulp-head:not(.on) { filter: grayscale(1) brightness(1.05) contrast(1.15); opacity: .82; box-shadow: 2px 2px 0 #111; transform: rotate(0); }
 .wl-pick .pulp-head.dot:not(.on) { filter: grayscale(.4) brightness(.85); opacity: .85; }
 .wl-pick .pulp-head.dot:not(.on) .chapter { background: var(--accent); color: #fff; }
 .wl-pick .pulp-head.on { transform: rotate(-1.5deg) scale(1.02); }
@@ -1407,7 +1407,7 @@ body[data-view=club] header { display: none; } /* the old "Marquee, Instagram po
 #clubView .scope .pulp-head.sc { margin: 0; padding: 8px 12px 9px; min-height: 0; height: auto; display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; font: inherit; width: 100%; }
 #clubView .scope .pulp-head.sc .bang { margin: 0; padding: 0; font-size: clamp(16px, 4.6vw, 20px); line-height: 1; white-space: nowrap; }
 #clubView .scope .pulp-head.sc .chapter { font-size: 11px; padding: 4px 7px; flex: none; }
-.scope .pulp-head:not(.on) { filter: grayscale(1) brightness(.75); opacity: .6; box-shadow: 2px 2px 0 #111; transform: none; }
+.scope .pulp-head:not(.on) { filter: grayscale(1) brightness(1.05) contrast(1.15); opacity: .82; box-shadow: 2px 2px 0 #111; transform: none; }
 .scope .pulp-head.on { transform: rotate(-1deg); }
 .scope .pulp-head.alt.on { transform: rotate(1deg); }
 @media (min-width: 900px) { #clubView .scope .pulp-head.sc .bang { font-size: 18px; } #clubView .scope .pulp-head.sc { padding: 7px 10px 8px; } }
@@ -1420,6 +1420,8 @@ body[data-view=club] header { display: none; } /* the old "Marquee, Instagram po
 #clubView .scope.mw-type .pulp-head.sc { justify-content: center; padding: 8px 4px 9px; }
 #clubView .scope.mw-type .pulp-head.sc .bang { font-size: clamp(14px, 4vw, 17px); }
 @media (min-width: 900px) { #clubView .scope.mw-type .pulp-head.sc .bang { font-size: 15px; } }
+/* v288: comic toggles sit in one group track, like the All / Films / Series pills */
+#clubView .scope { background: var(--field); border-radius: 14px; padding: 6px 7px 7px; gap: 7px; }
 </style>
 </head>
 <body>

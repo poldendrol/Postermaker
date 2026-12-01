@@ -2302,7 +2302,8 @@ function renderClub() {
   document.querySelectorAll("[data-mwwsel]").forEach(x => x.onchange = () => { mwWho = x.value; LS.set("marqueeMwWho", mwWho === "*" ? "*" : ""); mwAll = false; renderClub(); });
   document.querySelectorAll("[data-mwtsel]").forEach(x => x.onchange = () => { mwType = x.value; renderClub(); });
   document.querySelectorAll("[data-mwe]").forEach(b => b.onclick = () => { mwWho = b.dataset.mwe; renderClub(); });
-  document.querySelectorAll("[data-mwt]").forEach(b => b.onclick = () => { mwType = b.dataset.mwt; renderClub(); });
+  // v288: tapping Tips again goes back to the filter you had before.
+  document.querySelectorAll("[data-mwt]").forEach(b => b.onclick = () => { const k = b.dataset.mwt; if (k === "tips" && mwType === "tips") mwType = mwPrevType || "all"; else { if (k === "tips") mwPrevType = mwType; mwType = k; } renderClub(); });
   document.querySelectorAll("[data-rx]").forEach(b => b.onclick = e => { e.stopPropagation(); const sk = b.dataset.rx, m = titleBySk(lastState, sk) || findTitle(lastState, b.closest("[data-open]")?.dataset.open); if (m) react(lastState, sk, m, b.dataset.e); });
   document.querySelectorAll("[data-rxtalk]").forEach(b => b.onclick = e => { e.stopPropagation(); openTitleByKey(lastState, b.dataset.rxtalk); setTimeout(() => { const t = document.querySelector("#tsSay"); t?.scrollIntoView({ block: "center" }); t?.focus(); }, 300); });
   document.querySelectorAll("[data-mwrate]").forEach(b => b.onclick = e => { e.stopPropagation(); const sk = b.dataset.mwrate, m = titleBySk(lastState, sk); if (m) quickRate(sk, m); });
@@ -2560,7 +2561,7 @@ function archiveCard(s) {
 // Date labels on long walls: one formatter, cached per date (toLocaleDateString per row was the slowest part of drawing).
 const fmtDay = (() => { const F = { wd: new Intl.DateTimeFormat(undefined, { weekday: "short" }), mo: new Intl.DateTimeFormat(undefined, { month: "long" }) }, c = new Map();
   return (d, k) => { const id = k + d; if (!c.has(id)) c.set(id, F[k].format(new Date(d + "T12:00"))); return c.get(id); }; })();
-let mwYear = new Date().getFullYear(), mwAll = false, mwWho = "*", mwType = "all"; // the wall opens on Everyone
+let mwYear = new Date().getFullYear(), mwAll = false, mwWho = "*", mwType = "all", mwPrevType = "all"; // the wall opens on Everyone
 // First week of a month: last month in one card (club count, top film, busiest member), shareable as an image.
 let recapData = null;
 function monthRecap(s) {
