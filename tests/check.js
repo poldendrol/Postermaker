@@ -68,6 +68,9 @@ async function run() { const b = await chromium.launch(); const ctx = await b.ne
   // LIBRARY: ratings
   await p.click('[data-lsv=rate]'); await p.waitForTimeout(500); await shot('l-rate'); await over('ratings');
   await ok('ratings rows', await cnt('#rtCard .rt-i') > 0); await p.click('[data-arsc=mine]'); await p.waitForTimeout(300); await ok('ratings mine', await cnt('#rtCard .rt-i') > 0); await p.click('[data-arsc=all]'); await p.waitForTimeout(300);
+  await ok('ratings has no date column', await cnt('#rtCard .mw-d') === 0); await ok('ratings has search + filter', await cnt('#rtQ') === 1 && await cnt('#rtCard [data-arfo]') === 1);
+  { const n0 = await cnt('#rtCard .rt-i'); await p.fill('#rtQ', 'zzzz'); await p.waitForTimeout(300); await ok('ratings search filters', await cnt('#rtCard .rt-i') === 0); await p.fill('#rtQ', ''); await p.waitForTimeout(300); await ok('ratings search clears', await cnt('#rtCard .rt-i') === n0); }
+  await p.click('[data-rtso=az]'); await p.waitForTimeout(300); await p.click('#rtCard [data-arfo]'); await p.waitForTimeout(300); await shot('l-rate-filt'); await over('ratings filter'); await p.click('#rtCard [data-arfo]'); await p.click('[data-rtso=new]'); await p.waitForTimeout(300);
   await p.click('#rtCard .rt-i >> nth=0'); await sheet('l-rate-title'); await p.click('[data-lsv=mine]'); await p.waitForTimeout(300);
   // EXPLORE
   await tab('weekly'); await shot('e-pop'); await over('popular'); await ok('popular rows', await cnt('.pop-row') > 0);
