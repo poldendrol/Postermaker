@@ -2634,7 +2634,8 @@ function myWatchedCard(s) {
     return `${head}<div class="mw-i${g0 ? " fd-rec" : ""}" data-open="${esc(key(it.m))}">${poster(it.m.p, "w92")}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${isTv(it.m) ? ` <span class="tv-tag">${it.ss ? esc(ssLabel(it.ss)) : "Series"}</span>` : ""}${it.rw ? ` <span class="rw-tag">↻ ${it.rw === 1 ? "rewatch" : `${it.rw + 1}th watch`}</span>` : ""}</b>${chips ? `<div class="mw-ppl">${chips}</div>` : ""}${recLine}${recAct}${revs}${bar}</div></div>`;
   }).join(""); };
   const segOpts = [["all", "All"], ...(mixed ? [["movie", "Films"], ["tv", "Series"]] : []), ...(!whoName && recBy.size ? [["tips", "👍 Tips"]] : [])];
-  const typeSeg = segOpts.length > 1 ? `<div class="seg mw-type">${segOpts.map(([k, l]) => `<button class="${k === mwType ? "on" : ""}" data-mwt="${k}">${l}</button>`).join("")}</div>` : "";
+  // v287: comic tiles (like Mine / Everyone) instead of a pill row.
+  const typeSeg = segOpts.length > 1 ? `<div class="scope mw-type" role="tablist" style="grid-template-columns:repeat(${segOpts.length},1fr)">${segOpts.map(([k, l], i) => `<button class="pulp-head sc${i % 2 ? " alt" : ""}${k === mwType ? " on" : ""}" data-mwt="${k}" role="tab" aria-selected="${k === mwType}"><span class="bang">${l.replace("👍 ", "")}</span></button>`).join("")}</div>` : "";
   return `<div id="mwCard">${monthRecap(s)}
     ${(() => { if (!whoName) return ""; const ag = agreeOf(s, me.id, mwWho); if (!ag) return `<p class="hint mw-ag">🤝 Rate 3 films you've both seen to see how much you and ${esc(whoName)} agree.</p>`;
       const sp = ag.split, sm = sp && titleBySk(s, sp.sk);

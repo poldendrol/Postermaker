@@ -1415,6 +1415,11 @@ body[data-view=club] header { display: none; } /* the old "Marquee, Instagram po
 /* v278: Ratings history */
 .rt-was { font-size: 12px; font-weight: 700; color: var(--muted); align-self: center; }
 .rt-x { display: block; margin-top: 3px; font-style: italic; }
+/* v287: Wall filter as comic tiles */
+#clubView .scope.mw-type { gap: 8px; margin: 2px 0 6px; flex: 1 1 100%; }
+#clubView .scope.mw-type .pulp-head.sc { justify-content: center; padding: 8px 4px 9px; }
+#clubView .scope.mw-type .pulp-head.sc .bang { font-size: clamp(14px, 4vw, 17px); }
+@media (min-width: 900px) { #clubView .scope.mw-type .pulp-head.sc .bang { font-size: 15px; } }
 </style>
 </head>
 <body>

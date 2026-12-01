@@ -41,6 +41,7 @@ async function run() { const b = await chromium.launch(); const ctx = await b.ne
   await ok('wall tile', await cnt('[data-mwv=list]') === 1); await ok('ratings tile in club', await cnt('[data-mwv=rate]') === 1);
   await ok('archive tile in library', await cnt('[data-lsv=arch]') === 1); await ok('checklists tile in library', await cnt('[data-lsv=ch]') === 1);
   await ok('wall rows', await cnt('#mwCard .mw-i') > 0); await ok('wall has no date column', await cnt('#mwCard .mw-d') === 0); await ok('wall reactions visible', await cnt('.mw-rx button') > 4);
+  await p.locator('#mwCard .mw-type').scrollIntoViewIfNeeded().catch(() => {}); await p.locator('#mwCard').screenshot({ path: `${out}-c-wall-type.png` }).catch(() => {}); await ok('wall filter tiles', await cnt('#mwCard .mw-type .pulp-head') >= 2);
   await p.click('[data-mwt=tips]'); await p.waitForTimeout(300); await ok('tips filter rows', await cnt('#mwCard .mw-list .mw-i') > 0); await p.click('[data-mwt=all]'); await p.waitForTimeout(300);
   await p.click('#mwCard .mw-list .mw-i >> nth=0'); await sheet('c-wall-title');
   // CLUB: ratings
