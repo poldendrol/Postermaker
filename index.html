@@ -1225,7 +1225,14 @@ img.prov.mine { opacity: 1; box-shadow: 0 0 0 2px #1e9e4a; }
 @media (min-width: 1100px) { #clubView .wl-pick { grid-template-columns: repeat(3, minmax(0, 114px)); } #clubView .wl-pick .pulp-head { height: 80px; } #clubView .wl-pick .pulp-head .bang { font-size: clamp(14px, 1.2vw, 19px); } #clubView .wl-pick .pulp-head .bang.long { font-size: clamp(13px, 1.12vw, 17px); } }
 
 body[data-view=club] header { display: none; } /* the old "Marquee, Instagram posts" page header showed above the club at mid widths */
-.pop-when { margin-bottom: 6px; }
+.cn-row { align-items: flex-start; }
+#cineView .wl-pick { max-width: 620px; margin-bottom: 12px; }
+.cn-row .cn-times { margin-top: 4px; gap: 6px; }
+.cn-row .cn-t { font-size: 13px; padding: 3px 8px; }
+.cn-row.seen > img { opacity: .55; }
+.rec-badge.cn-ok { background: #3bb273; color: #fff; }
+.cn-row .ar-avg { padding-top: 2px; }
+.cn-row .ar-avg .rring { margin: 0 auto 2px; display: grid; }
 /* Two-tab banners (Club, Library since v253/v254): two equal tiles across the full width, bigger labels. */
 #clubView .wl-pick:not(.three) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 #clubView .wl-pick:not(.three) .pulp-head { min-height: 78px; padding: 9px 10px 11px; }

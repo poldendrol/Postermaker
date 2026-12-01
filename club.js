@@ -474,7 +474,7 @@ function pushNews(s, news) {
 
 // Banner labels shrink until they fit their tile (long words like WATCHLIST in narrow desktop columns), instead of spilling into the next tile.
 function fitPicks() {
-  document.querySelectorAll("#clubView .wl-pick .pulp-head, #leadView .wl-pick .pulp-head").forEach(h => {
+  document.querySelectorAll("#clubView .wl-pick .pulp-head, #leadView .wl-pick .pulp-head, #cineView .wl-pick .pulp-head").forEach(h => {
     for (const sel of [".bang", ".chapter"]) { const x = h.querySelector(sel); if (!x || !x.offsetParent) continue; x.style.fontSize = ""; x.style.letterSpacing = "";
       let fs = parseFloat(getComputedStyle(x).fontSize), room = h.clientWidth - 12;
       if (sel === ".chapter" && x.scrollWidth > room) x.style.letterSpacing = ".02em";
@@ -892,7 +892,7 @@ function indexCine() {
 }
 async function loadCine() {
   for (const u of ["https://raw.githubusercontent.com/poldendrol/Postermaker/main/screenings.json", "screenings.json"]) {
-    try { const r = await fetch(u, { cache: "no-cache" }); if (!r.ok) continue; cine = await r.json(); indexCine(); const box = $("cbCal"); if (box && box._redraw) box._redraw(); if (rtPane === "gent" && !ghentList) loadGhent(); return; } catch {}
+    try { const r = await fetch(u, { cache: "no-cache" }); if (!r.ok) continue; cine = await r.json(); indexCine(); const box = $("cbCal"); if (box && box._redraw) box._redraw(); return; } catch {}
   }
 }
 // In Ghent: the best films playing in Ghent's cinemas in the next two weeks (Sphinx, Studio Skoop, KASKcinema, Kinepolis…),
@@ -919,15 +919,22 @@ async function loadGhent() {
   for (const g of ghentList) rateCache[key(g.m)] = g.r;
   ghentBusy = false; render();
 }
+// v257: Cinema has two tabs. Now playing = the overview of well-rated films in Ghent (was Explore › In Ghent); Schedule = the week strip with times.
+let cnPane = LS.get("marqueeCnPane", "day") === "now" ? "now" : "day";
+const cnChips = (s, m) => { const it = m ? archiveItems(s).find(x => x.k === key(m)) : null, sawFr = it ? [...it.ppl.entries()].filter(([id]) => id !== me.id).sort((a, b) => (b[1].s || 0) - (a[1].s || 0)) : [];
+  const wantFr = m ? [...(s.wl.get(key(m))?.adders.keys() || [])].filter(id => id !== me.id && s.members.has(id) && !it?.ppl.has(id)) : [];
+  const av = sawFr.map(([, x]) => x.s).filter(Boolean);
+  return { avg: av.length ? av.reduce((a, b) => a + b, 0) / av.length : 0, html: [...wantFr.map(id => `<span class="mw-p" style="--c:${frCol(s, id)}">👀 ${esc(s.members.get(id)?.name || "?")}</span>`), ...sawFr.map(([id, x]) => `<span class="mw-p" style="--c:${frCol(s, id)}">${esc(s.members.get(id)?.name || x.name || "?")}${x.s ? " " + starStr(x.s) : " ✓"}</span>`)].join("") }; };
+const cnScore = (avg, r) => `<div class="ar-avg">${avg ? `<b>★ ${sc10(avg)}</b><small>club</small>` : r ? `${rateRing(r)}<small>TMDB</small>` : "<small>no score</small>"}</div>`;
 function ghentHtml(s) {
-  if (!ghentList) { setTimeout(loadGhent, 0); return `<p class="hint">Checking what's playing in Ghent…</p>`; }
-  if (!ghentList.length) return `<p class="hint">Nothing well-rated playing in Ghent right now.</p>`;
-  const wd = d => fmtDay(d, "wd");
-  return `<p class="hint">Well-rated films playing in Ghent in the next two weeks, best first.</p><div class="wl-grid wl-rows pop-rows">${ghentList.map((g, i) => { const m = g.m, saw = sawIt(s, m), mine = s.wl.get(key(m))?.adders.has(me.id);
+  if (!ghentList) { if (cine) setTimeout(loadGhent, 0); return `<p class="hint">Checking what's playing in Ghent…</p>`; }
+  if (!ghentList.length) return empty("🎬", "Nothing well-rated playing.", "Check the Schedule tab for everything that's on.");
+  const today = iso(new Date());
+  return `<p class="hint">Well-rated films playing in Ghent in the next two weeks, best first. Tap one for details.</p><div class="mw-list cn-list">${ghentList.map(g => { const m = g.m, saw = sawIt(s, m), mine = s.wl.get(key(m))?.adders.has(me.id), c = cnChips(s, m);
     const cs = [...new Set(g.l.map(x => x.c))], nx = g.l.filter(x => x.d).sort((a, b) => (a.d + a.h).localeCompare(b.d + b.h))[0];
-    return `<button class="wl-row pop-row" data-open="${esc(key(m))}" aria-label="${esc(m.n)}"><span class="pop-rk">${i + 1}</span>${poster(m.p, "w92")}<span class="body"><b>${esc(m.n)}${m.y ? ` <small>${esc(m.y)}</small>` : ""}</b>
-      <small class="hint">${esc(cs.join(", "))}${nx ? ` · next ${esc(nx.d === iso(new Date()) ? "today" : wd(nx.d))} ${esc(nx.h)}` : ""}</small>
-      <span class="wl-rb">${rateRing(g.r)}${saw ? `<i class="row-ok">✓ seen</i>` : mine ? `<i class="row-ok">On your list</i>` : ""}</span></span></button>`; }).join("")}</div>`;
+    const badge = saw ? `<span class="rec-badge cn-ok">✓ You've seen it</span>` : mine ? `<span class="rec-badge wl-tip">On your list</span>` : "";
+    return `<div class="mw-i ar-i cn-row${saw ? " seen" : ""}" data-open="${esc(key(m))}">${poster(m.p, "w92")}<div class="body"><b>${esc(m.n)}${m.y ? ` <small>${esc(m.y)}</small>` : ""}</b>
+      <small class="hint">${esc(cs.join(", "))}${nx ? ` · next ${esc(nx.d === today ? "today" : fmtDay(nx.d, "wd"))} ${esc(nx.h)}` : ""}</small>${badge || c.html ? `<div class="mw-ppl">${badge}${c.html}</div>` : ""}</div>${cnScore(c.avg, g.r)}</div>`; }).join("")}</div>`;
 }
 let calAll = LS.get("marqueeCalAll2", true); // false: the cinema calendar shows outings and Kinepolis releases only
 function cineHtml(dayIso) {
@@ -1035,6 +1042,8 @@ function cineDayHtml(s) {
   const today = iso(new Date()), nowHm = new Date().toTimeString().slice(0, 5);
   if (!cineSel || cineSel < today) cineSel = today;
   if (cine && !ghentList && !ghentBusy) setTimeout(loadGhent, 0);
+  const tabs = pulpPick([["now", ghentList ? `${ghentList.length} film${ghentList.length === 1 ? "" : "s"}` : "In Ghent", "Now playing"], ["day", "Times per day", "Schedule"]], cnPane, "data-cnp");
+  if (cnPane === "now") return `${tabs}${ghentHtml(s)}<small class="hint cn-src">Times from the cinemas' own sites and UiT in Vlaanderen, updated every morning.</small>`;
   const start = isoAdd(today, cineWk * 7), days = Array.from({ length: 7 }, (_, i) => isoAdd(start, i)), dd = d => new Date(d + "T12:00");
   const okH = h => cineWhen === "all" || !h || (cineWhen === "eve" ? h >= "18:00" : h < "18:00");
   // One card per film: screenings of the same film under different titles ("Soudain (All of a Sudden)") are merged by their match.
@@ -1051,24 +1060,27 @@ function cineDayHtml(s) {
   const onWl = m => !!m && !!s.wl.get(key(m))?.adders.has(me.id), want = m => m ? [...(s.wl.get(key(m))?.adders.entries() || [])].filter(([id]) => id !== me.id).map(([, n]) => n) : [];
   const films = filmsOn(cineSel).map(f => { const m = f.g?.m, seen = !!m && sawIt(s, m), fr = want(m); return { ...f, m, seen, mine: onWl(m), fr, pick: !seen && (onWl(m) || fr.length > 0) }; })
     .sort((a, b) => (b.mine - a.mine) || (b.fr.length - a.fr.length) || ((b.g?.r || 0) - (a.g?.r || 0)) || a.t.localeCompare(b.t));
-  const card = f => { const m = f.m, r = f.g?.r || 0;
+  // v257: one compact row per film (archive style): friends who want it or saw it as chips, times per cinema, score on the right.
+  const card = f => { const m = f.m, r = f.g?.r || 0, c = cnChips(s, m);
     const times = [...f.cs.entries()].map(([c, x]) => `<div class="cn-cl"><small>${esc(c)}</small><span>${x.h.length ? x.h.sort().map(h => `<a class="cn-t${cineSel === today && h < nowHm ? " past" : ""}" href="${esc(x.u || f.u)}" target="_blank" rel="noopener">${esc(h)}</a>`).join("") : `<a class="cn-t" href="${esc(x.u || f.u)}" target="_blank" rel="noopener">${f.kp ? "Opens · times ↗" : "Times ↗"}</a>`}</span></div>`).join("");
-    const badge = f.seen ? `<em class="cn-b ok">✓ Seen</em>` : f.mine ? `<em class="cn-b list">On your list</em>` : "";
-    return `<div class="cn-card${f.seen ? " seen" : ""}"${m ? ` data-open="${esc(key(m))}"` : ""}><div class="cn-pic">${poster(m?.p, "w342")}${r ? `<span class="cn-sc" style="--c:${rateCol(r)}">★ ${r.toFixed(1)}</span>` : ""}${badge}</div>
-      <b class="cn-n">${esc(m?.n || f.t)}</b>${f.fr.length ? `<small class="cn-fr">👀 ${esc(f.fr.join(", "))} want${f.fr.length === 1 ? "s" : ""} it</small>` : ""}<div class="cn-times">${times}</div></div>`; };
+    const chips = c.html;
+    const badge = f.seen ? `<span class="rec-badge cn-ok">✓ You've seen it</span>` : f.mine ? `<span class="rec-badge wl-tip">On your list</span>` : "";
+    return `<div class="mw-i ar-i cn-row${f.seen ? " seen" : ""}"${m ? ` data-open="${esc(key(m))}"` : ""}>${poster(m?.p, "w92")}<div class="body"><b>${esc(m?.n || f.t)}${m?.y ? ` <small>${esc(m.y)}</small>` : ""}</b>
+      ${badge || chips ? `<div class="mw-ppl">${badge}${chips}</div>` : ""}<div class="cn-times">${times}</div></div>${cnScore(c.avg, r)}</div>`; };
   const picks = films.filter(f => f.pick), rest = films.filter(f => !f.pick);
   const body = !cine && !kp.length ? `<p class="hint">Loading what's on in Ghent…</p>`
     : !films.length ? empty("🎬", "Dark screens.", cineWhen === "all" ? "No screenings listed for this day. Try another day." : "Nothing at that time of day. Try All day.")
-    : `${picks.length ? `<h4 class="wl-sec">⭐ For you <i>${picks.length}</i></h4><div class="cn-grid">${picks.map(card).join("")}</div>` : ""}<h4 class="wl-sec">${picks.length ? "Also playing" : "Playing"} <i>${rest.length}</i></h4><div class="cn-grid">${rest.map(card).join("")}</div>`;
+    : `${picks.length ? `<h4 class="wl-sec">⭐ For you <i>${picks.length}</i></h4><div class="mw-list cn-list">${picks.map(card).join("")}</div>` : ""}<h4 class="wl-sec">${picks.length ? "Also playing" : "Playing"} <i>${rest.length}</i></h4><div class="mw-list cn-list">${rest.map(card).join("")}</div>`;
   const running = kpRunning(cineSel);
-  return `<div class="cn-top"><div class="cn-head"><h3>What's on in Ghent</h3><small class="hint">${esc(dd(cineSel).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }))} · tap a film for details, a time for tickets</small></div>${strip}</div>${filters}
+  return `${tabs}<div class="cn-top"><div class="cn-head"><h3>What's on in Ghent</h3><small class="hint">${esc(dd(cineSel).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }))} · tap a film for details, a time for tickets</small></div>${strip}</div>${filters}
     <div class="cn-body">${body}</div>
-    ${running.length ? `<details class="g-sec cn-kp"><summary>Also showing at Kinepolis <i>${running.length}</i></summary><div class="cn-grid">${running.map(f => card({ t: f.m.n, m: f.m, g: { m: f.m, r: rateOf(f.m) }, kp: 1, fr: want(f.m), seen: sawIt(s, f.m), mine: onWl(f.m), cs: new Map([["Kinepolis Gent", { u: KP_URL, h: [] }]]) })).join("")}</div></details>` : ""}
+    ${running.length ? `<details class="g-sec cn-kp"><summary>Also showing at Kinepolis <i>${running.length}</i></summary><div class="mw-list cn-list">${running.map(f => card({ t: f.m.n, m: f.m, g: { m: f.m, r: rateOf(f.m) }, kp: 1, fr: want(f.m), seen: sawIt(s, f.m), mine: onWl(f.m), cs: new Map([["Kinepolis Gent", { u: KP_URL, h: [] }]]) })).join("")}</div></details>` : ""}
     <small class="hint cn-src">Times from the cinemas' own sites and UiT in Vlaanderen, updated every morning. Kinepolis films from TMDB; <a class="link" href="${esc(KP_URL)}" target="_blank" rel="noopener">times on kinepolis.be ↗</a></small>`;
 }
 function bindCineDay(s) {
   const box = $("cbCal"); if (!box) return;
   box._redraw = () => { box.innerHTML = cineDayHtml(lastState || s); bindCineDay(lastState || s); box.querySelectorAll("[data-open]").forEach(b => b.onclick = e => { if (!e.target.closest("a")) openTitleByKey(lastState || s, b.dataset.open); }); };
+  box.querySelectorAll("[data-cnp]").forEach(b => b.onclick = () => { cnPane = b.dataset.cnp; LS.set("marqueeCnPane", cnPane); box._redraw(); fitPicks(); });
   box.querySelectorAll("[data-cday]").forEach(b => b.onclick = () => { cineSel = b.dataset.cday; box._redraw(); });
   box.querySelectorAll("[data-cwhen]").forEach(b => b.onclick = () => { cineWhen = b.dataset.cwhen; LS.set("marqueeCineWhen", cineWhen); box._redraw(); });
   const cins = box.querySelector(".cn-cins"); if (cins) { cins.open = !!bindCineDay.cinsOpen; cins.ontoggle = () => { bindCineDay.cinsOpen = cins.open; }; }
@@ -1332,7 +1344,7 @@ function wlCard(s, cands, wlMode) {
 }
 const myWlCount = s => { const picked = new Set(Object.values(s.picks).map(key)); return [...s.wl.values()].filter(w => !picked.has(key(w.m)) && w.adders.has(me.id) && !(x => !!x?.v && (!x.m || key(x.m) === key(w.m)) && !((w.addAt?.get(me.id) || 0) > (x.at || 0)))(sawMap(s, w.m)?.get(me.id))).length; };
 const pulpPick = (opts, cur, attr, three) => `<div class="wl-pick${three ? " three" : ""}" role="tablist">${opts.map(([k, ch, l, dot], i) => `<button class="pulp-head${i ? " alt" : ""}${cur === k ? " on" : ""}${dot ? " dot" : ""}" ${attr}="${k}" role="tab" aria-selected="${cur === k}"><span class="chapter">${ch}</span><span class="bang${!/\s/.test(l) && String(l).length >= 10 ? " long" : ""}">${l}</span></button>`).join("")}</div>`;
-let rtPane = ["gent", "soon"].includes(LS.get("marqueeRtPane", "pop")) ? LS.get("marqueeRtPane", "pop") : "pop", clubPane = LS.get("marqueeClubPane", "club"); if (clubPane === "rate") clubPane = "club"; let lsPane = LS.get("marqueeLsPane", "mine"); if (lsPane === "lists") lsPane = "mine"; if (rtPane === "old") rtPane = "pop";
+let rtPane = LS.get("marqueeRtPane", "pop") === "soon" ? "soon" : "pop", clubPane = LS.get("marqueeClubPane", "club"); if (clubPane === "rate") clubPane = "club"; let lsPane = LS.get("marqueeLsPane", "mine"); if (lsPane === "lists") lsPane = "mine"; if (rtPane === "old") rtPane = "pop";
 // ---------- Coming soon: films opening in Belgian cinemas in the next six months (TMDB), by Belgian release date ----------
 let soonList = LS.get("marqueeSoon", null), soonBusy = false, soonGenFor = null;
 if (soonList && (Date.now() - soonList.at > 432e5)) soonList = null;
@@ -1364,7 +1376,7 @@ function soonHtml(s) {
       <span class="wl-rb">${sawIt(s, m) ? `<i class="row-ok">✓ seen</i>` : mine ? `<i class="row-ok">On your list</i>` : ""}</span></span></button>`; }).join("")}</div>`;
 }
 // ---------- Popular: this week's most popular films (TMDB trending), with who in the club wants or saw them ----------
-let popGenFor = null, popList = null, popBusy = false, popType = "movie", popSort = "pop", popWhen = LS.get("marqueePopWhen", "now") === "soon" ? "soon" : "now"; // v254: Coming soon is a filter inside Popular
+let popGenFor = null, popList = null, popBusy = false, popType = "movie", popSort = "pop"; // v257: Coming soon is its own Explore tab again
 async function loadPop() {
   if (popBusy) return; popBusy = true;
   try {
@@ -2105,7 +2117,6 @@ function bindWl(s, cands) {
   cineEl.querySelectorAll("[data-cnv]").forEach(x => x.onclick = () => { cinePane = x.dataset.cnv; render(); });
   view.querySelectorAll("[data-mwv]").forEach(x => x.onclick = () => { mwPane = x.dataset.mwv; render(); });
   view.querySelectorAll("[data-pops]").forEach(x => x.onclick = () => { popSort = x.dataset.pops; render(); });
-  view.querySelectorAll("[data-popw]").forEach(x => x.onclick = () => { popWhen = x.dataset.popw; LS.set("marqueePopWhen", popWhen); render(); });
   view.querySelectorAll("[data-popt]").forEach(x => x.onclick = () => { if (popType === x.dataset.popt) return; popType = x.dataset.popt; popList = null; render(); });
   view.querySelectorAll("[data-rtv]").forEach(x => x.onclick = () => { rtPane = x.dataset.rtv; LS.set("marqueeRtPane", rtPane); render(); });
   view.querySelectorAll("[data-cpv]").forEach(x => x.onclick = () => { clubPane = x.dataset.cpv; LS.set("marqueeClubPane", clubPane); render(); });
@@ -2344,8 +2355,7 @@ const TOUR = [
   { tab: "lists", a: '[data-lsv="mine"]', t: "Keep track of what you want to watch." },
   { tab: "lists", a: '[data-lsv="arch"]', t: "Everything the club ever watched, with everyone's score." },
   { tab: "weekly", a: '[data-rtv="pop"]', t: "See the most popular movies at the moment." },
-  { tab: "weekly", a: '[data-rtv="gent"]', t: "See what is playing in Ghent at the moment." },
-  { tab: "weekly", a: '[data-popw="soon"]', t: "Tap Coming soon to see which films are coming to the cinema, by release date." },
+  { tab: "weekly", a: '[data-rtv="soon"]', t: "See which films are coming to the cinema, by release date." },
   { a: "#cbFind, #cbFab", t: "Add a movie or series to your watchlist here, or log one you just watched." },
   { a: '#cbSet, .nav-pc[data-view="settings"]', t: "Already have a watchlist on IMDb or Letterboxd? Upload it here in Settings, under Watching." },
 ];
@@ -2412,8 +2422,8 @@ function renderClub() {
       <input type="file" id="wlFile" accept=".csv,.zip,text/csv,application/zip" hidden>
       ${lsPane === "arch" ? archiveCard(s) : wlCard(s, cands, lsPane)}</div>`; })()}
     </div><div class="ccol c2"><h2 class="col-title">Explore</h2>
-    <div class="fr-card" data-tab="weekly">${(() => { if (rtPane === "soon") { rtPane = "pop"; popWhen = "soon"; } return ""; })()}${pulpPick([["pop", popWhen === "soon" ? "Coming soon" : "This week", "Popular"], ["gent", ghentList ? `${ghentList.length} film${ghentList.length === 1 ? "" : "s"}` : "Cinemas", "In Ghent"]], rtPane, "data-rtv")}
-      ${rtPane === "gent" ? ghentHtml(s) : `<div class="wl-filt pop-when"><div class="wl-frow"><div class="seg"><button class="${popWhen === "now" ? "on" : ""}" data-popw="now">🔥 This week</button><button class="${popWhen === "soon" ? "on" : ""}" data-popw="soon">📅 Coming soon</button></div></div></div>${popWhen === "soon" ? soonHtml(s) : popHtml(s)}`}</div>
+    <div class="fr-card" data-tab="weekly">${(() => { if (rtPane !== "soon") rtPane = "pop"; return ""; })()}${pulpPick([["pop", "🔥 This week", "Popular"], ["soon", "📅 Belgium", "Coming soon"]], rtPane, "data-rtv")}
+      ${rtPane === "soon" ? soonHtml(s) : popHtml(s)}</div>
     </div>
 
 
