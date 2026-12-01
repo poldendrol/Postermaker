@@ -682,7 +682,7 @@ function openFind() {
     return { seen, onMine, tags };
   };
   const row = (s, m, i) => { const st = status(s, m);
-    return `<div class="find-i" data-fi="${i}">${poster(m.p, "w92")}<div class="body"><b>${esc(m.n)}${m.y ? ` <small>${esc(m.y)}</small>` : ""}</b><small class="hint">${isTv(m) ? "Series" : "Film"}</small>${st.tags ? `<div class="fts">${st.tags}</div>` : ""}</div>
+    return `<div class="find-i" data-fi="${i}">${lastState ? posterB(lastState, m) : poster(m.p, "w92")}<div class="body"><b>${esc(m.n)}${m.y ? ` <small>${esc(m.y)}</small>` : ""}</b><small class="hint">${isTv(m) ? "Series" : "Film"}</small>${st.tags ? `<div class="fts">${st.tags}</div>` : ""}</div>
       <div class="find-btns">${st.seen ? `<button class="find-add" data-flog="${i}">✎ Edit my log</button><button class="find-add" data-fnow="${i}">↻ Watched it again</button>` : `${st.onMine ? `<button class="find-add on" data-fdrop="${i}">✓ On watchlist</button>` : `<button class="find-add" data-fadd="${i}">＋ Add to watchlist</button>`}<button class="find-add primary" data-fnow="${i}">🎬 I just watched this</button><button class="find-add" data-fold="${i}">↺ I've seen this before</button>`}</div></div>`; };
   const draw = (local, remote) => { const s = lastState; items = [...local, ...(remote || [])];
     res.innerHTML = (local.length ? `<h4 class="wl-sec">In your club <i>${local.length}</i></h4>${local.map((m, i) => row(s, m, i)).join("")}` : "")
@@ -951,7 +951,7 @@ const cnChips = (s, m) => { const it = m ? archiveItems(s).find(x => x.k === key
 const cnScore = (avg, r) => `<div class="ar-avg">${avg ? `<b>★ ${sc10(avg)}</b><small>club</small>` : r ? `${rateRing(r)}<small>TMDB</small>` : "<small>no score</small>"}</div>`;
 const cnCard = (m, t, r, c, seen, mine, extra) => {
   const sc = c.avg ? `<span class="cn-sc club">★ ${sc10(c.avg)} club</span>` : r ? `<span class="cn-sc" style="--c:${rateCol(r)}">★ ${r.toFixed(1)}</span>` : "";
-  const badge = seen ? `<em class="cn-b ok">✓ Seen</em>` : mine ? `<em class="cn-b list">On your list</em>` : "";
+  const badge = seen ? `<em class="cn-b ok">${lastState && m ? seenLbl(lastState, m) : "✓ Seen"}</em>` : mine ? `<em class="cn-b list">On your list</em>` : "";
   return `<div class="cn-card${seen ? " seen" : ""}"${m ? ` data-open="${esc(key(m))}"` : ""}><div class="cn-pic">${poster(m?.p, "w342")}${sc}${badge}</div><b class="cn-n">${esc(m?.n || t)}</b>${c.html ? `<div class="cn-ppl">${c.html}</div>` : ""}${extra}</div>`; };
 function ghentHtml(s) {
   if (!ghentList) { if (cine) setTimeout(loadGhent, 0); return `<p class="hint">Checking what's playing in Ghent…</p>`; }
@@ -1113,7 +1113,7 @@ function wlCard(s, cands, wlMode) {
     const mx = sawMap(s, w.m)?.get(me.id), mineSaw = !!mx?.v && (!mx.m || key(mx.m) === key(w.m)), n = w.adders.size;
     if (wlMode === "mine") { const r = rateOf(w.m), g = genreOf(w.m), fr = frOf(w).sort((a, b) => (b[1].s || 0) - (a[1].s || 0)), av = frAvg(w);
       const tipBy = [...new Set(s.sugs.filter(x => x.a !== me.id && key(x.m) === key(w.m) && sugTo(s, x).includes(me.id)).map(x => s.members.get(x.a)?.name || x.by))];
-      return `<div class="mw-i ar-i wl-ar" data-open="${esc(key(w.m))}">${poster(w.m.p, "w92")}<div class="body"><b>${esc(w.m.n)}${w.m.y ? ` <small>${esc(w.m.y)}</small>` : ""}${isTv(w.m) ? ` <span class="tv-tag">Series</span>` : ""}</b>
+      return `<div class="mw-i ar-i wl-ar" data-open="${esc(key(w.m))}">${posterB(s, w.m)}<div class="body"><b>${esc(w.m.n)}${w.m.y ? ` <small>${esc(w.m.y)}</small>` : ""}${isTv(w.m) ? ` <span class="tv-tag">Series</span>` : ""}</b>
         ${g && g !== "Other" ? `<small class="hint">${esc(g)}</small>` : ""}${comb ? `<div class="mw-ppl">${[...w.adders.keys()].filter(id => s.members.has(id)).sort((a, b) => (b === me.id) - (a === me.id)).map(id => `<span class="mw-p" style="--c:${id === me.id ? "#ffd400" : frCol(s, id)}">👀 ${esc(id === me.id ? "You" : s.members.get(id)?.name || "?")}</span>`).join("")}</div>` : ""}${tipBy.length ? `<div class="mw-ppl"><span class="rec-badge wl-tip">👍 Tip from ${esc(tipBy.join(" & "))}</span></div>` : ""}
         ${fr.length ? `<div class="mw-ppl">${fr.map(([id, x]) => `<span class="mw-p" style="--c:${frCol(s, id)}">${esc(s.members.get(id)?.name || x.name || "?")}${x.s ? " " + starStr(x.s) : ""}</span>`).join("")}</div>` : `<small class="hint">No friend has seen it yet</small>`}</div>
         <div class="ar-avg">${av ? `<b>★ ${sc10(av)}</b><small>club</small>` : r ? `${rateRing(r)}<small>TMDB</small>` : `<small>no score</small>`}${pv ? `<img class="row-prov${mp.length ? " mine" : ""}" src="${M.IMG}w92${esc(pv.logo)}" alt="${esc(pv.n)}" title="${esc(pv.n)}">` : ""}</div></div>`; }
@@ -1171,9 +1171,9 @@ function soonHtml(s) {
   let lastMo = "";
   return `<p class="hint">Films coming to Belgian cinemas, by release date.</p><div class="wl-grid wl-rows pop-rows">${l.map(f => { const m = f.m, mine = s.wl.get(key(m))?.adders.has(me.id), mo = f.d.slice(0, 7);
     const head = mo !== lastMo ? `<h5 class="mw-mo">${esc(fmtDay(f.d, "mo"))}${f.d.slice(0, 4) !== today.slice(0, 4) ? " " + f.d.slice(0, 4) : ""}</h5>` : ""; lastMo = mo;
-    return `${head}<button class="wl-row pop-row" data-open="${esc(key(m))}" aria-label="${esc(m.n)}"><span class="pop-rk soon-d"><b>${+f.d.slice(8)}</b><small>${esc(fmtDay(f.d, "wd"))}</small></span>${poster(m.p, "w92")}<span class="body"><b>${esc(m.n)}</b>
+    return `${head}<button class="wl-row pop-row" data-open="${esc(key(m))}" aria-label="${esc(m.n)}"><span class="pop-rk soon-d"><b>${+f.d.slice(8)}</b><small>${esc(fmtDay(f.d, "wd"))}</small></span>${posterB(s, m)}<span class="body"><b>${esc(m.n)}</b>
       <small class="hint">${esc([genreOf(m) !== "Other" ? genreOf(m) : "", (n => n ? `${n} want it` : "")(s.wl.get(key(m))?.adders.size || 0)].filter(Boolean).join(" · "))}</small>
-      <span class="wl-rb">${sawIt(s, m) ? `<i class="row-ok">✓ seen</i>` : mine ? `<i class="row-ok">On your list</i>` : ""}</span></span></button>`; }).join("")}</div>`;
+      </span></button>`; }).join("")}</div>`;
 }
 // ---------- Popular: this week's most popular films (TMDB trending), with who in the club wants or saw them ----------
 let popGenFor = null, popList = null, popBusy = false, popType = "movie", popSort = "pop"; // v257: Coming soon is its own Explore tab again
@@ -1190,9 +1190,9 @@ function popHtml(s) {
   // Same readable rows as the watchlist: rank, poster, title, score, and whether you've seen it or listed it.
   const tile = (w, rank) => { const r = rateOf(w.m), g = genreOf(w.m), saw = sawIt(s, w.m), mine = w.adders.has(me.id), ch = cnChips(s, w.m);
     // v294: same row as Seen Before / Watchlist (no rank column).
-    return `<div class="mw-i ar-i pop-row" data-open="${esc(key(w.m))}" role="button" aria-label="${esc(w.m.n)}">${poster(w.m.p, "w92")}<div class="body"><b>${esc(w.m.n)}${w.m.y ? ` <small>${esc(w.m.y)}</small>` : ""}${isTv(w.m) ? ` <span class="tv-tag">Series</span>` : ""}</b>
+    return `<div class="mw-i ar-i pop-row" data-open="${esc(key(w.m))}" role="button" aria-label="${esc(w.m.n)}">${posterB(s, w.m)}<div class="body"><b>${esc(w.m.n)}${w.m.y ? ` <small>${esc(w.m.y)}</small>` : ""}${isTv(w.m) ? ` <span class="tv-tag">Series</span>` : ""}</b>
       ${g && g !== "Other" ? `<small class="hint">${esc(g)}</small>` : ""}
-      ${(c => c.html ? `<div class="mw-ppl">${c.html}</div>` : "")(ch)}${saw ? `<small class="hint row-ok">✓ seen</small>` : mine ? `<small class="hint row-ok">On your list</small>` : ""}</div>${cnScore(ch.avg, r)}</div>`; };
+      ${(c => c.html ? `<div class="mw-ppl">${c.html}</div>` : "")(ch)}</div>${cnScore(ch.avg, r)}</div>`; };
   if (!popList) { loadPop(); return `<p class="hint">Loading what's popular this week…</p>`; }
   if (!popList.length) return `<p class="hint">Couldn't load the popular list. Check your connection.</p>`;
   const sg = (attr, opts, cur) => `<div class="seg">${opts.map(([k, l]) => `<button class="${k === cur ? "on" : ""}" ${attr}="${k}">${l}</button>`).join("")}</div>`;
@@ -1334,7 +1334,7 @@ function forYouCard(s, part) {
     const ppl = out ? (g.pv ? `<span class="rec-badge pv">📨 Sent to</span>${rec.map(person).join("")}` : `<span class="rec-badge">👍 Club</span><small class="hint">${nSaw ? `${nSaw} of ${rec.length} watched it` : "nobody watched it yet"}</small>`)
       : `<span class="mw-p" style="--c:${frCol(s, g.a)}">${g.pv ? "📨 " : ""}From ${esc(g.by)}${g.pv ? ", just for you" : ""}</span>`;
     const status = [out ? (done ? "Everyone watched it" : "") : done ? "You watched it" : by ? "✓ On your watchlist" : "", talkN ? `💬 ${talkN}` : "", !out && (done || by) ? `<button class="link" data-sugdrop="${esc((g.ids || [g.id]).join(","))}">remove</button>` : ""].filter(Boolean).join(" · ");
-    return `<div class="mw-i sug-row${done ? " done" : ""}" data-open="${esc(key(g.m))}">${poster(g.m.p, "w92")}<div class="body"><b>${esc(g.m.n)}${g.m.y ? ` <small>${esc(g.m.y)}</small>` : ""}${isTv(g.m) ? ` <span class="tv-tag">Series</span>` : ""}</b><div class="mw-ppl">${ppl}</div>${status ? `<small class="hint">${status}</small>` : ""}</div>${out ? `<span class="sug-acts"><button class="sug-x" data-sugdrop="${esc((g.ids || [g.id]).join(","))}" aria-label="Take back" title="Take back this recommendation">✕</button></span>` : !done && !by ? `<span class="sug-acts"><button class="acc-btn" data-acc="${esc(g.id)}">＋ Watchlist</button><button class="sug-x" data-sugdrop="${esc((g.ids || [g.id]).join(","))}" aria-label="Dismiss" title="Not for me">✕</button></span>` : ""}</div>`;
+    return `<div class="mw-i sug-row${done ? " done" : ""}" data-open="${esc(key(g.m))}">${posterB(s, g.m)}<div class="body"><b>${esc(g.m.n)}${g.m.y ? ` <small>${esc(g.m.y)}</small>` : ""}${isTv(g.m) ? ` <span class="tv-tag">Series</span>` : ""}</b><div class="mw-ppl">${ppl}</div>${status ? `<small class="hint">${status}</small>` : ""}</div>${out ? `<span class="sug-acts"><button class="sug-x" data-sugdrop="${esc((g.ids || [g.id]).join(","))}" aria-label="Take back" title="Take back this recommendation">✕</button></span>` : !done && !by ? `<span class="sug-acts"><button class="acc-btn" data-acc="${esc(g.id)}">＋ Watchlist</button><button class="sug-x" data-sugdrop="${esc((g.ids || [g.id]).join(","))}" aria-label="Dismiss" title="Not for me">✕</button></span>` : ""}</div>`;
   };
   if (part === "tips") { // v241: short strip on top of the Watched wall, only recommendations you haven't saved or dismissed yet
     const nr = newReviews(s);
@@ -1542,6 +1542,12 @@ let wlApi = null, lsOpen = null, oscYear = new Date().getFullYear(), oscMode = "
 const myLists = () => Object.values(LS.get("marqueeLists", {})).filter(l => l && !l.gone && Array.isArray(l.items)).sort((a, b) => (b.at || 0) - (a.at || 0));
 function saveList(l) { const all = LS.get("marqueeLists", {}); all[l.id] = { ...l, at: now() }; LS.set("marqueeLists", all); window.MarqueeAccount?.save?.(); }
 function dropList(id) { const all = LS.get("marqueeLists", {}); if (all[id]) all[id] = { id, gone: 1, at: now() }; LS.set("marqueeLists", all); }
+// v296: the coloured bar from the Cinema cards on every row poster: green "✓ Seen" or yellow "Watchlist".
+const posterB = (s, m, size = "w92", noList) => { const seen = !!m && sawIt(s, m), mine = !seen && !noList && !!m && !!s.wl.get(key(m))?.adders.has(me.id);
+  return seen || mine ? `<span class="pb">${poster(m.p, size)}<em class="cn-b ${seen ? "ok" : "list"}">${seen ? seenLbl(s, m) : "Watchlist"}</em></span>` : poster(m?.p, size); };
+// v296: the green bar shows your own score when you rated it ("✓ ★ 4.1").
+const myScore = (s, m) => { const x = sawMap(s, m)?.get(me.id); if (!x?.v) return 0; const srs = x.sr ? Object.values(x.sr).map(Number).filter(v => v > 0) : []; return +x.s || (srs.length ? srs.reduce((a, b) => a + b, 0) / srs.length : 0); };
+const seenLbl = (s, m) => (sc => sc ? `✓ ★ ${sc10(sc)}` : "✓ Seen")(myScore(s, m));
 const sawIt = (s, m) => { const x = sawMap(s, m)?.get(me.id); return !!x?.v && (!x.m || key(x.m) === key(m)); };
 const listProg = (s, l) => { const n = l.items.filter(m => sawIt(s, m)).length; return { n, total: l.items.length, done: l.items.length > 0 && n === l.items.length }; };
 // Only the club's list maker (whoever started the club, or already has lists) sees the tools; everyone else gets the lists they published.
@@ -2485,7 +2491,7 @@ function archiveRows(s) {
     .sort(arSort === "az" ? (a, b) => a.m.n.localeCompare(b.m.n) : arSort === "avg" && arWho.size === 1 ? ((id => (a, b) => (b.ppl.get(id)?.s || 0) - (a.ppl.get(id)?.s || 0) || b.avg - a.avg || a.m.n.localeCompare(b.m.n))([...arWho][0])) : arSort === "new" ? (a, b) => b.last - a.last || a.m.n.localeCompare(b.m.n) : arSort === "most" ? (a, b) => b.ppl.size - a.ppl.size || b.avg - a.avg || a.m.n.localeCompare(b.m.n) : (a, b) => b.avg - a.avg || b.nr - a.nr || a.m.n.localeCompare(b.m.n));
   if (!list.length) return arQ || arWho.size || arMin ? `<p class="hint">Nothing in Seen Before matches${arQ ? ` “${esc(arQ)}”` : ""}${arWho.size ? ` for ${esc([...arWho].map(id => id === me.id ? "you" : s.members.get(id)?.name || "?").join(" or "))}` : ""}${arMin ? ` with ${arMin > .1 ? `${arMin}★ or more` : "a score"}` : ""}.</p>` : empty("🎞️", "Nothing watched yet.", "Everything anyone marks as seen shows up here, with everyone's score.");
   return list.map(it => { const ppl = [...it.ppl.entries()].sort((a, b) => (b[0] === me.id) - (a[0] === me.id) || (b[1].s || 0) - (a[1].s || 0));
-    return `<div class="mw-i ar-i" data-open="${esc(key(it.m))}">${poster(it.m.p, "w92")}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${isTv(it.m) ? ` <span class="tv-tag">Series</span>` : ""}</b>
+    return `<div class="mw-i ar-i" data-open="${esc(key(it.m))}">${posterB(s, it.m)}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${isTv(it.m) ? ` <span class="tv-tag">Series</span>` : ""}</b>
       <div class="mw-ppl">${ppl.map(([id, x]) => `<span class="mw-p${id === me.id ? " me" : ""}" style="--c:${id === me.id ? "#ffd400" : frCol(s, id)}">${esc(id === me.id ? "You" : s.members.get(id)?.name || x.name || "?")}${x.s ? " " + starStr(x.s) : ""}</span>`).join("")}</div>
       ${it.nr < it.ppl.size ? `<small class="hint">${it.ppl.size} watched · ${it.nr ? `${it.nr} rated` : "no scores yet"}</small>` : ""}</div><div class="ar-avg">${it.avg ? `<b>★ ${sc10(it.avg)}</b><small>club</small>` : `<small>no score</small>`}</div></div>`; }).join("");
 }
@@ -2538,7 +2544,7 @@ function ratingRows(s) {
     .sort(rtSort === "az" ? (a, b) => a.m.n.localeCompare(b.m.n) : rtSort === "avg" ? (a, b) => sc(b) - sc(a) || b.t - a.t : (a, b) => b.t - a.t);
   if (!rows.length) return rtQ || rtWho.size || rtMin || rtType !== "all" ? `<p class="hint">No ratings match${rtQ ? ` “${esc(rtQ)}”` : ""}.</p>` : empty("⭐", "No ratings yet.", rtScope === "mine" ? "Rate something you watched and it shows up here." : "Ratings from the club show up here.");
   const nm = id => id === me.id ? "You" : s.members.get(id)?.name || "?";
-  return rows.map(r => `<div class="mw-i ar-i rt-i" data-open="${esc(key(r.m))}">${poster(r.m.p, "w92")}<div class="body"><b>${esc(r.m.n)}${r.m.y ? ` <small>${esc(r.m.y)}</small>` : ""}${isTv(r.m) ? ` <span class="tv-tag">Series</span>` : ""}</b>
+  return rows.map(r => `<div class="mw-i ar-i rt-i" data-open="${esc(key(r.m))}">${posterB(s, r.m)}<div class="body"><b>${esc(r.m.n)}${r.m.y ? ` <small>${esc(r.m.y)}</small>` : ""}${isTv(r.m) ? ` <span class="tv-tag">Series</span>` : ""}</b>
       <div class="mw-ppl">${r.ppl.map(p => `<span class="mw-p${p.a === me.id ? " me" : ""}" style="--c:${p.a === me.id ? "#ffd400" : frCol(s, p.a)}">${esc(nm(p.a))} ${starStr(p.s)}</span>`).join("")}</div>
       ${r.x ? `<small class="hint rt-x">“${esc(r.x.slice(0, 90))}${r.x.length > 90 ? "…" : ""}”</small>` : ""}</div>${(a => `<div class="ar-avg"><b>★ ${sc10(a)}</b><small>${r.ppl.length > 1 ? "club" : esc(nm(r.ppl[0].a))}</small></div>`)(r.ppl.reduce((t, p) => t + p.s, 0) / r.ppl.length)}</div>`).join("");
 }
@@ -2642,8 +2648,8 @@ function myWatchedCard(s) {
     const gs = recBy.get(key(it.m)) || [], g0 = gs[0], onList = g0 && (gs.some(g => accAt(s, g, me.id)) || s.wl.get(key(it.m))?.adders.has(me.id));
     const recLine = g0 ? `<div class="mw-ppl"><span class="rec-badge${gs.every(g => g.pv) ? " pv" : ""}">${gs.every(g => g.pv) ? "📨 Sent to you by" : "👍 Tip from"} ${esc(gs.map(g => s.members.get(g.a)?.name || g.by).join(" & "))}</span></div>${it.only ? `<small class="hint">Not logged as watched yet</small>` : ""}` : "";
     const recAct = !g0 || sawAt(s, it.m, me.id) ? "" : onList ? `<div class="fd-act"><i class="row-ok">✓ On your list</i></div>` : `<div class="fd-act"><button class="acc-btn" data-acc="${esc(g0.id)}">＋ Watchlist</button></div>`;
-    if (it.only) return `${head}<div class="mw-i fd-rec" data-open="${esc(key(it.m))}">${poster(it.m.p, "w92")}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${isTv(it.m) ? ` <span class="tv-tag">Series</span>` : ""}</b>${recLine}${recAct}${bar}</div></div>`;
-    return `${head}<div class="mw-i${g0 ? " fd-rec" : ""}" data-open="${esc(key(it.m))}">${poster(it.m.p, "w92")}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${isTv(it.m) ? ` <span class="tv-tag">${it.ss ? esc(ssLabel(it.ss)) : "Series"}</span>` : ""}${it.rw ? ` <span class="rw-tag">↻ ${it.rw === 1 ? "rewatch" : `${it.rw + 1}th watch`}</span>` : ""}</b>${chips ? `<div class="mw-ppl">${chips}</div>` : ""}${recLine}${recAct}${revs}${bar}</div></div>`;
+    if (it.only) return `${head}<div class="mw-i fd-rec" data-open="${esc(key(it.m))}">${posterB(s, it.m)}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${isTv(it.m) ? ` <span class="tv-tag">Series</span>` : ""}</b>${recLine}${recAct}${bar}</div></div>`;
+    return `${head}<div class="mw-i${g0 ? " fd-rec" : ""}" data-open="${esc(key(it.m))}">${posterB(s, it.m)}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${isTv(it.m) ? ` <span class="tv-tag">${it.ss ? esc(ssLabel(it.ss)) : "Series"}</span>` : ""}${it.rw ? ` <span class="rw-tag">↻ ${it.rw === 1 ? "rewatch" : `${it.rw + 1}th watch`}</span>` : ""}</b>${chips ? `<div class="mw-ppl">${chips}</div>` : ""}${recLine}${recAct}${revs}${bar}</div></div>`;
   }).join(""); };
   // v291: All / Films / Series is one group; 👍 Tips is a separate on/off switch next to it, styled differently.
   const segOpts = [["all", "All"], ...(mixed ? [["movie", "Films"], ["tv", "Series"]] : [])], tipsOk = !whoName && recBy.size > 0;
