@@ -1,7 +1,7 @@
 // Sync check with a fake Firebase: events uploaded late still reach everyone, and events wait in an outbox until Firebase answers.
 const { chromium } = require('playwright');
 (async () => { const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 390, height: 844 } }); const p = await ctx.newPage();
-  const errs = []; p.on('pageerror', e => errs.push(e.message));
+  const errs = []; p.on('pageerror', e => errs.push(e.message + ' @ ' + String(e.stack || '').split('\n').slice(1, 4).join(' | ')));
   const store = new Map(); let hang = false;
   await p.exposeFunction('__fsWrite', ops => { if (hang) return new Promise(() => {}); for (const [k, v] of ops) store.set(k, v); return true; });
   await p.exposeFunction('__fsQuery', q => [...store.entries()].filter(([k]) => k.startsWith(q.col + '/')).map(([, v]) => v).filter(v => { const x = v[q.w.f]; return x != null && (q.w.op === '>' ? x > q.w.v : true); }));
