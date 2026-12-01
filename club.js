@@ -682,7 +682,8 @@ function openFind() {
     const mx = sawMap(s, m).get(me.id), seen = !!mx?.v && (!mx.m || key(mx.m) === key(m)), w = s.wl.get(key(m)), onMine = !!w?.adders.has(me.id);
     const fr = [...sawMap(s, m).entries()].filter(([id, x]) => id !== me.id && x.v && s.members.has(id) && (!x.m || key(x.m) === key(m))).sort((a, b) => (b[1].s || 0) - (a[1].s || 0));
     const want = w ? [...w.adders.keys()].filter(id => id !== me.id && s.members.has(id) && !fr.some(([f]) => f === id)) : [];
-    const rings = [...fr.map(([id, x]) => frRing(s, id, x.s, x.s ? "" : "seen")), ...want.map(id => frRing(s, id, 0, "want"))].join("");
+    const mine = seen ? frRing(s, me.id, myScore(s, m), myScore(s, m) ? "" : "seen") : ""; // v307: your own ring first, like everywhere else
+    const rings = [mine, ...fr.map(([id, x]) => frRing(s, id, x.s, x.s ? "" : "seen")), ...want.map(id => frRing(s, id, 0, "want"))].join("");
     return { seen, onMine, rings };
   };
   // Two clear buttons per title: save it for later, or log it (the next step asks "Just watched or seen before?").
