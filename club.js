@@ -1227,7 +1227,7 @@ function bindCinema(s) {
 }
 
 // ---------- club watchlist ----------
-let wlAll = false, wlQs = {}, wlMsg = "", wlType = "all", wlView = "common", wlNobody = false, wlFiltOpen = false;
+let wlAll = false, wlQs = {}, wlMsg = "", wlType = "all", wlView = "common", wlNobody = false, wlFiltOpen = false, wlFr4 = false;
 // Watchlist: "mine" (what I added) or "club" (what the friends I pick added). wlFriends empty = all friends.
 let wlMode = LS.get("marqueeWlMode", "club"), wlFriends = new Set(LS.get("marqueeWlFriends", [])), wlUnseen = LS.get("marqueeWlUnseen", true);
 function parseCsv(text) {
@@ -1264,14 +1264,19 @@ function wlCard(s, cands, wlMode) {
   const svc = myServices(), onMine = w => (provCache[key(w.m)]?.l || []).some(p => svc.has(p.id));
   const preStream = items;
   const nobodySaw = m => ![...(sawMap(s, m)?.values() || [])].some(x => x.v);
-  items = items.filter(w => (!wlQ || w.m.n.toLowerCase().includes(wlQ)) && (!mixed || wlType === "all" || (wlType === "tv") === isTv(w.m)) && (wlMode === "club" || !wlStream || onMine(w)) && (!wlNobody || nobodySaw(w.m)))
-    .sort(wlSort === "az" ? (a, b) => a.m.n.localeCompare(b.m.n)
+  // v256: the Personal watchlist looks like the Club archive: friends who saw a title show as score chips, with the club average on the right.
+  const arBy = new Map(archiveItems(s).map(it => [it.k, it])), frOf = w => { const it = arBy.get(key(w.m)); return it ? [...it.ppl.entries()].filter(([id]) => id !== me.id) : []; };
+  const frAvg = w => { const sc = frOf(w).map(([, x]) => x.s).filter(Boolean); return sc.length ? sc.reduce((a, b) => a + b, 0) / sc.length : 0; };
+  if (wlMode === "mine" && !["added", "club", "az", "year"].includes(wlSort)) wlSort = "added";
+  items = items.filter(w => (!wlQ || w.m.n.toLowerCase().includes(wlQ)) && (!mixed || wlType === "all" || (wlType === "tv") === isTv(w.m)) && (wlMode === "club" || !wlStream || onMine(w)) && (!wlNobody || nobodySaw(w.m)) && (!wlFr4 || frOf(w).some(([, x]) => (x.s || 0) >= 4)))
+    .sort(wlSort === "club" ? (a, b) => frAvg(b) - frAvg(a) || frOf(b).length - frOf(a).length || a.m.n.localeCompare(b.m.n)
+      : wlSort === "az" ? (a, b) => a.m.n.localeCompare(b.m.n)
       : wlSort === "year" ? (a, b) => (+b.m.y || 0) - (+a.m.y || 0) || a.m.n.localeCompare(b.m.n)
       : wlSort === "rate" ? (a, b) => rateOf(b.m) - rateOf(a.m) || a.m.n.localeCompare(b.m.n)
       : wlSort === "added" ? (a, b) => addedAt(b) - addedAt(a) || a.m.n.localeCompare(b.m.n)
       : (a, b) => b.adders.size - a.adders.size || b.at - a.at);
   const done = mineDone.filter(w => (!wlQ || w.m.n.toLowerCase().includes(wlQ)) && (!mixed || wlType === "all" || (wlType === "tv") === isTv(w.m)) && !wlNobody);
-  const grouped = wlSort === "genre" && items.length >= 8 && !wlQ;
+  const grouped = wlMode !== "mine" && wlSort === "genre" && items.length >= 8 && !wlQ;
   const shown = items;
   if ([...items, ...done].some(w => !(key(w.m) in rateCache))) setTimeout(() => fillGenres([...items, ...done]), 0);
   { const need = wlStream ? preStream : shown; setTimeout(() => fillProv(need), 0); } // streaming logos show on every tile automatically
@@ -1280,7 +1285,13 @@ function wlCard(s, cands, wlMode) {
   const tile = w => {
     const l = provCache[key(w.m)]?.l || [], mp = l.filter(p => svc.has(p.id)), pv = (mp.length ? mp : l)[0];
     const mx = sawMap(s, w.m)?.get(me.id), mineSaw = !!mx?.v && (!mx.m || key(mx.m) === key(w.m)), n = w.adders.size;
-    if (wlMode === "mine" || wlMode === "club") { const r = rateOf(w.m), g = genreOf(w.m), fr = wlMode === "club" ? [...w.adders.entries()].filter(([id]) => id !== me.id).map(([, nm]) => nm) : [];
+    if (wlMode === "mine") { const r = rateOf(w.m), g = genreOf(w.m), fr = frOf(w).sort((a, b) => (b[1].s || 0) - (a[1].s || 0)), av = frAvg(w);
+      const tipBy = [...new Set(s.sugs.filter(x => x.a !== me.id && key(x.m) === key(w.m) && sugTo(s, x).includes(me.id)).map(x => s.members.get(x.a)?.name || x.by))];
+      return `<div class="mw-i ar-i wl-ar" data-open="${esc(key(w.m))}">${poster(w.m.p, "w92")}<div class="body"><b>${esc(w.m.n)}${w.m.y ? ` <small>${esc(w.m.y)}</small>` : ""}${isTv(w.m) ? ` <span class="tv-tag">Series</span>` : ""}</b>
+        ${g && g !== "Other" ? `<small class="hint">${esc(g)}</small>` : ""}${tipBy.length ? `<div class="mw-ppl"><span class="rec-badge wl-tip">👍 Tip from ${esc(tipBy.join(" & "))}</span></div>` : ""}
+        ${fr.length ? `<div class="mw-ppl">${fr.map(([id, x]) => `<span class="mw-p" style="--c:${frCol(s, id)}">${esc(s.members.get(id)?.name || x.name || "?")}${x.s ? " " + starStr(x.s) : ""}</span>`).join("")}</div>` : `<small class="hint">No friend has seen it yet</small>`}</div>
+        <div class="ar-avg">${av ? `<b>★ ${sc10(av)}</b><small>club</small>` : r ? `${rateRing(r)}<small>TMDB</small>` : `<small>no scores</small>`}${pv ? `<img class="row-prov${mp.length ? " mine" : ""}" src="${M.IMG}w92${esc(pv.logo)}" alt="${esc(pv.n)}" title="${esc(pv.n)}">` : ""}</div></div>`; }
+    if (wlMode === "club") { const r = rateOf(w.m), g = genreOf(w.m), fr = wlMode === "club" ? [...w.adders.entries()].filter(([id]) => id !== me.id).map(([, nm]) => nm) : [];
       const tipBy = wlMode === "mine" ? [...new Set(s.sugs.filter(x => x.a !== me.id && key(x.m) === key(w.m) && sugTo(s, x).includes(me.id)).map(x => s.members.get(x.a)?.name || x.by))] : [];
       return `<button class="wl-row" data-open="${esc(key(w.m))}" aria-label="${esc(w.m.n)}">${poster(w.m.p, "w92")}<span class="body"><b>${esc(w.m.n)}${w.m.y ? ` <small>${esc(w.m.y)}</small>` : ""}</b>
         <small class="hint">${[isTv(w.m) ? "Series" : "", g && g !== "Other" ? g : ""].filter(Boolean).map(esc).join(" · ")}${fr.length ? `${isTv(w.m) || (g && g !== "Other") ? " · " : ""}${esc(fr.join(", "))}` : n > 1 ? `${isTv(w.m) || (g && g !== "Other") ? " · " : ""}${n} want it` : ""}</small>
@@ -1292,7 +1303,7 @@ function wlCard(s, cands, wlMode) {
   };
   // Long lists become Netflix-style rows per genre (each title in its main genre); short ones stay a simple grid.
   const tiles = list => {
-    const gc = "wl-grid wl-rows";
+    const gc = wlMode === "mine" ? "mw-list" : "wl-grid wl-rows";
     if (!grouped) return `<div class="${gc}">${list.map(tile).join("")}</div>`;
     if (list.some(w => !genreCache[key(w.m)])) setTimeout(() => fillGenres(list), 0);
     const groups = {}; for (const w of list) (groups[genreOf(w.m) || "Loading…"] ||= []).push(w);
@@ -1307,7 +1318,10 @@ function wlCard(s, cands, wlMode) {
     ${wlMode === "club" && !friends.length ? `<p class="hint">Your friends' watchlists show up here once they add films. Invite them with the Invite button above.</p>` : ""}
     <div class="wl-tools">
       ${items.length || wlQ ? `<input type="search" id="wlQ_${wlMode}" class="wlQ" placeholder="Search" value="${esc(wlQ)}" autocomplete="off">` : ""}${wlMode === "club" && friends.length ? "" : ``}</div>
-    ${preStream.length > 1 ? (() => { const seg = (attr, opts, cur) => `<div class="seg">${opts.map(([k, l]) => `<button class="${k === cur ? "on" : ""}" ${attr}="${k}">${l}</button>`).join("")}</div>`;
+    ${wlMode === "mine" && preStream.length > 1 ? (() => { const seg = (attr, opts, cur) => `<div class="seg">${opts.map(([k, l]) => `<button class="${k === cur ? "on" : ""}" ${attr}="${k}">${l}</button>`).join("")}</div>`;
+      const chip = (attr, on, l) => `<button class="chip${on ? " on" : ""}" ${attr}="${on ? 0 : 1}" aria-pressed="${on}">${l}</button>`;
+      return `<div class="wl-filt"><div class="wl-frow">${seg("data-so", [["added", "Added"], ["club", "★ Club score"], ["az", "A–Z"], ["year", "Year"]], wlSort)}${mixed ? seg("data-ty", [["all", "All"], ["movie", "Films"], ["tv", "Series"]], wlType) : ""}</div>
+        <div class="ar-who ar-min">${chip("data-f4", wlFr4, "★ Friends 4+")}${chip("data-nb", wlNobody, "👀 Nobody's seen")}${chip("data-st", wlStream, "📺 My services" + (wlStream && provBusy ? "…" : ""))}</div></div>`; })() : preStream.length > 1 ? (() => { const seg = (attr, opts, cur) => `<div class="seg">${opts.map(([k, l]) => `<button class="${k === cur ? "on" : ""}" ${attr}="${k}">${l}</button>`).join("")}</div>`;
       const tog = (attr, on, l) => `<button class="tog${on ? " on" : ""}" ${attr}="${on ? 0 : 1}" aria-pressed="${on}">${l}</button>`;
       const nf = (mixed && wlType !== "all" ? 1 : 0) + (wlMode === "mine" && wlStream ? 1 : 0) + (wlNobody ? 1 : 0);
       return `<div class="wl-filt"><div class="wl-frow">${seg("data-so", [["added", "Added"], ["az", "A–Z"], ["genre", "Genre"], ["year", "Year"], ["rate", "★"]], wlSort)}<button class="tog wl-fbtn${nf ? " on" : ""}" data-wlfo aria-expanded="${wlFiltOpen}">Filter${nf ? ` · ${nf}` : ""} ${wlFiltOpen ? "▴" : "▾"}</button></div>
@@ -1988,8 +2002,9 @@ function bindWl(s, cands) {
   };
   // One small button holds sorting and the filters (films/series, on my services).
   // Sort and filter sit right above the tiles: one tap each.
-  view.querySelectorAll(".wl-filt button").forEach(b => b.onclick = () => {
+  view.querySelectorAll("#wlCard .wl-filt button").forEach(b => b.onclick = () => {
     if ("wlfo" in b.dataset) wlFiltOpen = !wlFiltOpen;
+    if (b.dataset.f4) wlFr4 = b.dataset.f4 === "1";
     if (b.dataset.so) { wlSort = b.dataset.so; LS.set("marqueeWlSort2", wlSort); wlAll = wlSort !== "genre"; }
     if (b.dataset.ty) wlType = b.dataset.ty;
     if (b.dataset.nb) wlNobody = b.dataset.nb === "1";
