@@ -1349,7 +1349,8 @@ function forYouCard(s, part) {
     const ppl = out ? (g.pv ? `<span class="rec-badge pv">📨 Sent to</span>${rec.map(person).join("")}` : `<span class="rec-badge">👍 Club</span><small class="hint">${nSaw ? `${nSaw} of ${rec.length} watched it` : "nobody watched it yet"}</small>`)
       : g.pv ? `<small class="hint">Just for you</small>` : ""; // v305: who it's from is the bar on top of the poster
     const status = [out ? (done ? "Everyone watched it" : "") : done ? "You watched it" : by ? "✓ On your watchlist" : "", talkN ? `💬 ${talkN}` : "", !out && (done || by) ? `<button class="link" data-sugdrop="${esc((g.ids || [g.id]).join(","))}">remove</button>` : ""].filter(Boolean).join(" · ");
-    return `<div class="mw-i sug-row${done ? " done" : ""}" data-open="${esc(key(g.m))}">${posterB(s, g.m)}<div class="body"><b>${esc(g.m.n)}${g.m.y ? ` <small>${esc(g.m.y)}</small>` : ""}${isTv(g.m) ? ` <span class="tv-tag">Series</span>` : ""}</b><div class="mw-ppl">${ppl}</div>${status ? `<small class="hint">${status}</small>` : ""}</div>${out ? `<span class="sug-acts"><button class="sug-x" data-sugdrop="${esc((g.ids || [g.id]).join(","))}" aria-label="Take back" title="Take back this recommendation">✕</button></span>` : !done && !by ? `<span class="sug-acts"><button class="acc-btn" data-acc="${esc(g.id)}">＋ Watchlist</button><button class="sug-x" data-sugdrop="${esc((g.ids || [g.id]).join(","))}" aria-label="Dismiss" title="Not for me">✕</button></span>` : ""}</div>`;
+    const said = talkOf(s, g.m).slice(-2).filter(e => e.x).map(e => `<small class="hint mw-rev"><b style="color:${e.a === me.id ? "var(--me-c)" : frCol(s, e.a)}">${esc(e.a === me.id ? "You" : s.members.get(e.a)?.name || e.n || "?")}</b> “${esc(String(e.x).slice(0, 140))}”</small>`).join(""); // v308: show the comments, not just a count
+    return `<div class="mw-i sug-row${done ? " done" : ""}" data-open="${esc(key(g.m))}">${posterB(s, g.m)}<div class="body"><b>${esc(g.m.n)}${g.m.y ? ` <small>${esc(g.m.y)}</small>` : ""}${isTv(g.m) ? ` <span class="tv-tag">Series</span>` : ""}</b><div class="mw-ppl">${ppl}</div>${status ? `<small class="hint">${status}</small>` : ""}${said}</div>${out ? `<span class="sug-acts"><button class="sug-x" data-sugdrop="${esc((g.ids || [g.id]).join(","))}" aria-label="Take back" title="Take back this recommendation">✕</button></span>` : !done && !by ? `<span class="sug-acts"><button class="acc-btn" data-acc="${esc(g.id)}">＋ Watchlist</button><button class="sug-x" data-sugdrop="${esc((g.ids || [g.id]).join(","))}" aria-label="Dismiss" title="Not for me">✕</button></span>` : ""}</div>`;
   };
   if (part === "tips") { // v241: short strip on top of the Watched wall, only recommendations you haven't saved or dismissed yet
     const nr = newReviews(s);
@@ -1975,6 +1976,7 @@ function bindWl(s, cands) {
   view.querySelectorAll("[data-lsv]").forEach(x => x.onclick = () => { lsPane = x.dataset.lsv; LS.set("marqueeLsPane", lsPane); wlAll = false; render(); });
   view.querySelectorAll("[data-arso]").forEach(x => x.onclick = () => { arSort = x.dataset.arso; LS.set("marqueeArSort2", arSort); render(); });
   view.querySelectorAll("[data-rtsc]").forEach(x => x.onclick = () => { rtScope = x.dataset.rtsc; LS.set("marqueeRtScope", rtScope); rtWho = new Set(); render(); });
+  view.querySelectorAll("[data-rtfr]").forEach(x => x.onclick = () => { rtPick = x.dataset.rtfr; LS.set("marqueeRtPick", rtPick); render(); });
   view.querySelectorAll("[data-rtfo]").forEach(x => x.onclick = () => { rtFiltOpen = !rtFiltOpen; render(); });
   view.querySelectorAll("[data-rtmin]").forEach(x => x.onclick = () => { rtMin = +x.dataset.rtmin; render(); });
   view.querySelectorAll("[data-rtty]").forEach(x => x.onclick = () => { rtType = x.dataset.rtty; render(); });
@@ -2510,25 +2512,32 @@ function ratingGroups(s, who) {
     x.x = (meR?.x) || (x.ppl.slice().sort((p, q) => q.t - p.t).find(r => r.x)?.x) || ""; out.push(x); }
   return out.sort((p, q) => q.t - p.t);
 }
-let rtSort = LS.get("marqueeRtSort", "new"), rtScope = LS.get("marqueeRtScope", "all") === "mine" ? "mine" : "all", rtQ = "", rtMin = 0, rtType = "all", rtFiltOpen = false, rtWho = new Set(), rtWhoOpen = false; // v293: Ratings (Club column) has its own filters, separate from the Library
+let rtSort = LS.get("marqueeRtSort", "new"), rtScope = ["mine", "fr"].includes(LS.get("marqueeRtScope", "all")) ? LS.get("marqueeRtScope", "all") : "all", rtPick = LS.get("marqueeRtPick", ""), rtQ = "", rtMin = 0, rtType = "all", rtFiltOpen = false, rtWho = new Set(), rtWhoOpen = false; // v293: Ratings (Club column) has its own filters, separate from the Library
 function ratingRows(s) {
   const list = ratingGroups(s, rtScope === "mine" ? "mine" : "all"), who = r => !rtWho.size || rtWho.has(r.a);
   const sc = g => { const xs = g.ppl.filter(who).map(r => r.s); return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0; };
+  const fr = rtScope === "fr", tOf = g => fr ? g.ppl.find(who)?.t || 0 : g.t; // v308: one friend's ratings, dated by when they rated
   const rows = list.filter(g => (rtType === "all" || (rtType === "tv") === isTv(g.m)) && (!rtQ || g.m.n.toLowerCase().includes(rtQ)) && g.ppl.some(who) && (!rtMin || g.ppl.some(r => who(r) && r.s >= rtMin)))
-    .sort(rtSort === "az" ? (a, b) => a.m.n.localeCompare(b.m.n) : rtSort === "avg" ? (a, b) => sc(b) - sc(a) || b.t - a.t : (a, b) => b.t - a.t);
+    .sort(rtSort === "az" ? (a, b) => a.m.n.localeCompare(b.m.n) : rtSort === "avg" ? (a, b) => sc(b) - sc(a) || tOf(b) - tOf(a) : (a, b) => tOf(b) - tOf(a));
   if (!rows.length) return rtQ || rtWho.size || rtMin || rtType !== "all" ? `<p class="hint">No ratings match${rtQ ? ` “${esc(rtQ)}”` : ""}.</p>` : empty("⭐", "No ratings yet.", rtScope === "mine" ? "Rate something you watched and it shows up here." : "Ratings from the club show up here.");
   const nm = id => id === me.id ? "You" : s.members.get(id)?.name || "?";
   return rows.map(r => `<div class="mw-i ar-i rt-i" data-open="${esc(key(r.m))}">${posterB(s, r.m)}<div class="body"><b>${esc(r.m.n)}${r.m.y ? ` <small>${esc(r.m.y)}</small>` : ""}${isTv(r.m) ? ` <span class="tv-tag">Series</span>` : ""}</b>
-      <div class="mw-ppl">${r.ppl.slice().sort((x, y) => (y.a === me.id) - (x.a === me.id) || y.s - x.s).map(p => frRing(s, p.a, p.s)).join("")}</div>
-      ${r.x ? `<small class="hint rt-x">“${esc(r.x.slice(0, 90))}${r.x.length > 90 ? "…" : ""}”</small>` : ""}</div>${(a => `<div class="ar-avg"><b>★ ${sc10(a)}</b><small>${r.ppl.length > 1 ? "club" : esc(nm(r.ppl[0].a))}</small></div>`)(r.ppl.reduce((t, p) => t + p.s, 0) / r.ppl.length)}</div>`).join("");
+      <div class="mw-ppl">${r.ppl.slice().sort((x, y) => (fr ? who(y) - who(x) : 0) || (y.a === me.id) - (x.a === me.id) || y.s - x.s).map(p => frRing(s, p.a, p.s)).join("")}</div>
+      ${(x => x ? `<small class="hint rt-x">“${esc(x.slice(0, 90))}${x.length > 90 ? "…" : ""}”</small>` : "")(fr ? r.ppl.find(who)?.x || "" : r.x)}</div>${fr ? (p => `<div class="ar-avg"><b>★ ${sc10(p.s)}</b><small>${esc(nm(p.a))}</small></div>`)(r.ppl.find(who)) : (a => `<div class="ar-avg"><b>★ ${sc10(a)}</b><small>${r.ppl.length > 1 ? "club" : esc(nm(r.ppl[0].a))}</small></div>`)(r.ppl.reduce((t, p) => t + p.s, 0) / r.ppl.length)}</div>`).join("");
 }
 function ratingsCard(s) {
-  if (rtScope === "mine") rtWho = new Set([me.id]); else if (rtWho.size === 1 && rtWho.has(me.id)) rtWho = new Set();
-  const all = ratingGroups(s, "all"), mine = ratingGroups(s, "mine"), nTv = all.filter(g => isTv(g.m)).length, mixed = nTv && nTv < all.length; if (!mixed) rtType = "all";
-  return `<div id="rtCard">${scopeToggle("data-rtsc", rtScope, [["mine", "🙋", "Mine", mine.length], ["all", "👥", "Everyone", all.length]])}
+  const all = ratingGroups(s, "all"), mine = ratingGroups(s, "mine");
+  // v308: Friends = one friend's ratings at a time, picked from their faces (busiest rater first).
+  const nOf = id => all.filter(g => g.ppl.some(r => r.a === id)).length, frs = [...s.members.keys()].filter(id => id !== me.id && nOf(id)).sort((a, b) => nOf(b) - nOf(a));
+  if (!frs.length && rtScope === "fr") rtScope = "all";
+  if (rtScope === "fr" && !frs.includes(rtPick)) rtPick = frs[0];
+  if (rtScope === "mine") rtWho = new Set([me.id]); else if (rtScope === "fr") rtWho = new Set([rtPick]); else if (rtWho.size === 1 && (rtWho.has(me.id) || rtWho.has(rtPick)) && !rtWhoOpen) rtWho = new Set();
+  const frRow = rtScope === "fr" ? `<div class="rt-frs">${frs.map(id => `<button class="rt-fr${id === rtPick ? " on" : ""}" data-rtfr="${esc(id)}" style="--c:${frCol(s, id)}"><span class="rt-fa">${esc((s.members.get(id)?.name || "?")[0].toUpperCase())}</span><b>${esc(s.members.get(id)?.name || "?")}</b><small>${nOf(id)}</small></button>`).join("")}</div>` : "";
+  const nTv = all.filter(g => isTv(g.m)).length, mixed = nTv && nTv < all.length; if (!mixed) rtType = "all";
+  return `<div id="rtCard">${scopeToggle("data-rtsc", rtScope, [["mine", "🙋", "Mine", mine.length], ...(frs.length ? [["fr", "👤", "Friends", frs.length]] : []), ["all", "👥", "Everyone", all.length]])}${frRow}
     ${all.length ? libTools({ qid: "rtQ", q: rtQ, fattr: "data-rtfo", nf: rtMin ? 1 : 0, open: rtFiltOpen,
       sort: libSeg("data-rtso", [["new", "Newest"], ["avg", "★ Rating"], ["az", "A–Z"]], rtSort), type: mixed ? libSeg("data-rtty", [["all", "All"], ["movie", "Films"], ["tv", "Series"]], rtType) : "",
-      fold: arMinFold("data-rtmin", rtMin), extra: arWhoRow(s, id => all.filter(g => g.ppl.some(r => r.a === id)).length, rtWho, rtWhoOpen, rtScope, "data-rtwho") }) : ""}
+      fold: arMinFold("data-rtmin", rtMin), extra: arWhoRow(s, id => all.filter(g => g.ppl.some(r => r.a === id)).length, rtWho, rtWhoOpen, rtScope === "fr" ? "mine" : rtScope, "data-rtwho") }) : ""}
     <div class="mw-list" id="rtList">${ratingRows(s)}</div></div>`;
 }
 const arMinFold = (attr = "data-armin", cur = arMin) => `<div class="wl-frow">${libSeg(attr, [[0, "Any score"], [.1, "Rated"], [4, "★ 4+"], [4.5, "★ 4.5+"]], cur)}</div>`;
