@@ -49,7 +49,7 @@ async function run() { const b = await chromium.launch(); const ctx = await b.ne
   await p.click('[data-mwv=list]'); await p.waitForTimeout(400); await ok('back to wall', await cnt('#mwCard') === 1);
   // LIBRARY: watchlist
   await tab('lists'); await shot('l-wl'); await over('watchlist');
-  await ok('watchlist rows', await cnt('[data-tab=lists] .wl-ar') > 0); await ok('watchlist dates', await cnt('[data-tab=lists] .wl-ar .mw-d') > 0);
+  await ok('watchlist rows', await cnt('[data-tab=lists] .wl-ar') > 0); await ok('watchlist has no date column', await cnt('[data-tab=lists] .wl-ar .mw-d') === 0);
   await p.click('[data-wlfo]'); await p.waitForTimeout(300); await ok('filter opens', await cnt('[data-f4]') === 1);
   await p.click('[data-nb="1"]'); await p.waitForTimeout(300); await ok('filter count shows', /Filter · 1/.test(await p.locator('[data-wlfo]').innerText())); await p.click('[data-nb="0"]'); await p.waitForTimeout(300);
   await p.click('[data-tab=lists] .wl-ar >> nth=0'); await sheet('l-wl-title');
