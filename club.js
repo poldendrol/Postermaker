@@ -1350,7 +1350,7 @@ function soonHtml(s) {
       <span class="wl-rb">${sawIt(s, m) ? `<i class="row-ok">✓ seen</i>` : mine ? `<i class="row-ok">On your list</i>` : ""}</span></span></button>`; }).join("")}</div>`;
 }
 // ---------- Popular: this week's most popular films (TMDB trending), with who in the club wants or saw them ----------
-let popGenFor = null, popList = null, popBusy = false, popType = "movie", popSort = "pop";
+let popGenFor = null, popList = null, popBusy = false, popType = "movie", popSort = "pop", popWhen = LS.get("marqueePopWhen", "now") === "soon" ? "soon" : "now"; // v254: Coming soon is a filter inside Popular
 async function loadPop() {
   if (popBusy) return; popBusy = true;
   try {
@@ -2090,6 +2090,7 @@ function bindWl(s, cands) {
   cineEl.querySelectorAll("[data-cnv]").forEach(x => x.onclick = () => { cinePane = x.dataset.cnv; render(); });
   view.querySelectorAll("[data-mwv]").forEach(x => x.onclick = () => { mwPane = x.dataset.mwv; render(); });
   view.querySelectorAll("[data-pops]").forEach(x => x.onclick = () => { popSort = x.dataset.pops; render(); });
+  view.querySelectorAll("[data-popw]").forEach(x => x.onclick = () => { popWhen = x.dataset.popw; LS.set("marqueePopWhen", popWhen); render(); });
   view.querySelectorAll("[data-popt]").forEach(x => x.onclick = () => { if (popType === x.dataset.popt) return; popType = x.dataset.popt; popList = null; render(); });
   view.querySelectorAll("[data-rtv]").forEach(x => x.onclick = () => { rtPane = x.dataset.rtv; LS.set("marqueeRtPane", rtPane); render(); });
   view.querySelectorAll("[data-cpv]").forEach(x => x.onclick = () => { clubPane = x.dataset.cpv; LS.set("marqueeClubPane", clubPane); render(); });
@@ -2328,7 +2329,7 @@ const TOUR = [
   { tab: "lists", a: '[data-lsv="arch"]', t: "Everything the club ever watched, with everyone's score." },
   { tab: "weekly", a: '[data-rtv="pop"]', t: "See the most popular movies at the moment." },
   { tab: "weekly", a: '[data-rtv="gent"]', t: "See what is playing in Ghent at the moment." },
-  { tab: "weekly", a: '[data-rtv="soon"]', t: "See which films are coming to the cinema, by release date." },
+  { tab: "weekly", a: '[data-popw="soon"]', t: "Tap Coming soon to see which films are coming to the cinema, by release date." },
   { a: "#cbFind, #cbFab", t: "Add a movie or series to your watchlist here, or log one you just watched." },
   { a: '#cbSet, .nav-pc[data-view="settings"]', t: "Already have a watchlist on IMDb or Letterboxd? Upload it here in Settings, under Watching." },
 ];
@@ -2395,8 +2396,8 @@ function renderClub() {
       <input type="file" id="wlFile" accept=".csv,.zip,text/csv,application/zip" hidden>
       ${lsPane === "arch" ? archiveCard(s) : wlCard(s, cands, lsPane)}</div>`; })()}
     </div><div class="ccol c2"><h2 class="col-title">Explore</h2>
-    <div class="fr-card" data-tab="weekly">${pulpPick([["pop", "This week", "Popular"], ["gent", ghentList ? `${ghentList.length} film${ghentList.length === 1 ? "" : "s"}` : "Cinemas", "In Ghent"], ["soon", soonList ? `${soonList.l.filter(f => f.d > iso(new Date())).length} films` : "Upcoming", "Coming soon"]], rtPane, "data-rtv", true)}
-      ${rtPane === "gent" ? ghentHtml(s) : rtPane === "soon" ? soonHtml(s) : popHtml(s)}</div>
+    <div class="fr-card" data-tab="weekly">${(() => { if (rtPane === "soon") { rtPane = "pop"; popWhen = "soon"; } return ""; })()}${pulpPick([["pop", popWhen === "soon" ? "Coming soon" : "This week", "Popular"], ["gent", ghentList ? `${ghentList.length} film${ghentList.length === 1 ? "" : "s"}` : "Cinemas", "In Ghent"]], rtPane, "data-rtv")}
+      ${rtPane === "gent" ? ghentHtml(s) : `<div class="wl-filt pop-when"><div class="wl-frow"><div class="seg"><button class="${popWhen === "now" ? "on" : ""}" data-popw="now">🔥 This week</button><button class="${popWhen === "soon" ? "on" : ""}" data-popw="soon">📅 Coming soon</button></div></div></div>${popWhen === "soon" ? soonHtml(s) : popHtml(s)}`}</div>
     </div>
 
 

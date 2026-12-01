@@ -1221,6 +1221,15 @@ img.prov.mine { opacity: 1; box-shadow: 0 0 0 2px #1e9e4a; }
 #clubView .wl-pick .pulp-head .bang { font-size: clamp(14px, 4vw, 22px); line-height: 1; margin-top: auto; padding-top: 4px; }
 @media (min-width: 1100px) { #clubView .wl-pick { grid-template-columns: repeat(3, minmax(0, 114px)); } #clubView .wl-pick .pulp-head { height: 80px; } #clubView .wl-pick .pulp-head .bang { font-size: clamp(14px, 1.2vw, 19px); } #clubView .wl-pick .pulp-head .bang.long { font-size: clamp(13px, 1.12vw, 17px); } }
 
+body[data-view=club] header { display: none; } /* the old "Marquee, Instagram posts" page header showed above the club at mid widths */
+.pop-when { margin-bottom: 6px; }
+/* Two-tab banners (Club, Library since v253/v254): two equal tiles across the full width, bigger labels. */
+#clubView .wl-pick:not(.three) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+#clubView .wl-pick:not(.three) .pulp-head { min-height: 78px; padding: 9px 10px 11px; }
+#clubView .wl-pick:not(.three) .pulp-head .bang { font-size: clamp(22px, 7vw, 32px); }
+#clubView .wl-pick:not(.three) .pulp-head .chapter { font-size: 11px; padding: 4px 7px; }
+@media (min-width: 1100px) { #clubView .wl-pick:not(.three) { grid-template-columns: repeat(2, minmax(0, 1fr)); } #clubView .wl-pick:not(.three) .pulp-head { height: auto; min-height: 92px; } #clubView .wl-pick:not(.three) .pulp-head .bang, #clubView .wl-pick:not(.three) .pulp-head .bang.long { font-size: clamp(18px, 1.6vw, 25px); } }
+
 /* Dark mode: deep black, posters that glow a little, comic yellow for headings. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .mw-i img, :root:not([data-theme="light"]) .wl-row img, :root:not([data-theme="light"]) .ts-head img { box-shadow: 0 0 0 1px rgba(255,255,255,.06), 0 6px 22px rgba(255,212,0,.08), 0 4px 14px rgba(0,0,0,.6); }
