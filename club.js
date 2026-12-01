@@ -944,10 +944,13 @@ async function loadGhent() {
 }
 // v257: Cinema has two tabs. Now playing = the overview of well-rated films in Ghent (was Explore › In Ghent); Schedule = the week strip with times.
 let cnPane = LS.get("marqueeCnPane", "day") === "now" ? "now" : "day";
+// v299: a friend as a letter in a ring that fills up with their score (like the TMDB ring). Wants = dashed ring, seen without score = ✓.
+const frRing = (s, id, sc, kind) => { const n = id === me.id ? "You" : s.members.get(id)?.name || "?", c = id === me.id ? "#ffd400" : frCol(s, id), L = (id === me.id ? me.name || "Y" : n).slice(0, 1).toUpperCase();
+  return `<span class="fr-ring${kind === "want" ? " want" : sc ? "" : " nos"}" style="--c:${c};--p:${sc ? Math.round(sc / 5 * 100) : 0}" title="${esc(n)}${sc ? " · ★ " + sc10(sc) : kind === "want" ? " wants to watch it" : " saw it"}" aria-label="${esc(n)}${sc ? " ★ " + sc10(sc) : kind === "want" ? " wants it" : " saw it"}"><span class="fr-av"><b>${esc(L)}</b></span><small>${sc ? sc10(sc) : kind === "want" ? "want" : "✓"}</small></span>`; };
 const cnChips = (s, m) => { const it = m ? archiveItems(s).find(x => x.k === key(m)) : null, sawFr = it ? [...it.ppl.entries()].filter(([id]) => id !== me.id).sort((a, b) => (b[1].s || 0) - (a[1].s || 0)) : [];
   const wantFr = m ? [...(s.wl.get(key(m))?.adders.keys() || [])].filter(id => id !== me.id && s.members.has(id) && !it?.ppl.has(id)) : [];
   const av = sawFr.map(([, x]) => x.s).filter(Boolean);
-  return { avg: av.length ? av.reduce((a, b) => a + b, 0) / av.length : 0, html: [...wantFr.map(id => `<span class="mw-p" style="--c:${frCol(s, id)}">👀 ${esc(s.members.get(id)?.name || "?")}</span>`), ...sawFr.map(([id, x]) => `<span class="mw-p" style="--c:${frCol(s, id)}">${esc(s.members.get(id)?.name || x.name || "?")}${x.s ? " " + starStr(x.s) : " ✓"}</span>`)].join("") }; };
+  return { avg: av.length ? av.reduce((a, b) => a + b, 0) / av.length : 0, html: [...sawFr.map(([id, x]) => frRing(s, id, x.s)), ...wantFr.map(id => frRing(s, id, 0, "want"))].join("") }; };
 const cnScore = (avg, r) => `<div class="ar-avg">${avg ? `<b>★ ${sc10(avg)}</b><small>club</small>` : r ? `${rateRing(r)}<small>TMDB</small>` : "<small>no score</small>"}</div>`;
 const cnCard = (m, t, r, c, seen, mine, extra) => {
   const sc = c.avg ? `<span class="cn-sc club">★ ${sc10(c.avg)} club</span>` : r ? `<span class="cn-sc" style="--c:${rateCol(r)}">★ ${r.toFixed(1)}</span>` : "";
@@ -1114,8 +1117,8 @@ function wlCard(s, cands, wlMode) {
     if (wlMode === "mine") { const r = rateOf(w.m), g = genreOf(w.m), fr = frOf(w).sort((a, b) => (b[1].s || 0) - (a[1].s || 0)), av = frAvg(w);
       const tipBy = [...new Set(s.sugs.filter(x => x.a !== me.id && key(x.m) === key(w.m) && sugTo(s, x).includes(me.id)).map(x => s.members.get(x.a)?.name || x.by))];
       return `<div class="mw-i ar-i wl-ar" data-open="${esc(key(w.m))}">${posterB(s, w.m)}<div class="body"><b>${esc(w.m.n)}${w.m.y ? ` <small>${esc(w.m.y)}</small>` : ""}${isTv(w.m) ? ` <span class="tv-tag">Series</span>` : ""}</b>
-        ${g && g !== "Other" ? `<small class="hint">${esc(g)}</small>` : ""}${comb ? `<div class="mw-ppl">${[...w.adders.keys()].filter(id => s.members.has(id)).sort((a, b) => (b === me.id) - (a === me.id)).map(id => `<span class="mw-p" style="--c:${id === me.id ? "#ffd400" : frCol(s, id)}">👀 ${esc(id === me.id ? "You" : s.members.get(id)?.name || "?")}</span>`).join("")}</div>` : ""}${tipBy.length ? `<div class="mw-ppl"><span class="rec-badge wl-tip">👍 Tip from ${esc(tipBy.join(" & "))}</span></div>` : ""}
-        ${fr.length ? `<div class="mw-ppl">${fr.map(([id, x]) => `<span class="mw-p" style="--c:${frCol(s, id)}">${esc(s.members.get(id)?.name || x.name || "?")}${x.s ? " " + starStr(x.s) : ""}</span>`).join("")}</div>` : `<small class="hint">No friend has seen it yet</small>`}</div>
+        ${g && g !== "Other" ? `<small class="hint">${esc(g)}</small>` : ""}${tipBy.length ? `<div class="mw-ppl"><span class="rec-badge wl-tip">👍 Tip from ${esc(tipBy.join(" & "))}</span></div>` : ""}
+        ${(wants => fr.length || wants.length ? `<div class="mw-ppl">${fr.map(([id, x]) => frRing(s, id, x.s)).join("")}${wants.map(id => frRing(s, id, 0, "want")).join("")}</div>` : `<small class="hint">No friend has seen it yet</small>`)(comb ? [...w.adders.keys()].filter(id => id !== me.id && s.members.has(id) && !fr.some(([f]) => f === id)) : [])}</div>
         <div class="ar-avg">${av ? `<b>★ ${sc10(av)}</b><small>club</small>` : r ? `${rateRing(r)}<small>TMDB</small>` : `<small>no score</small>`}${pv ? `<img class="row-prov${mp.length ? " mine" : ""}" src="${M.IMG}w92${esc(pv.logo)}" alt="${esc(pv.n)}" title="${esc(pv.n)}">` : ""}</div></div>`; }
     return "";
   };
@@ -2492,7 +2495,7 @@ function archiveRows(s) {
   if (!list.length) return arQ || arWho.size || arMin ? `<p class="hint">Nothing in Seen Before matches${arQ ? ` “${esc(arQ)}”` : ""}${arWho.size ? ` for ${esc([...arWho].map(id => id === me.id ? "you" : s.members.get(id)?.name || "?").join(" or "))}` : ""}${arMin ? ` with ${arMin > .1 ? `${arMin}★ or more` : "a score"}` : ""}.</p>` : empty("🎞️", "Nothing watched yet.", "Everything anyone marks as seen shows up here, with everyone's score.");
   return list.map(it => { const ppl = [...it.ppl.entries()].filter(([id]) => !(id === me.id && sawIt(s, it.m))).sort((a, b) => (b[0] === me.id) - (a[0] === me.id) || (b[1].s || 0) - (a[1].s || 0));
     return `<div class="mw-i ar-i" data-open="${esc(key(it.m))}">${posterB(s, it.m)}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${isTv(it.m) ? ` <span class="tv-tag">Series</span>` : ""}</b>
-      <div class="mw-ppl">${ppl.map(([id, x]) => `<span class="mw-p${id === me.id ? " me" : ""}" style="--c:${id === me.id ? "#ffd400" : frCol(s, id)}">${esc(id === me.id ? "You" : s.members.get(id)?.name || x.name || "?")}${x.s ? " " + starStr(x.s) : ""}</span>`).join("")}</div>
+      <div class="mw-ppl">${ppl.map(([id, x]) => frRing(s, id, x.s)).join("")}</div>
       ${it.nr < it.ppl.size ? `<small class="hint">${it.ppl.size} watched · ${it.nr ? `${it.nr} rated` : "no scores yet"}</small>` : ""}</div><div class="ar-avg">${it.avg ? `<b>★ ${sc10(it.avg)}</b><small>club</small>` : `<small>no score</small>`}</div></div>`; }).join("");
 }
 // v282: one toolbar for all three Library tabs: [Search][Filter ▾], then sort + Films/Series on one row, the Filter fold, then extras (friend faces).
@@ -2545,7 +2548,7 @@ function ratingRows(s) {
   if (!rows.length) return rtQ || rtWho.size || rtMin || rtType !== "all" ? `<p class="hint">No ratings match${rtQ ? ` “${esc(rtQ)}”` : ""}.</p>` : empty("⭐", "No ratings yet.", rtScope === "mine" ? "Rate something you watched and it shows up here." : "Ratings from the club show up here.");
   const nm = id => id === me.id ? "You" : s.members.get(id)?.name || "?";
   return rows.map(r => `<div class="mw-i ar-i rt-i" data-open="${esc(key(r.m))}">${posterB(s, r.m)}<div class="body"><b>${esc(r.m.n)}${r.m.y ? ` <small>${esc(r.m.y)}</small>` : ""}${isTv(r.m) ? ` <span class="tv-tag">Series</span>` : ""}</b>
-      <div class="mw-ppl">${r.ppl.filter(p => !(p.a === me.id && sawIt(s, r.m))).sort((x, y) => y.s - x.s).map(p => `<span class="mw-p${p.a === me.id ? " me" : ""}" style="--c:${p.a === me.id ? "#ffd400" : frCol(s, p.a)}">${esc(nm(p.a))} ${starStr(p.s)}</span>`).join("")}</div>
+      <div class="mw-ppl">${r.ppl.filter(p => !(p.a === me.id && sawIt(s, r.m))).sort((x, y) => y.s - x.s).map(p => frRing(s, p.a, p.s)).join("")}</div>
       ${r.x ? `<small class="hint rt-x">“${esc(r.x.slice(0, 90))}${r.x.length > 90 ? "…" : ""}”</small>` : ""}</div>${(a => `<div class="ar-avg"><b>★ ${sc10(a)}</b><small>${r.ppl.length > 1 ? "club" : esc(nm(r.ppl[0].a))}</small></div>`)(r.ppl.reduce((t, p) => t + p.s, 0) / r.ppl.length)}</div>`).join("");
 }
 function ratingsCard(s) {
@@ -2640,12 +2643,14 @@ function myWatchedCard(s) {
     const ppl = [...it.ppl.entries()].sort((a, b) => (b[0] === me.id) - (a[0] === me.id) || (b[1].s || 0) - (a[1].s || 0)), solo = !wall, barMe = sawIt(s, it.m);
     // v297: your score lives in the green bar on the poster (tap it to change), so the chips only show friends, highest score first.
     const chips = ppl.filter(([id]) => !(barMe && id === me.id)).map(([id, w]) => { const lbl = `${esc(nm(id))} ${w.s ? starStr(w.s) : id === me.id ? "rate" : ""}`; if (!lbl.trim()) return "";
-      return id === me.id ? `<button class="mw-p me" data-mwrate="${esc(it.sk)}" title="Change your score">${lbl} <small>✎</small></button>` : `<span class="mw-p" style="--c:${frCol(s, id)}">${lbl}</span>`; }).join("");
+      return id === me.id ? `<button class="mw-p me" data-mwrate="${esc(it.sk)}" title="Change your score">${lbl} <small>✎</small></button>` : frRing(s, id, w.s); }).join("");
     const revs = ppl.filter(([, w]) => w.x).map(([id, w]) => `<small class="hint mw-rev">${solo ? "" : `<b>${esc(nm(id))}</b> `}“${esc(w.x)}”</small>`).join("");
     const rx = s.rx[it.sk], cnt = e => [...(rx?.values() || [])].filter(x => x === e).length, myRx = rx?.get(me.id), talkN = (s.talk[it.sk] || []).length;
     // All reactions always show (the user didn't like them hidden behind ＋).
     const used = e => cnt(e) || myRx === e;
-    const bar = `<div class="mw-rx">${RX.map(e => `<button class="${myRx === e ? "on" : ""}${used(e) ? "" : " unused"}" data-rx="${esc(it.sk)}" data-e="${e}" aria-label="React ${e}">${e}${cnt(e) ? `<i>${cnt(e)}</i>` : ""}</button>`).join("")}<button class="${talkN ? "" : "unused"}" data-rxtalk="${esc(key(it.m))}" aria-label="Reply">💬${talkN ? `<i>${talkN}</i>` : ""}</button></div>`;
+    // v298: no emoji row (too busy). Two buttons: log it (Just watched / Seen it before) and comment. Reactions people already gave show as a small tally.
+    const rxSum = RX.filter(e => cnt(e)).map(e => `${e}${cnt(e) > 1 ? cnt(e) : ""}`).join(" ");
+    const bar = `<div class="mw-acts">${sawIt(s, it.m) ? "" : `<button class="mw-act seen" data-saw="${esc(it.sk)}">✓ Seen it</button>`}<button class="mw-act" data-rxtalk="${esc(key(it.m))}" aria-label="Comment">💬 ${talkN ? `${talkN} comment${talkN === 1 ? "" : "s"}` : "Comment"}</button>${rxSum ? `<span class="mw-rxsum" title="Reactions">${rxSum}</span>` : ""}</div>`;
     const gs = recBy.get(key(it.m)) || [], g0 = gs[0], onList = g0 && (gs.some(g => accAt(s, g, me.id)) || s.wl.get(key(it.m))?.adders.has(me.id));
     const recLine = g0 ? `<div class="mw-ppl"><span class="rec-badge${gs.every(g => g.pv) ? " pv" : ""}">${gs.every(g => g.pv) ? "📨 Sent to you by" : "👍 Tip from"} ${esc(gs.map(g => s.members.get(g.a)?.name || g.by).join(" & "))}</span></div>${it.only ? `<small class="hint">Not logged as watched yet</small>` : ""}` : "";
     const recAct = !g0 || sawAt(s, it.m, me.id) ? "" : onList ? `<div class="fd-act"><i class="row-ok">✓ On your list</i></div>` : `<div class="fd-act"><button class="acc-btn" data-acc="${esc(g0.id)}">＋ Watchlist</button></div>`;

@@ -42,7 +42,7 @@ async function run() { const b = await chromium.launch(); const ctx = await b.ne
   await tab('mine'); await shot('c-wall'); await over('wall');
   await ok('wall tile', await cnt('[data-mwv=list]') === 1); await ok('ratings tile in club', await cnt('[data-mwv=rate]') === 1);
   await ok('archive tile in library', await cnt('[data-lsv=arch]') === 1); await ok('checklists tile in explore', await cnt('[data-rtv=ch]') === 1 && await cnt('[data-lsv=ch]') === 0);
-  await ok('wall rows', await cnt('#mwCard .mw-i') > 0); await ok('wall has no date column', await cnt('#mwCard .mw-d') === 0); await ok('my score sits in the green bar, not as a chip', await cnt('#mwCard .pb .cn-b.ok[data-mwrate]') > 0 && await cnt('#mwCard .mw-p.me') === 0); await ok('wall reactions visible', await cnt('.mw-rx button') > 4);
+  await ok('wall rows', await cnt('#mwCard .mw-i') > 0); await ok('wall has no date column', await cnt('#mwCard .mw-d') === 0); await ok('my score sits in the green bar, not as a chip', await cnt('#mwCard .pb .cn-b.ok[data-mwrate]') > 0 && await cnt('#mwCard .mw-p.me') === 0); await ok('wall has Seen it + Comment instead of emoji row', await cnt('#mwCard .mw-rx') === 0 && await cnt('#mwCard [data-saw].mw-act') > 0 && await cnt('#mwCard .mw-act[data-rxtalk]') > 0); await ok('reaction tally shows', await cnt('#mwCard .mw-rxsum') > 0);
   await p.locator('#mwCard .mw-type').scrollIntoViewIfNeeded().catch(() => {}); await p.locator('#mwCard').screenshot({ path: `${out}-c-wall-type.png` }).catch(() => {}); await ok('wall filter tiles', await cnt('#mwCard .mw-type .pulp-head') >= 2);
   await p.click('[data-mwt=tips]'); await p.waitForTimeout(300); await ok('tips filter rows', await cnt('#mwCard .mw-list .mw-i') > 0); await ok('tips is a switch on top of All', await cnt('[data-mwt=all].on') === 1 && await cnt('[data-mwt=tips].on') === 1); await p.click('[data-mwt=tips]'); await p.waitForTimeout(300); await ok('tips switches off', await cnt('[data-mwt=all].on') === 1 && await cnt('[data-mwt=tips].on') === 0);
   await p.click('#mwCard .mw-list .mw-i >> nth=0'); await sheet('c-wall-title');
@@ -62,7 +62,7 @@ async function run() { const b = await chromium.launch(); const ctx = await b.ne
   // LIBRARY: combined watchlist
   await p.click('[data-wls=mine]'); await p.waitForTimeout(400); const nMine = await cnt('[data-tab=lists] .wl-ar');
   await p.click('[data-wls=club]'); await p.waitForTimeout(400); await shot('l-wl-club'); await over('combined watchlist');
-  await ok('combined has more titles', await cnt('[data-tab=lists] .wl-ar') > nMine); await ok('combined shows who wants it', await cnt('[data-tab=lists] .wl-ar .mw-p') > 0);
+  await ok('combined has more titles', await cnt('[data-tab=lists] .wl-ar') > nMine); await ok('combined shows who wants it', await cnt('[data-tab=lists] .wl-ar .fr-ring.want') > 0);
   await p.click('[data-wls=mine]'); await p.waitForTimeout(400); await ok('back to mine', await cnt('[data-tab=lists] .wl-ar') === nMine);
   // LIBRARY: archive
   await p.click('[data-lsv=arch]'); await p.waitForTimeout(500); await ok('archive opens on shared Mine', await cnt('[data-arsc=mine].on') === 1); await p.click('[data-arsc=all]'); await p.waitForTimeout(400); await shot('l-arch'); await over('archive');

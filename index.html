@@ -1454,6 +1454,22 @@ body[data-view=club] header { display: none; } /* the old "Marquee, Instagram po
 .pb > img, .pb > .ph { width: 100% !important; height: 100% !important; border-radius: 0 !important; box-shadow: none !important; object-fit: cover; display: block; }
 .pb .cn-b { font-size: 10px; padding: 2px 0 3px; letter-spacing: .02em; line-height: 1.1; }
 .find-i .pb { width: 46px; height: 69px; }
+/* v298: Wall card actions: Seen it + Comment instead of an emoji row */
+.mw-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.mw-act { border: 1px solid var(--line, rgba(127,127,127,.3)); background: var(--field); color: var(--fg); border-radius: 99px; padding: 5px 11px; font: 700 12px/1.1 Inter, sans-serif; cursor: pointer; }
+.mw-act.seen { background: #3bb273; border-color: #3bb273; color: #fff; }
+.mw-rxsum { font-size: 12px; color: var(--muted); margin-left: 2px; }
+/* v299: friends as letter rings filled by their score */
+.mw-ppl:has(.fr-ring) { gap: 8px; align-items: flex-start; }
+.fr-ring { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; flex: none; }
+.fr-av { --s: 30px; position: relative; width: var(--s); height: var(--s); border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--c) calc(var(--p) * 1%), rgba(127,127,127,.28) 0); }
+.fr-av::before { content: ""; position: absolute; inset: 3px; border-radius: 50%; background: var(--panel); }
+.fr-av b { position: relative; color: var(--c); font: 400 14px/1 Anton, Impact, sans-serif; }
+.fr-ring small { font-size: 10px; font-weight: 800; color: var(--fg); line-height: 1; }
+.fr-ring.want .fr-av { background: none; border: 2px dashed var(--c); box-sizing: border-box; }
+.fr-ring.want .fr-av::before { display: none; }
+.fr-ring.want small, .fr-ring.nos small { color: var(--muted); font-weight: 700; }
+.fr-ring.nos .fr-av { background: rgba(127,127,127,.28); }
 </style>
 </head>
 <body>
