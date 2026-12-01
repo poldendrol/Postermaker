@@ -946,8 +946,8 @@ async function loadGhent() {
 let cnPane = LS.get("marqueeCnPane", "day") === "now" ? "now" : "day";
 // v299: a friend as a letter in a ring that fills up with their score (like the TMDB ring). Wants = dashed ring, seen without score = ✓.
 const frRing = (s, id, sc, kind) => { const n = id === me.id ? "You" : s.members.get(id)?.name || "?", c = id === me.id ? "#ffd400" : frCol(s, id), L = (id === me.id ? me.name || "Y" : n).slice(0, 1).toUpperCase();
-  return `<span class="fr-ring${kind === "want" ? " want" : sc ? "" : " nos"}" style="--c:${c};--p:${sc ? Math.round(sc / 5 * 100) : 0}" title="${esc(n)}${sc ? " · ★ " + sc10(sc) : kind === "want" ? " wants to watch it" : " saw it"}" aria-label="${esc(n)}${sc ? " ★ " + sc10(sc) : kind === "want" ? " wants it" : " saw it"}"><span class="fr-av"><b>${esc(L)}</b></span><small>${sc ? sc10(sc) : kind === "want" ? "want" : "✓"}</small></span>`; };
-const cnChips = (s, m) => { const it = m ? archiveItems(s).find(x => x.k === key(m)) : null, sawFr = it ? [...it.ppl.entries()].filter(([id]) => id !== me.id).sort((a, b) => (b[1].s || 0) - (a[1].s || 0)) : [];
+  return `<span class="fr-ring${kind === "want" ? " want" : sc ? "" : " nos"}" style="--c:${c};--p:${sc ? Math.round(sc / 5 * 100) : 0}" title="${esc(n)}${sc ? " · ★ " + sc10(sc) : kind === "want" ? " wants to watch it" : " saw it"}" aria-label="${esc(n)}${sc ? " ★ " + sc10(sc) : kind === "want" ? " wants it" : " saw it"}"><span class="fr-av"><b>${esc(L)}</b></span><small>${sc ? sc10(sc) : kind === "want" ? "want" : kind === "rate" ? "rate" : "✓"}</small></span>`; };
+const cnChips = (s, m) => { const it = m ? archiveItems(s).find(x => x.k === key(m)) : null, sawFr = it ? [...it.ppl.entries()].sort((a, b) => (b[0] === me.id) - (a[0] === me.id) || (b[1].s || 0) - (a[1].s || 0)) : [];
   const wantFr = m ? [...(s.wl.get(key(m))?.adders.keys() || [])].filter(id => id !== me.id && s.members.has(id) && !it?.ppl.has(id)) : [];
   const av = sawFr.map(([, x]) => x.s).filter(Boolean);
   return { avg: av.length ? av.reduce((a, b) => a + b, 0) / av.length : 0, html: [...sawFr.map(([id, x]) => frRing(s, id, x.s)), ...wantFr.map(id => frRing(s, id, 0, "want"))].join("") }; };
@@ -1550,7 +1550,7 @@ const posterB = (s, m, size = "w92", noList, rateSk) => { const seen = !!m && sa
   return seen || mine ? `<span class="pb">${poster(m.p, size)}<em class="cn-b ${seen ? "ok" : "list"}"${seen && rateSk ? ` data-mwrate="${esc(rateSk)}" title="Change your score" role="button"` : ""}>${seen ? seenLbl(s, m) + (rateSk ? " ✎" : "") : "Watchlist"}</em></span>` : poster(m?.p, size); };
 // v296: the green bar shows your own score when you rated it ("✓ ★ 4.1").
 const myScore = (s, m) => { const x = sawMap(s, m)?.get(me.id); if (!x?.v) return 0; const srs = x.sr ? Object.values(x.sr).map(Number).filter(v => v > 0) : []; return +x.s || (srs.length ? srs.reduce((a, b) => a + b, 0) / srs.length : 0); };
-const seenLbl = (s, m) => (sc => sc ? `★ ${sc10(sc)}` : "Seen")(myScore(s, m)); // v300: no ✓, just the star and your score
+const seenLbl = () => "Seen"; // v301: the bar only says Seen; your score is your own ring next to your friends'
 const sawIt = (s, m) => { const x = sawMap(s, m)?.get(me.id); return !!x?.v && (!x.m || key(x.m) === key(m)); };
 const listProg = (s, l) => { const n = l.items.filter(m => sawIt(s, m)).length; return { n, total: l.items.length, done: l.items.length > 0 && n === l.items.length }; };
 // Only the club's list maker (whoever started the club, or already has lists) sees the tools; everyone else gets the lists they published.
@@ -2496,7 +2496,7 @@ function archiveRows(s) {
   const list = archiveView(s).filter(it => (arType === "all" || (arType === "tv") === isTv(it.m)) && (!arQ || it.m.n.toLowerCase().includes(arQ)) && (!arWho.size || [...arWho].some(id => it.ppl.has(id))) && (!arMin || [...it.ppl.entries()].some(([id, x]) => (!arWho.size || arWho.has(id)) && (x.s || 0) >= arMin)))
     .sort(arSort === "az" ? (a, b) => a.m.n.localeCompare(b.m.n) : arSort === "avg" && arWho.size === 1 ? ((id => (a, b) => (b.ppl.get(id)?.s || 0) - (a.ppl.get(id)?.s || 0) || b.avg - a.avg || a.m.n.localeCompare(b.m.n))([...arWho][0])) : arSort === "new" ? (a, b) => b.last - a.last || a.m.n.localeCompare(b.m.n) : arSort === "most" ? (a, b) => b.ppl.size - a.ppl.size || b.avg - a.avg || a.m.n.localeCompare(b.m.n) : (a, b) => b.avg - a.avg || b.nr - a.nr || a.m.n.localeCompare(b.m.n));
   if (!list.length) return arQ || arWho.size || arMin ? `<p class="hint">Nothing in Seen Before matches${arQ ? ` “${esc(arQ)}”` : ""}${arWho.size ? ` for ${esc([...arWho].map(id => id === me.id ? "you" : s.members.get(id)?.name || "?").join(" or "))}` : ""}${arMin ? ` with ${arMin > .1 ? `${arMin}★ or more` : "a score"}` : ""}.</p>` : empty("🎞️", "Nothing watched yet.", "Everything anyone marks as seen shows up here, with everyone's score.");
-  return list.map(it => { const ppl = [...it.ppl.entries()].filter(([id]) => !(id === me.id && sawIt(s, it.m))).sort((a, b) => (b[0] === me.id) - (a[0] === me.id) || (b[1].s || 0) - (a[1].s || 0));
+  return list.map(it => { const ppl = [...it.ppl.entries()].sort((a, b) => (b[0] === me.id) - (a[0] === me.id) || (b[1].s || 0) - (a[1].s || 0));
     return `<div class="mw-i ar-i" data-open="${esc(key(it.m))}">${posterB(s, it.m)}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${isTv(it.m) ? ` <span class="tv-tag">Series</span>` : ""}</b>
       <div class="mw-ppl">${ppl.map(([id, x]) => frRing(s, id, x.s)).join("")}</div>
       ${it.nr < it.ppl.size ? `<small class="hint">${it.ppl.size} watched · ${it.nr ? `${it.nr} rated` : "no scores yet"}</small>` : ""}</div><div class="ar-avg">${it.avg ? `<b>★ ${sc10(it.avg)}</b><small>club</small>` : `<small>no score</small>`}</div></div>`; }).join("");
@@ -2551,7 +2551,7 @@ function ratingRows(s) {
   if (!rows.length) return rtQ || rtWho.size || rtMin || rtType !== "all" ? `<p class="hint">No ratings match${rtQ ? ` “${esc(rtQ)}”` : ""}.</p>` : empty("⭐", "No ratings yet.", rtScope === "mine" ? "Rate something you watched and it shows up here." : "Ratings from the club show up here.");
   const nm = id => id === me.id ? "You" : s.members.get(id)?.name || "?";
   return rows.map(r => `<div class="mw-i ar-i rt-i" data-open="${esc(key(r.m))}">${posterB(s, r.m)}<div class="body"><b>${esc(r.m.n)}${r.m.y ? ` <small>${esc(r.m.y)}</small>` : ""}${isTv(r.m) ? ` <span class="tv-tag">Series</span>` : ""}</b>
-      <div class="mw-ppl">${r.ppl.filter(p => !(p.a === me.id && sawIt(s, r.m))).sort((x, y) => y.s - x.s).map(p => frRing(s, p.a, p.s)).join("")}</div>
+      <div class="mw-ppl">${r.ppl.slice().sort((x, y) => (y.a === me.id) - (x.a === me.id) || y.s - x.s).map(p => frRing(s, p.a, p.s)).join("")}</div>
       ${r.x ? `<small class="hint rt-x">“${esc(r.x.slice(0, 90))}${r.x.length > 90 ? "…" : ""}”</small>` : ""}</div>${(a => `<div class="ar-avg"><b>★ ${sc10(a)}</b><small>${r.ppl.length > 1 ? "club" : esc(nm(r.ppl[0].a))}</small></div>`)(r.ppl.reduce((t, p) => t + p.s, 0) / r.ppl.length)}</div>`).join("");
 }
 function ratingsCard(s) {
@@ -2645,14 +2645,14 @@ function myWatchedCard(s) {
     if (wall) for (const [id, x] of sawMap(s, it.m)) if (!it.ppl.has(id) && x.v && (!x.m || key(x.m) === key(it.m)) && (x.s || id === me.id)) it.ppl.set(id, { s: x.s, x: x.x });
     const ppl = [...it.ppl.entries()].sort((a, b) => (b[0] === me.id) - (a[0] === me.id) || (b[1].s || 0) - (a[1].s || 0)), solo = !wall, barMe = sawIt(s, it.m);
     // v297: your score lives in the green bar on the poster (tap it to change), so the chips only show friends, highest score first.
-    const chips = ppl.filter(([id]) => !(barMe && id === me.id)).map(([id, w]) => { const lbl = `${esc(nm(id))} ${w.s ? starStr(w.s) : id === me.id ? "rate" : ""}`; if (!lbl.trim()) return "";
-      return id === me.id ? `<button class="mw-p me" data-mwrate="${esc(it.sk)}" title="Change your score">${lbl} <small>✎</small></button>` : frRing(s, id, w.s); }).join("");
+    const chips = ppl.map(([id, w]) => { const lbl = `${esc(nm(id))} ${w.s ? starStr(w.s) : id === me.id ? "rate" : ""}`; if (!lbl.trim()) return "";
+      return id === me.id ? `<button class="fr-btn" data-mwrate="${esc(it.sk)}" title="${w.s ? "Change your score" : "Rate it"}">${frRing(s, id, w.s, w.s ? "" : "rate")}</button>` : frRing(s, id, w.s); }).join("");
     const revs = ppl.filter(([, w]) => w.x).map(([id, w]) => `<small class="hint mw-rev">${solo ? "" : `<b>${esc(nm(id))}</b> `}“${esc(w.x)}”</small>`).join("");
     const rx = s.rx[it.sk], cnt = e => [...(rx?.values() || [])].filter(x => x === e).length, myRx = rx?.get(me.id), talkN = (s.talk[it.sk] || []).length;
     // All reactions always show (the user didn't like them hidden behind ＋).
     const used = e => cnt(e) || myRx === e;
     // v298: no emoji row (too busy). Two buttons: log it (Just watched / Seen it before) and comment. Reactions people already gave show as a small tally.
-    const bar = `<div class="mw-acts">${sawIt(s, it.m) ? "" : `<button class="mw-act" data-sawold="${esc(it.sk)}" title="Mark as seen and rate it"><span>👀</span>Seen</button>`}<button class="mw-act" data-rxtip="${esc(key(it.m))}" title="Recommend it to friends"><span>👍</span>Tip</button><button class="mw-act" data-rxtalk="${esc(key(it.m))}" aria-label="Comment"><span>💬</span>${talkN ? talkN : "Comment"}</button></div>`;
+    const bar = `<div class="mw-acts"><button class="mw-act" data-rxtip="${esc(key(it.m))}" title="Recommend it to friends"><span>👍</span>Tip</button><button class="mw-act" data-rxtalk="${esc(key(it.m))}" aria-label="Comment"><span>💬</span>${talkN ? talkN : "Comment"}</button></div>`;
     const gs = recBy.get(key(it.m)) || [], g0 = gs[0], onList = g0 && (gs.some(g => accAt(s, g, me.id)) || s.wl.get(key(it.m))?.adders.has(me.id));
     const recLine = g0 ? `<div class="mw-ppl"><span class="rec-badge${gs.every(g => g.pv) ? " pv" : ""}">${gs.every(g => g.pv) ? "📨 Sent to you by" : "👍 Tip from"} ${esc(gs.map(g => s.members.get(g.a)?.name || g.by).join(" & "))}</span></div>${it.only ? `<small class="hint">Not logged as watched yet</small>` : ""}` : "";
     const recAct = !g0 || sawAt(s, it.m, me.id) ? "" : onList ? `<div class="fd-act"><i class="row-ok">✓ On your list</i></div>` : `<div class="fd-act"><button class="acc-btn" data-acc="${esc(g0.id)}">＋ Watchlist</button></div>`;
