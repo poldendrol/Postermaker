@@ -1389,6 +1389,19 @@ body[data-view=club] header { display: none; } /* the old "Marquee, Instagram po
 #clubView .wl-pick.one .pulp-head.on { transform: rotate(-.6deg); }
 /* v266: filter pills never push the page sideways on narrow phones or with wider fallback fonts */
 .seg { max-width: 100%; flex-wrap: wrap; border-radius: 18px; }
+/* v268: archive filters: the club as a row of faces */
+.ar-avs { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 10px 0 2px; }
+.ar-av { width: 36px; height: 36px; padding: 0; border-radius: 50%; border: 2px solid var(--c, #888); background: color-mix(in srgb, var(--c, #888) 14%, transparent); color: var(--fg); font: 800 12px/1 inherit; font-family: inherit; display: grid; place-items: center; cursor: pointer; transition: transform .12s; }
+.ar-av:active { transform: scale(.92); }
+.ar-av.on { background: var(--c); color: #111; box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--c); }
+.ar-av.all { width: auto; height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--field); color: var(--muted); font-size: 13px; font-weight: 700; }
+.ar-av.all.on { background: var(--fg); color: var(--bg); border-color: var(--fg); box-shadow: none; }
+.ar-whohint { margin: 6px 0 0; }
+.wl-filt .wl-frow .seg button { padding: 5px 9px; }
+.wl-filt .wl-frow .wl-fbtn { margin-left: auto; }
+#arCard .wl-tools, #wlCard .wl-tools { display: flex; align-items: center; gap: 8px; }
+#arCard .wl-tools .wlQ, #wlCard .wl-tools .wlQ { flex: 1; min-width: 0; margin: 0; }
+#arCard .wl-tools .wl-fbtn, #wlCard .wl-tools .wl-fbtn { flex: none; align-self: stretch; padding: 0 14px; }
 </style>
 </head>
 <body>
