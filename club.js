@@ -2461,9 +2461,10 @@ function archiveItems(s) {
 // Unrated imports and unrated "seen before" titles stay out of it (they still count elsewhere, e.g. who has seen a title).
 function archiveView(s) {
   if (s._archV) return s._archV;
-  const out = [];
+  // v283: the Archive holds only what was logged on the Wall (no imports, no "seen it before", no rating-only entries).
+  const out = [], onWall = new Map([...s.members.keys()].map(id => [id, new Set(myWatched(s, id).map(w => key(w.m)))]));
   for (const it of archiveItems(s)) {
-    const ppl = new Map([...it.ppl].filter(([, x]) => x.s > 0 || (!x.old && !x.imp))); if (!ppl.size) continue;
+    const ppl = new Map([...it.ppl].filter(([id]) => onWall.get(id)?.has(it.k))); if (!ppl.size) continue;
     const sc = [...ppl.values()].map(x => x.s).filter(Boolean);
     out.push({ ...it, ppl, avg: sc.length ? sc.reduce((a, b) => a + b, 0) / sc.length : 0, nr: sc.length });
   }
@@ -2472,7 +2473,7 @@ function archiveView(s) {
 function archiveRows(s) {
   const list = archiveView(s).filter(it => (arType === "all" || (arType === "tv") === isTv(it.m)) && (!arQ || it.m.n.toLowerCase().includes(arQ)) && (!arWho.size || [...arWho].some(id => it.ppl.has(id))) && (!arMin || [...it.ppl.entries()].some(([id, x]) => (!arWho.size || arWho.has(id)) && (x.s || 0) >= arMin)))
     .sort(arSort === "az" ? (a, b) => a.m.n.localeCompare(b.m.n) : arSort === "avg" && arWho.size === 1 ? ((id => (a, b) => (b.ppl.get(id)?.s || 0) - (a.ppl.get(id)?.s || 0) || b.avg - a.avg || a.m.n.localeCompare(b.m.n))([...arWho][0])) : arSort === "new" ? (a, b) => b.last - a.last || a.m.n.localeCompare(b.m.n) : arSort === "most" ? (a, b) => b.ppl.size - a.ppl.size || b.avg - a.avg || a.m.n.localeCompare(b.m.n) : (a, b) => b.avg - a.avg || b.nr - a.nr || a.m.n.localeCompare(b.m.n));
-  if (!list.length) return arQ || arWho.size || arMin ? `<p class="hint">Nothing in the archive matches${arQ ? ` “${esc(arQ)}”` : ""}${arWho.size ? ` for ${esc([...arWho].map(id => id === me.id ? "you" : s.members.get(id)?.name || "?").join(" or "))}` : ""}${arMin ? ` with ${arMin > .1 ? `${arMin}★ or more` : "a score"}` : ""}.</p>` : empty("🎞️", "Nothing watched yet.", "Everything anyone in the club logs or imports shows up here, with everyone's score.");
+  if (!list.length) return arQ || arWho.size || arMin ? `<p class="hint">Nothing in the archive matches${arQ ? ` “${esc(arQ)}”` : ""}${arWho.size ? ` for ${esc([...arWho].map(id => id === me.id ? "you" : s.members.get(id)?.name || "?").join(" or "))}` : ""}${arMin ? ` with ${arMin > .1 ? `${arMin}★ or more` : "a score"}` : ""}.</p>` : empty("🎞️", "Nothing watched yet.", "Everything logged on the Wall ends up here, with everyone's score.");
   return list.map(it => { const ppl = [...it.ppl.entries()].sort((a, b) => (b[0] === me.id) - (a[0] === me.id) || (b[1].s || 0) - (a[1].s || 0));
     return `<div class="mw-i ar-i" data-open="${esc(key(it.m))}">${poster(it.m.p, "w92")}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${isTv(it.m) ? ` <span class="tv-tag">Series</span>` : ""}</b>
       <div class="mw-ppl">${ppl.map(([id, x]) => `<span class="mw-p${id === me.id ? " me" : ""}" style="--c:${id === me.id ? "#ffd400" : frCol(s, id)}">${esc(id === me.id ? "You" : s.members.get(id)?.name || x.name || "?")}${x.s ? " " + starStr(x.s) : ""}</span>`).join("")}</div>

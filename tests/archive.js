@@ -1,4 +1,4 @@
-// Archive check (also: the owner's imported scores are removed once, seen kept; Newest order keeps original watch dates; imports without a diary date sink): everything on the Wall and everything rated shows in the Club archive, with the same score; unrated imports/seen-before stay out.
+// Archive check (also: the owner's imported scores are removed once, seen kept; Newest order keeps original watch dates; imports without a diary date sink): everything on the Wall shows in the archive with the same score; imports and seen-before stay out (v283).
 const { chromium } = require('playwright');
 (async () => { const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message + ' @ ' + String(e.stack || '').split('\n').slice(1, 4).join(' | ')));
   await p.route(/gstatic\.com|googleapis\.com|firebaseio\.com/, r => r.abort()); // never touch the real Firebase from tests
@@ -30,7 +30,7 @@ const { chromium } = require('playwright');
   if (names.includes('Unrated Old') || names.includes('Unrated Import')) res.probs.push('unrated import/seen-before shows in archive');
   if (!names.includes('Logged No Score')) res.probs.push('logged but unrated title missing');
   if (!res.cow || !res.cow.v || res.cow.s !== 4) res.probs.push('imported score not restored: ' + JSON.stringify(res.cow));
-  if (res.order.indexOf('Coward') !== res.order.length - 1) res.probs.push('undated import is not at the bottom of Newest: ' + res.order.join(', '));
+  if (names.includes('Coward')) res.probs.push('v283: a rated import must not show in the archive (wall logs only)');
   if (res.rh.filter(x => x.startsWith('Heat:')).length !== 1 || !res.rh.some(x => x.startsWith('Heat:4.5|'))) res.probs.push('ratings history should show Heat once with the new 4.5: ' + res.rh.join(', '));
   if (new Set(res.rg).size !== res.rg.length) res.probs.push('ratings groups repeat a title: ' + res.rg.join(', '));
   if (new Set(res.rh.map(x => x.replace(/:[\d.]+\|/, '|'))).size !== res.rh.length) res.probs.push('ratings history has double entries: ' + res.rh.join(', '));
