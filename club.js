@@ -1393,7 +1393,7 @@ function popHtml(s) {
   const tile = (w, rank) => { const r = rateOf(w.m), g = genreOf(w.m), saw = sawIt(s, w.m), mine = w.adders.has(me.id), n = w.adders.size;
     return `<button class="wl-row pop-row" data-open="${esc(key(w.m))}" aria-label="${esc(w.m.n)}"><span class="pop-rk">${rank}</span>${poster(w.m.p, "w92")}<span class="body"><b>${esc(w.m.n)}${w.m.y ? ` <small>${esc(w.m.y)}</small>` : ""}</b>
       <small class="hint">${[isTv(w.m) ? "Series" : "", g && g !== "Other" ? g : "", n && !mine ? `${n} want it` : ""].filter(Boolean).map(esc).join(" · ")}</small>
-      <span class="wl-rb">${r ? rateRing(r) : ""}${saw ? `<i class="row-ok">✓ seen</i>` : mine ? `<i class="row-ok">On your list</i>` : ""}</span></span></button>`; };
+      ${saw ? `<i class="row-ok">✓ seen</i>` : mine ? `<i class="row-ok">On your list</i>` : ""}</span><span class="ar-avg">${r ? `${rateRing(r)}<small>TMDB</small>` : ""}</span></button>`; };
   if (!popList) { loadPop(); return `<p class="hint">Loading what's popular this week…</p>`; }
   if (!popList.length) return `<p class="hint">Couldn't load the popular list. Check your connection.</p>`;
   const sg = (attr, opts, cur) => `<div class="seg">${opts.map(([k, l]) => `<button class="${k === cur ? "on" : ""}" ${attr}="${k}">${l}</button>`).join("")}</div>`;
@@ -2420,7 +2420,7 @@ function renderClub() {
       ${mwPane === "ch" ? `<div id="listsView"></div>` : `${chalBar(s)}${forYouCard(s, "tips")}${myWatchedCard(s)}`}</div>`; })()}
     </div><div class="ccol c1"><h2 class="col-title">Library</h2>
     ${(() => { if (lsPane === "club") lsPane = "arch"; if (lsPane === "old") { lsPane = "arch"; arWho = new Set([me.id]); } /* v253: Seen before = your own chip in the archive */ const na = archiveItems(s).length; // v249: the Club watchlist tab became the Club archive (its data stays)
-      return `<div class="fr-card" data-tab="lists">${pulpPick([["mine", `${myWlCount(s)} to watch`, "Personal watchlist"], ["arch", `${na} title${na === 1 ? "" : "s"}`, "Club archive"]], lsPane, "data-lsv")}
+      return `<div class="fr-card" data-tab="lists">${pulpPick([["mine", `${myWlCount(s)} to watch`, "Watchlist"], ["arch", `${na} title${na === 1 ? "" : "s"}`, "Club archive"]], lsPane, "data-lsv")}
       <input type="file" id="wlFile" accept=".csv,.zip,text/csv,application/zip" hidden>
       ${lsPane === "arch" ? archiveCard(s) : wlCard(s, cands, lsPane)}</div>`; })()}
     </div><div class="ccol c2"><h2 class="col-title">Explore</h2>
