@@ -48,6 +48,7 @@ async function run() { const b = await chromium.launch(); const ctx = await b.ne
   await ok('archive rows', await cnt('[data-tab=mine] .ar-i') > 0); await ok('wall hidden in archive', await cnt('#mwCard') === 0);
   const n0 = await cnt('[data-tab=mine] .ar-i'); await p.click('[data-arfo]'); await p.waitForTimeout(300); await p.click('[data-armin="4"]').catch(() => bad.push('archive score chip')); await p.waitForTimeout(300); await ok('archive 4+ filter narrows', await cnt('[data-tab=mine] .ar-i') <= n0);
   await p.click('[data-armin="0"]').catch(() => {}); await ok('faces hidden by default', await cnt('.ar-av:not(.all)') === 0); await p.click('[data-arwho=""]'); await p.waitForTimeout(300); await p.click('[data-arwho]:not([data-arwho=""]) >> nth=1').catch(() => bad.push('archive face')); await p.waitForTimeout(300); await ok('face filter hint', await cnt('.ar-whohint') === 1); await p.click('[data-arwho=""]'); await p.click('[data-tab=mine] .ar-i >> nth=0'); await sheet('c-arch-title');
+  await p.click('[data-arsc=mine]'); await p.waitForTimeout(300); await ok('archive mine', await cnt('[data-tab=mine] .ar-i') > 0 && await cnt('[data-arsc=mine].on') === 1); await p.click('[data-arsc=all]'); await p.waitForTimeout(300);
   await p.click('[data-mwv=list]'); await p.waitForTimeout(400); await ok('back to wall', await cnt('#mwCard') === 1);
   // LIBRARY: watchlist
   await tab('lists'); await shot('l-wl'); await over('watchlist');
