@@ -926,15 +926,17 @@ const cnChips = (s, m) => { const it = m ? archiveItems(s).find(x => x.k === key
   const av = sawFr.map(([, x]) => x.s).filter(Boolean);
   return { avg: av.length ? av.reduce((a, b) => a + b, 0) / av.length : 0, html: [...wantFr.map(id => `<span class="mw-p" style="--c:${frCol(s, id)}">👀 ${esc(s.members.get(id)?.name || "?")}</span>`), ...sawFr.map(([id, x]) => `<span class="mw-p" style="--c:${frCol(s, id)}">${esc(s.members.get(id)?.name || x.name || "?")}${x.s ? " " + starStr(x.s) : " ✓"}</span>`)].join("") }; };
 const cnScore = (avg, r) => `<div class="ar-avg">${avg ? `<b>★ ${sc10(avg)}</b><small>club</small>` : r ? `${rateRing(r)}<small>TMDB</small>` : "<small>no score</small>"}</div>`;
+const cnCard = (m, t, r, c, seen, mine, extra) => {
+  const sc = c.avg ? `<span class="cn-sc club">★ ${sc10(c.avg)} club</span>` : r ? `<span class="cn-sc" style="--c:${rateCol(r)}">★ ${r.toFixed(1)}</span>` : "";
+  const badge = seen ? `<em class="cn-b ok">✓ Seen</em>` : mine ? `<em class="cn-b list">On your list</em>` : "";
+  return `<div class="cn-card${seen ? " seen" : ""}"${m ? ` data-open="${esc(key(m))}"` : ""}><div class="cn-pic">${poster(m?.p, "w342")}${sc}${badge}</div><b class="cn-n">${esc(m?.n || t)}</b>${c.html ? `<div class="cn-ppl">${c.html}</div>` : ""}${extra}</div>`; };
 function ghentHtml(s) {
   if (!ghentList) { if (cine) setTimeout(loadGhent, 0); return `<p class="hint">Checking what's playing in Ghent…</p>`; }
   if (!ghentList.length) return empty("🎬", "Nothing well-rated playing.", "Check the Schedule tab for everything that's on.");
   const today = iso(new Date());
-  return `<p class="hint">Well-rated films playing in Ghent in the next two weeks, best first. Tap one for details.</p><div class="mw-list cn-list">${ghentList.map(g => { const m = g.m, saw = sawIt(s, m), mine = s.wl.get(key(m))?.adders.has(me.id), c = cnChips(s, m);
+  return `<p class="hint">Well-rated films playing in Ghent in the next two weeks, best first. Tap one for details.</p><div class="cn-grid">${ghentList.map(g => { const m = g.m, c = cnChips(s, m);
     const cs = [...new Set(g.l.map(x => x.c))], nx = g.l.filter(x => x.d).sort((a, b) => (a.d + a.h).localeCompare(b.d + b.h))[0];
-    const badge = saw ? `<span class="rec-badge cn-ok">✓ You've seen it</span>` : mine ? `<span class="rec-badge wl-tip">On your list</span>` : "";
-    return `<div class="mw-i ar-i cn-row${saw ? " seen" : ""}" data-open="${esc(key(m))}">${poster(m.p, "w92")}<div class="body"><b>${esc(m.n)}${m.y ? ` <small>${esc(m.y)}</small>` : ""}</b>
-      <small class="hint">${esc(cs.join(", "))}${nx ? ` · next ${esc(nx.d === today ? "today" : fmtDay(nx.d, "wd"))} ${esc(nx.h)}` : ""}</small>${badge || c.html ? `<div class="mw-ppl">${badge}${c.html}</div>` : ""}</div>${cnScore(c.avg, g.r)}</div>`; }).join("")}</div>`;
+    return cnCard(m, m.n, g.r, c, sawIt(s, m), !!s.wl.get(key(m))?.adders.has(me.id), `<small class="cn-nx">${esc(cs.join(", "))}${nx ? `<br>Next: ${esc(nx.d === today ? "today" : fmtDay(nx.d, "wd"))} ${esc(nx.h)}` : ""}</small>`); }).join("")}</div>`;
 }
 let calAll = LS.get("marqueeCalAll2", true); // false: the cinema calendar shows outings and Kinepolis releases only
 function cineHtml(dayIso) {
@@ -1060,21 +1062,18 @@ function cineDayHtml(s) {
   const onWl = m => !!m && !!s.wl.get(key(m))?.adders.has(me.id), want = m => m ? [...(s.wl.get(key(m))?.adders.entries() || [])].filter(([id]) => id !== me.id).map(([, n]) => n) : [];
   const films = filmsOn(cineSel).map(f => { const m = f.g?.m, seen = !!m && sawIt(s, m), fr = want(m); return { ...f, m, seen, mine: onWl(m), fr, pick: !seen && (onWl(m) || fr.length > 0) }; })
     .sort((a, b) => (b.mine - a.mine) || (b.fr.length - a.fr.length) || ((b.g?.r || 0) - (a.g?.r || 0)) || a.t.localeCompare(b.t));
-  // v257: one compact row per film (archive style): friends who want it or saw it as chips, times per cinema, score on the right.
+  // Poster cards (the look from before v257): score on the poster, friends below the title, times per cinema.
   const card = f => { const m = f.m, r = f.g?.r || 0, c = cnChips(s, m);
     const times = [...f.cs.entries()].map(([c, x]) => `<div class="cn-cl"><small>${esc(c)}</small><span>${x.h.length ? x.h.sort().map(h => `<a class="cn-t${cineSel === today && h < nowHm ? " past" : ""}" href="${esc(x.u || f.u)}" target="_blank" rel="noopener">${esc(h)}</a>`).join("") : `<a class="cn-t" href="${esc(x.u || f.u)}" target="_blank" rel="noopener">${f.kp ? "Opens · times ↗" : "Times ↗"}</a>`}</span></div>`).join("");
-    const chips = c.html;
-    const badge = f.seen ? `<span class="rec-badge cn-ok">✓ You've seen it</span>` : f.mine ? `<span class="rec-badge wl-tip">On your list</span>` : "";
-    return `<div class="mw-i ar-i cn-row${f.seen ? " seen" : ""}"${m ? ` data-open="${esc(key(m))}"` : ""}>${poster(m?.p, "w92")}<div class="body"><b>${esc(m?.n || f.t)}${m?.y ? ` <small>${esc(m.y)}</small>` : ""}</b>
-      ${badge || chips ? `<div class="mw-ppl">${badge}${chips}</div>` : ""}<div class="cn-times">${times}</div></div>${cnScore(c.avg, r)}</div>`; };
+    return cnCard(m, f.t, r, c, f.seen, f.mine, `<div class="cn-times">${times}</div>`); };
   const picks = films.filter(f => f.pick), rest = films.filter(f => !f.pick);
   const body = !cine && !kp.length ? `<p class="hint">Loading what's on in Ghent…</p>`
     : !films.length ? empty("🎬", "Dark screens.", cineWhen === "all" ? "No screenings listed for this day. Try another day." : "Nothing at that time of day. Try All day.")
-    : `${picks.length ? `<h4 class="wl-sec">⭐ For you <i>${picks.length}</i></h4><div class="mw-list cn-list">${picks.map(card).join("")}</div>` : ""}<h4 class="wl-sec">${picks.length ? "Also playing" : "Playing"} <i>${rest.length}</i></h4><div class="mw-list cn-list">${rest.map(card).join("")}</div>`;
+    : `${picks.length ? `<h4 class="wl-sec">⭐ For you <i>${picks.length}</i></h4><div class="cn-grid">${picks.map(card).join("")}</div>` : ""}<h4 class="wl-sec">${picks.length ? "Also playing" : "Playing"} <i>${rest.length}</i></h4><div class="cn-grid">${rest.map(card).join("")}</div>`;
   const running = kpRunning(cineSel);
   return `${tabs}<div class="cn-top"><div class="cn-head"><h3>What's on in Ghent</h3><small class="hint">${esc(dd(cineSel).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }))} · tap a film for details, a time for tickets</small></div>${strip}</div>${filters}
     <div class="cn-body">${body}</div>
-    ${running.length ? `<details class="g-sec cn-kp"><summary>Also showing at Kinepolis <i>${running.length}</i></summary><div class="mw-list cn-list">${running.map(f => card({ t: f.m.n, m: f.m, g: { m: f.m, r: rateOf(f.m) }, kp: 1, fr: want(f.m), seen: sawIt(s, f.m), mine: onWl(f.m), cs: new Map([["Kinepolis Gent", { u: KP_URL, h: [] }]]) })).join("")}</div></details>` : ""}
+    ${running.length ? `<details class="g-sec cn-kp"><summary>Also showing at Kinepolis <i>${running.length}</i></summary><div class="cn-grid">${running.map(f => card({ t: f.m.n, m: f.m, g: { m: f.m, r: rateOf(f.m) }, kp: 1, fr: want(f.m), seen: sawIt(s, f.m), mine: onWl(f.m), cs: new Map([["Kinepolis Gent", { u: KP_URL, h: [] }]]) })).join("")}</div></details>` : ""}
     <small class="hint cn-src">Times from the cinemas' own sites and UiT in Vlaanderen, updated every morning. Kinepolis films from TMDB; <a class="link" href="${esc(KP_URL)}" target="_blank" rel="noopener">times on kinepolis.be ↗</a></small>`;
 }
 function bindCineDay(s) {
