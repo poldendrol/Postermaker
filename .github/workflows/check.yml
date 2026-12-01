@@ -6,7 +6,9 @@ on:
     branches: [main]
     paths: ["club.js", "index.html", "account.js", "push.js", "sw.js", "tests/**", ".github/workflows/check.yml"]
   workflow_dispatch:
-concurrency: { group: check-${{ github.ref }}, cancel-in-progress: true }
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   check:
     runs-on: ubuntu-latest
