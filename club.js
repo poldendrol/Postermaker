@@ -2488,7 +2488,8 @@ const libTools = o => `<div class="wl-tools"><input type="search" id="${o.qid}" 
   <div class="wl-filt"><div class="wl-frow">${o.sort}${o.type || ""}</div>${o.open && o.fold ? o.fold : ""}${o.extra || ""}</div>`;
 // v271: the big Mine / Everyone toggle on the Watchlist and the Club archive.
 // v275: styled like the comic tiles above it (dotted yellow when on, grey when off), and shared by both Library tabs.
-const scopeToggle = (attr, cur, opts) => `<div class="scope" role="tablist">${opts.map(([k, ic, l, n], i) => `<button class="pulp-head sc${i ? " alt" : ""}${k === cur ? " on" : ""}" ${attr}="${k}" role="tab" aria-selected="${k === cur}"><span class="bang">${l}</span><span class="chapter">${n}</span></button>`).join("")}</div>`;
+// v292: Everyone on the left, Mine on the right.
+const scopeToggle = (attr, cur, opts) => `<div class="scope" role="tablist">${[...opts].reverse().map(([k, ic, l, n], i) => `<button class="pulp-head sc${i ? " alt" : ""}${k === cur ? " on" : ""}" ${attr}="${k}" role="tab" aria-selected="${k === cur}"><span class="bang">${l}</span><span class="chapter">${n}</span></button>`).join("")}</div>`;
 // v278: Ratings (Library): every score given in Marquee, newest first, with "was 3.5" when someone changed their score.
 // Imports (flagged or a 5+ burst) aren't part of the history; a later in-app change to an imported score is.
 function ratingHist(s) {
