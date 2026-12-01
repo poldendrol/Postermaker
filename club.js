@@ -1117,9 +1117,8 @@ function wlCard(s, cands, wlMode) {
     const l = provCache[key(w.m)]?.l || [], mp = l.filter(p => svc.has(p.id)), pv = (mp.length ? mp : l)[0];
     const mx = sawMap(s, w.m)?.get(me.id), mineSaw = !!mx?.v && (!mx.m || key(mx.m) === key(w.m)), n = w.adders.size;
     if (wlMode === "mine") { const r = rateOf(w.m), g = genreOf(w.m), fr = frOf(w).sort((a, b) => (b[1].s || 0) - (a[1].s || 0)), av = frAvg(w);
-      const tipBy = [...new Set(s.sugs.filter(x => x.a !== me.id && key(x.m) === key(w.m) && sugTo(s, x).includes(me.id)).map(x => s.members.get(x.a)?.name || x.by))];
       return `<div class="mw-i ar-i wl-ar" data-open="${esc(key(w.m))}">${posterB(s, w.m)}<div class="body"><b>${esc(w.m.n)}${w.m.y ? ` <small>${esc(w.m.y)}</small>` : ""}${isTv(w.m) ? ` <span class="tv-tag">Series</span>` : ""}</b>
-        ${g && g !== "Other" ? `<small class="hint">${esc(g)}</small>` : ""}${tipBy.length ? `<div class="mw-ppl"><span class="rec-badge wl-tip">👍 Tip from ${esc(tipBy.join(" & "))}</span></div>` : ""}
+        ${g && g !== "Other" ? `<small class="hint">${esc(g)}</small>` : ""}
         ${(wants => fr.length || wants.length ? `<div class="mw-ppl">${fr.map(([id, x]) => frRing(s, id, x.s)).join("")}${wants.map(id => frRing(s, id, 0, "want")).join("")}</div>` : `<small class="hint">No friend has seen it yet</small>`)(comb ? [...w.adders.keys()].filter(id => id !== me.id && s.members.has(id) && !fr.some(([f]) => f === id)) : [])}</div>
         <div class="ar-avg">${av ? `<b>★ ${sc10(av)}</b><small>club</small>` : r ? `${rateRing(r)}<small>TMDB</small>` : `<small>no score</small>`}${pv ? `<img class="row-prov${mp.length ? " mine" : ""}" src="${M.IMG}w92${esc(pv.logo)}" alt="${esc(pv.n)}" title="${esc(pv.n)}">` : ""}</div></div>`; }
     return "";
@@ -1337,7 +1336,7 @@ function forYouCard(s, part) {
     const person = id => { const open = sugOpen(s, g, id), acc = accAt(s, g, id), x = sawMap(s, g.m)?.get(id); return `<span class="mw-p" style="--c:${frCol(s, id)}"${x?.x ? ` title="${esc(x.x)}"` : ""}>${esc(s.members.get(id)?.name || "?")}${!open ? ` ✓${x?.s ? " " + starStr(x.s) : ""}` : acc ? " 👍" : ""}</span>`; };
     const nSaw = rec.filter(id => !sugOpen(s, g, id)).length;
     const ppl = out ? (g.pv ? `<span class="rec-badge pv">📨 Sent to</span>${rec.map(person).join("")}` : `<span class="rec-badge">👍 Club</span><small class="hint">${nSaw ? `${nSaw} of ${rec.length} watched it` : "nobody watched it yet"}</small>`)
-      : `<span class="mw-p" style="--c:${frCol(s, g.a)}">${g.pv ? "📨 " : ""}From ${esc(g.by)}${g.pv ? ", just for you" : ""}</span>`;
+      : g.pv ? `<small class="hint">Just for you</small>` : ""; // v305: who it's from is the bar on top of the poster
     const status = [out ? (done ? "Everyone watched it" : "") : done ? "You watched it" : by ? "✓ On your watchlist" : "", talkN ? `💬 ${talkN}` : "", !out && (done || by) ? `<button class="link" data-sugdrop="${esc((g.ids || [g.id]).join(","))}">remove</button>` : ""].filter(Boolean).join(" · ");
     return `<div class="mw-i sug-row${done ? " done" : ""}" data-open="${esc(key(g.m))}">${posterB(s, g.m)}<div class="body"><b>${esc(g.m.n)}${g.m.y ? ` <small>${esc(g.m.y)}</small>` : ""}${isTv(g.m) ? ` <span class="tv-tag">Series</span>` : ""}</b><div class="mw-ppl">${ppl}</div>${status ? `<small class="hint">${status}</small>` : ""}</div>${out ? `<span class="sug-acts"><button class="sug-x" data-sugdrop="${esc((g.ids || [g.id]).join(","))}" aria-label="Take back" title="Take back this recommendation">✕</button></span>` : !done && !by ? `<span class="sug-acts"><button class="acc-btn" data-acc="${esc(g.id)}">＋ Watchlist</button><button class="sug-x" data-sugdrop="${esc((g.ids || [g.id]).join(","))}" aria-label="Dismiss" title="Not for me">✕</button></span>` : ""}</div>`;
   };
@@ -1548,8 +1547,11 @@ const myLists = () => Object.values(LS.get("marqueeLists", {})).filter(l => l &&
 function saveList(l) { const all = LS.get("marqueeLists", {}); all[l.id] = { ...l, at: now() }; LS.set("marqueeLists", all); window.MarqueeAccount?.save?.(); }
 function dropList(id) { const all = LS.get("marqueeLists", {}); if (all[id]) all[id] = { id, gone: 1, at: now() }; LS.set("marqueeLists", all); }
 // v296: the coloured bar from the Cinema cards on every row poster: green "✓ Seen" or yellow "Watchlist".
-const posterB = (s, m, size = "w154", noList, rateSk) => { const seen = !!m && sawIt(s, m), mine = !seen && !noList && !!m && !!s.wl.get(key(m))?.adders.has(me.id);
-  return seen || mine ? `<span class="pb">${poster(m.p, size)}<em class="cn-b ${seen ? "ok" : "list"}"${seen && rateSk ? ` data-mwrate="${esc(rateSk)}" title="Change your score" role="button"` : ""}>${seen ? seenLbl(s, m) + (rateSk ? " ✎" : "") : "Watchlist"}</em></span>` : poster(m?.p, size); };
+// v305: friends' tips to you, per title (a bar on top of the poster, in the tipper's colour).
+const tipsTo = (s, m) => { if (!m) return []; if (!s._tipm) { s._tipm = new Map(); for (const g of s.sugs) if (g.a !== me.id && s.members.has(g.a) && sugTo(s, g).includes(me.id)) { const k = key(g.m), a = s._tipm.get(k) || []; if (!a.some(x => x.a === g.a)) a.push(g); s._tipm.set(k, a); } } return s._tipm.get(key(m)) || []; };
+const posterB = (s, m, size = "w154", noList, rateSk) => { const seen = !!m && sawIt(s, m), mine = !seen && !noList && !!m && !!s.wl.get(key(m))?.adders.has(me.id), tips = tipsTo(s, m);
+  const tip = tips.length ? `<em class="cn-b tip" style="background:${frCol(s, tips[0].a)}" title="${tips.every(g => g.pv) ? "Sent to you by" : "Tip from"} ${esc(tips.map(g => s.members.get(g.a)?.name || g.by).join(" & "))}">${tips.every(g => g.pv) ? "📨" : "👍"} ${esc(s.members.get(tips[0].a)?.name || tips[0].by || "Tip")}${tips.length > 1 ? ` +${tips.length - 1}` : ""}</em>` : "";
+  return seen || mine || tip ? `<span class="pb">${poster(m.p, size)}${tip}${seen || mine ? `<em class="cn-b ${seen ? "ok" : "list"}"${seen && rateSk ? ` data-mwrate="${esc(rateSk)}" title="Change your score" role="button"` : ""}>${seen ? seenLbl(s, m) + (rateSk ? " ✎" : "") : "Watchlist"}</em>` : ""}</span>` : poster(m?.p, size); };
 // v296: the green bar shows your own score when you rated it ("✓ ★ 4.1").
 const myScore = (s, m) => { const x = sawMap(s, m)?.get(me.id); if (!x?.v) return 0; const srs = x.sr ? Object.values(x.sr).map(Number).filter(v => v > 0) : []; return +x.s || (srs.length ? srs.reduce((a, b) => a + b, 0) / srs.length : 0); };
 const seenLbl = () => "Seen"; // v301: the bar only says Seen; your score is your own ring next to your friends'
@@ -1558,7 +1560,7 @@ const listProg = (s, l) => { const n = l.items.filter(m => sawIt(s, m)).length; 
 // Only the club's list maker (whoever started the club, or already has lists) sees the tools; everyone else gets the lists they published.
 const listMaker = s => s.owner === me.id || myLists().length > 0;
 // The race: everyone's progress on a list as one board, you included (in yellow), most seen first, the leader crowned.
-const FR_COL = ["#4aa8ff", "#e879f9", "#ff8a3d", "#2ec4b6", "#ff5fa2", "#a78bfa"]; // v304: no Seen-bar green or Watchlist yellow
+const FR_COL = ["#3b82f6", "#9b6bff", "#ff4fa8", "#22d3ee", "#ff8a1f", "#a3e635"]; // v305: six clearly different hues (blue, purple, pink, cyan, orange, lime), never the Seen green or Watchlist yellow
 const frCol = (s, id) => { const ids = [...s.members.keys()].sort().filter(x => x !== me.id); const i = ids.indexOf(id); return i < 0 ? "#888" : FR_COL[i % FR_COL.length]; }; // the same colour a friend has on the race board
 function friendBars(s, l, withMe = true) {
   const tot = l.items.length || 1, ids = [...s.members.keys()].sort();
@@ -2019,129 +2021,101 @@ async function shareWrap(kind) {
   if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: `${w.name} ${w.yr}` }); return; } catch {} }
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
-// ---------- Leaderboard: every category the club's own data can rank, per year ----------
-let ldYear = new Date().getFullYear(), ldOpen = new Set(), lastWrapHtml = "";
+// ---------- Leaders (v305): only what people logged on the Wall, from November 2026 on. Imports and "seen before" never count. ----------
+const LD_START = "2026-11-01";
+let ldPer = LS.get("marqueeLdPer", "all");
+const ldMonth = (d, n) => { const x = new Date(d.slice(0, 7) + "-01T12:00"); x.setMonth(x.getMonth() + n); return iso(x).slice(0, 7) + "-01"; };
+function ldRange() {
+  const now = iso(new Date()), m0 = ldMonth(now, 0), far = "9999-12-31", mName = d => new Date(d + "T12:00").toLocaleDateString("en-GB", { month: "long" });
+  const opts = [["month", "This month"], ...(ldMonth(now, -1) >= LD_START ? [["last", "Last month"]] : []), ["all", "All"]];
+  const per = opts.some(o => o[0] === ldPer) ? ldPer : "all";
+  const r = per === "month" ? { a: m0 < LD_START ? LD_START : m0, b: far, lbl: mName(m0), short: mName(m0).slice(0, 3).toUpperCase(), yr: m0.slice(0, 4) }
+    : per === "last" ? { a: ldMonth(now, -1), b: m0, lbl: mName(ldMonth(now, -1)), short: mName(ldMonth(now, -1)).slice(0, 3).toUpperCase(), yr: ldMonth(now, -1).slice(0, 4) }
+    : { a: LD_START, b: far, lbl: "since November 2026", short: "ALL", yr: "since Nov 2026" };
+  return { ...r, per, opts };
+}
+// Wall logs of one person in the period: myWatched without imports (rewatches and series seasons included).
+const wallLogs = (s, id, a, b) => myWatched(s, id).filter(w => w.d >= a && w.d < b && !("at" in w && s.saw[w.sk]?.get(id)?.imp));
 function leadersHtml(s) {
-  const ids = [...s.members.keys()], nm = id => id === me.id ? "You" : s.members.get(id)?.name || "Someone";
-  const inYr = d => d && +String(d).slice(0, 4) === ldYear, yrOf = t => new Date(t).getFullYear();
-  const W = {}; for (const id of ids) W[id] = myWatched(s, id).filter(w => inYr(w.d));
-  const years = new Set([new Date().getFullYear()]);
-  for (const id of ids) myWatched(s, id).forEach(w => years.add(+w.d.slice(0, 4)));
-  s.sugs.forEach(g => years.add(yrOf(g.at))); for (const o of s.outs.values()) if (o.sc?.d) years.add(+o.sc.d.slice(0, 4));
-  // Ratings and reviews given this year (any "Watched" with stars or text, dated by watch day or tap day).
-  const rated = {}, reviews = {};
-  for (const [sk, mp] of Object.entries(s.saw)) for (const [id, x] of mp) {
-    if (!x.v) continue; const when = x.imp ? watchedOn(x) : x.d || iso(new Date(x.at || 0)); if (!inYr(when)) continue; // imported ratings have no real date: they don't count
-
-    if (x.s) (rated[id] ||= []).push(x.s); if (x.x) reviews[id] = (reviews[id] || 0) + 1;
-  }
-  const sugY = s.sugs.filter(g => yrOf(g.at) === ldYear);
-  const landed = {}, speed = {}, accepted = {};
-  for (const g of sugY) for (const id of sugTo(s, g)) {
-    const at = sawAt(s, g.m, id); if (at && at >= g.at) { landed[g.a] = (landed[g.a] || 0) + 1; (speed[id] ||= []).push((at - g.at) / 864e5); }
-    if (accAt(s, g, id)) accepted[id] = (accepted[id] || 0) + 1;
-  }
-  const outsY = [...s.outs.values()].filter(o => inYr(o.sc?.d) || (!o.sc?.d && yrOf(o.at) === ldYear));
-  const went = {}, organised = {}, spots = {};
-  for (const o of outsY) { if (o.sc?.d && o.sc.d <= iso(new Date())) for (const id of o.ins.keys()) went[id] = (went[id] || 0) + 1; organised[o.a] = (organised[o.a] || 0) + 1; }
-  const talk = {}; for (const list of Object.values(s.talk)) for (const e of list) if (yrOf(e.t) === ldYear) talk[e.a] = (talk[e.a] || 0) + 1;
-  const wlNow = {}; for (const w of s.wl.values()) for (const id of w.adders.keys()) wlNow[id] = (wlNow[id] || 0) + 1;
-  const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
-  const bestMonth = id => { const c = {}; W[id].forEach(w => c[w.d.slice(0, 7)] = (c[w.d.slice(0, 7)] || 0) + 1); const top = Object.entries(c).sort((a, b) => b[1] - a[1])[0]; return top ? { v: top[1], note: new Date(top[0] + "-15").toLocaleDateString(undefined, { month: "long" }) } : null; };
-  const bestWeek = id => { // v264: sliding 7-day window over sorted dates (was quadratic and slow for big clubs)
-    const ds = W[id].map(w => Date.parse(w.d + "T12:00Z") / 864e5).sort((a, b) => a - b); let best = 0;
-    for (let i = 0, j = 0; i < ds.length; i++) { while (ds[i] - ds[j] > 6) j++; best = Math.max(best, i - j + 1); } return best; };
-  const streak = id => { const wk = new Set(W[id].map(w => { const x = new Date(w.d + "T12:00"); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return iso(x); })); let best = 0; for (const w of wk) { let n = 1, d = w; while (wk.has(isoAdd(d, 7))) { n++; d = isoAdd(d, 7); } best = Math.max(best, n); } return best; };
-  const uniq = id => new Set(W[id].map(w => w.sk)).size;
-  // Your own wrap-up for the chosen year (only what you logged in Marquee, like every year stat).
-  const myWrap = (() => {
-    const Wm = W[me.id] || []; if (!Wm.length) { myWrapData = null; return `<p class="hint">Nothing logged for ${ldYear} yet. Tap ＋ Add to log what you watch, and your wrap-up fills itself.</p>`; }
-    const films = Wm.filter(w => !isTv(w.m)).length, series = Wm.length - films;
-    const fav = [...Wm].filter(w => w.s).sort((a, b) => b.s - a.s || b.d.localeCompare(a.d))[0];
-    const gc = {}; for (const w of Wm) { const g = genreOf(w.m); if (g && g !== "Other") gc[g] = (gc[g] || 0) + 1; } const genre = Object.entries(gc).sort((a, b) => b[1] - a[1])[0]?.[0];
-    if (Wm.some(w => !genreCache[key(w.m)])) setTimeout(() => fillGenres(Wm.map(w => ({ m: w.m }))), 0);
-    const bm = bestMonth(me.id), st = streak(me.id), revN = reviews[me.id] || 0, outN = went[me.id] || 0, sent = sugY.filter(g => g.a === me.id).length, land = landed[me.id] || 0;
-    const tiles = [["Watched", String(Wm.length), films && series ? `${films} films · ${series} series` : ""], fav && ["Favourite", fav.m.n, starStr(fav.s)], genre && ["Top genre", genre, ""],
-      bm && ["Busiest month", bm.note, `${bm.v} watched`], st > 1 && ["Longest streak", `${st} weeks`, "in a row"], revN && ["Reviews", String(revN), ""],
-      outN && ["Cinema outings", String(outN), ""], sent && ["Recommendations", String(sent), land ? `${land} got watched` : ""], (() => { let best = null; for (const [sk, r] of Object.entries(s.rw)) { const o = r.get(me.id), t = titleBySk(s, sk); if (o && t && (!best || o.n > best.n)) best = { n: o.n, t }; } return best && ["Most rewatched", best.t.n, `${best.n + 1}× watched`]; })(), (n => n && ["List badges", `🏅 ${n}`, "whole lists seen"])(allLists(s).filter(l => listProg(s, l).done).length)].filter(Boolean);
-    myWrapData = { yr: ldYear, name: me.name, posters: [...new Set(Wm.map(w => w.m.p).filter(Boolean))].slice(0, 10), lines: tiles.filter(t => t[0] !== "Watched").slice(0, 3).map(([l, v, i]) => [l, i && l !== "Cinema outings" ? `${v} · ${i}` : v]) };
-    myWrapData.lines.unshift(["Watched", `${Wm.length} title${Wm.length === 1 ? "" : "s"}${films && series ? ` (${films} films, ${series} series)` : ""}`]);
-    return `<div class="wrapup"><div class="wrap-grid">${tiles.map(([l, v, i]) => `<div><small>${esc(l)}</small><b>${esc(v)}</b>${i ? `<i>${esc(i)}</i>` : ""}</div>`).join("")}</div><button class="primary" data-wrapshare="me">Share as an Instagram post</button></div>`;
-  })();
+  const R = ldRange(), { a, b } = R, ids = [...s.members.keys()].filter(id => !id.startsWith("demo_") || hasDemo(active().id));
+  const nm = id => id === me.id ? "You" : s.members.get(id)?.name || "Someone", col = id => id === me.id ? "var(--me-c)" : frCol(s, id);
+  const inP = t => { const d = iso(new Date(t || 0)); return d >= a && d < b; };
+  const L = {}; for (const id of ids) L[id] = wallLogs(s, id, a, b);
+  const rated = id => L[id].filter(w => w.s), revs = id => L[id].filter(w => w.x).length;
+  const avg = xs => xs.reduce((x, y) => x + y, 0) / xs.length;
+  const tipsP = s.sugs.filter(g => inP(g.at) && s.members.has(g.a));
+  const landed = {}, speed = {};
+  for (const g of tipsP) for (const rid of sugTo(s, g)) { const d0 = iso(new Date(g.at)), hit = (L[rid] || []).filter(w => key(w.m) === key(g.m) && w.d >= d0).sort((x, y) => x.d.localeCompare(y.d))[0];
+    if (hit) { landed[g.a] = (landed[g.a] || 0) + 1; (speed[rid] ||= []).push((Date.parse(hit.d + "T12:00") - g.at) / 864e5); } }
+  const talk = {}; for (const list of Object.values(s.talk)) for (const e of list) if (inP(e.t)) talk[e.a] = (talk[e.a] || 0) + 1;
+  const mon = d => { const x = new Date(d + "T12:00"); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return iso(x); };
+  const streak = id => { const wk = new Set(L[id].map(w => mon(w.d))); let best = 0; for (const w of wk) { let n = 1, d = w; while (wk.has(isoAdd(d, 7))) { n++; d = isoAdd(d, 7); } best = Math.max(best, n); } return best; };
+  const bestWeek = id => { const ds = L[id].map(w => Date.parse(w.d + "T12:00Z") / 864e5).sort((x, y) => x - y); let best = 0; for (let i = 0, j = 0; i < ds.length; i++) { while (ds[i] - ds[j] > 6) j++; best = Math.max(best, i - j + 1); } return best; };
   const cats = [
-    { e: "🏆", g: "w", t: "Most watched", d: "Films and series seasons logged as just watched", v: id => W[id].length, u: "watched" },
-    { e: "🎬", g: "w", t: "Film buff", d: "Most films", v: id => W[id].filter(w => !isTv(w.m)).length, u: "films" },
-    { e: "📺", g: "w", t: "Binge king", d: "Most series seasons", v: id => W[id].filter(w => isTv(w.m)).reduce((n, w) => n + (w.ss?.length || 1), 0), u: "seasons" },
-    { e: "🔥", g: "w", t: "Longest streak", d: "Weeks in a row with something watched", v: streak, u: "weeks" },
-    { e: "⚡", g: "w", t: "Busiest week", d: "Most watched in any 7 days", v: bestWeek, u: "in a week" },
-    { e: "📅", g: "w", t: "Best month", d: "Most watched in one month", v: id => bestMonth(id)?.v || 0, note: id => bestMonth(id)?.note, u: "" },
-    { e: "✍️", g: "r", t: "Critic of the year", d: "Most reviews written", v: id => reviews[id] || 0, u: "reviews" },
-    { e: "⭐", g: "r", t: "Star giver", d: "Most ratings given", v: id => (rated[id] || []).length, u: "ratings" },
-    { e: "😇", g: "r", t: "Softie", d: "Highest average rating (3+ ratings)", v: id => (rated[id] || []).length >= 3 ? +avg(rated[id]).toFixed(2) : 0, fmt: v => sc10(v) },
-    { e: "😈", g: "r", t: "Harshest critic", d: "Lowest average rating (3+ ratings)", v: id => (rated[id] || []).length >= 3 ? +avg(rated[id]).toFixed(2) : 0, low: true, fmt: v => sc10(v) },
-    { e: "🎯", g: "s", t: "Best taste", d: "Their recommendations that friends then watched", v: id => landed[id] || 0, u: "landed" },
-    { e: "👍", g: "s", t: "Top recommender", d: "Recommendations sent", v: id => sugY.filter(g => g.a === id).length, u: "sent" },
-    { e: "👍", g: "s", t: "Open mind", d: "Recommendations saved to their watchlist", v: id => accepted[id] || 0, u: "saved" },
-    { e: "🏃", g: "s", t: "Quickest to watch", d: "Fastest average from recommendation to watched (2+)", v: id => (speed[id] || []).length >= 2 ? +avg(speed[id]).toFixed(1) : 0, low: true, fmt: v => v < 1 ? "same day" : `${v.toFixed(1)} days` },
-    { e: "💬", g: "c", t: "Chatterbox", d: "Comments on titles", v: id => talk[id] || 0, u: "comments" },
-    { e: "📚", g: "w", t: "Watchlist hoarder", d: "Titles on their watchlist right now", v: id => wlNow[id] || 0, u: "titles" },
-    { e: "🌍", g: "w", t: "Explorer", d: "Different titles watched", v: uniq, u: "titles" },
+    { e: "🏆", t: "Most logged", d: "Everything posted on the Wall", v: id => L[id].length, u: "logged" },
+    { e: "🎬", t: "Film buff", d: "Most films", v: id => L[id].filter(w => !isTv(w.m)).length, u: "films" },
+    { e: "📺", t: "Binge king", d: "Most series seasons", v: id => L[id].filter(w => isTv(w.m)).reduce((n, w) => n + (w.ss?.length || 1), 0), u: "seasons" },
+    { e: "✍️", t: "Critic", d: "Most reviews written", v: revs, u: "reviews" },
+    { e: "⭐", t: "Star giver", d: "Most scores given", v: id => rated(id).length, u: "scores" },
+    { e: "😇", t: "Softie", d: "Highest average score (3+ scores)", v: id => rated(id).length >= 3 ? +avg(rated(id).map(w => w.s)).toFixed(2) : 0, fmt: v => starStr(v) },
+    { e: "😈", t: "Harshest critic", d: "Lowest average score (3+ scores)", v: id => rated(id).length >= 3 ? +avg(rated(id).map(w => w.s)).toFixed(2) : 0, low: true, fmt: v => starStr(v) },
+    { e: "🔥", t: "Longest streak", d: "Weeks in a row with something logged", v: streak, u: "weeks" },
+    { e: "⚡", t: "Busiest week", d: "Most logged in any 7 days", v: bestWeek, u: "in a week" },
+    { e: "🎯", t: "Best tips", d: "Tips friends then watched", v: id => landed[id] || 0, u: "landed" },
+    { e: "👍", t: "Top tipper", d: "Tips sent", v: id => tipsP.filter(g => g.a === id).length, u: "sent" },
+    { e: "🏃", t: "Quickest to watch", d: "Fastest from tip to watched (2+)", v: id => (speed[id] || []).length >= 2 ? +Math.max(0, avg(speed[id])).toFixed(1) : 0, low: true, fmt: v => v < 1 ? "same day" : `${v.toFixed(1)} days` },
+    { e: "💬", t: "Chatterbox", d: "Comments on titles", v: id => talk[id] || 0, u: "comments" },
   ];
-  const wins = {}; // badge = first place in a category (shared on a tie)
-  const done = [], open = [];
-  cats.forEach(c => {
-    const rows = ids.map(id => ({ id, v: c.v(id) })).filter(r => r.v > 0).sort((a, b) => c.low ? a.v - b.v : b.v - a.v);
-    if (!rows.length) { open.push(c); return; }
-    const val = r => c.fmt ? c.fmt(r.v) : `${r.v}${c.u ? " " + (r.v === 1 && c.u.endsWith("s") ? c.u.slice(0, -1) : c.u) : ""}${c.note?.(r.id) ? ` · ${c.note(r.id)}` : ""}`;
-    let rank = 0, prev = null;
-    const ranked = rows.map((r, i) => { if (r.v !== prev) { rank = i + 1; prev = r.v; } return { ...r, rank }; });
-    for (const r of ranked) if (r.rank === 1) (wins[r.id] ||= []).push(c.e);
-    const top = ranked.filter(r => r.rank === 1), mine = ranked.find(r => r.id === me.id);
-    done.push({ c, html: `<details class="ld-row${top.some(r => r.id === me.id) ? " lead-me" : ""}"><summary><span class="ld-e">${c.e}</span><span class="ld-t"><b>${esc(c.t)}</b><small>🥇 ${esc(top.map(r => nm(r.id)).join(", "))} · ${esc(val(top[0]))}${mine && mine.rank > 1 ? ` · you're #${mine.rank}` : ""}</small></span></summary>
-      <small class="hint">${esc(c.d)}</small><ol class="ld-list">${ranked.map(r => `<li class="r${r.rank}${r.id === me.id ? " me" : ""}"><span class="ld-r">${["🥇", "🥈", "🥉"][r.rank - 1] || r.rank}</span><span class="ld-n">${esc(nm(r.id))}</span><span class="ld-v">${esc(val(r))}</span></li>`).join("")}</ol></details>` });
-  });
-  const yrs = [...years].filter(y => y > 1990).sort((a, b) => b - a);
-  // Standings: badges (first places) with each person's current streak and next milestone, in one card.
-  const standings = (() => {
-    const mon = d => { const x = new Date(d + "T12:00"); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return iso(x); };
-    const MS = [10, 25, 50, 100, 250, 500, 1000];
-    const who = ids.filter(id => !id.startsWith("demo_") || hasDemo(active().id));
-    const rows = who.map(id => { const wk = new Set(myWatched(s, id).map(w => mon(w.d))); let d = mon(iso(new Date())); if (!wk.has(d)) d = isoAdd(d, -7); let cur = 0; while (wk.has(d)) { cur++; d = isoAdd(d, -7); }
-      let logged = 0; for (const [sk, mp] of Object.entries(s.saw)) { const x = mp.get(id); if (x?.v) logged += 1 + (s.rw[sk]?.get(id)?.n || 0); }
-      const ms = [...MS].reverse().find(n => logged >= n) || 0, next = MS.find(n => n > logged);
-      return { id, b: wins[id] || [], cur, ms, next, logged, n: W[id]?.length || 0 }; })
-      .filter(r => r.b.length || r.cur || r.ms || r.n).sort((a, b) => b.b.length - a.b.length || b.n - a.n || b.cur - a.cur);
-    if (!rows.length) return `<p class="hint">Nobody has logged anything for ${ldYear} yet. Tap ＋ Add or "I just watched this" on a title to get on the board.</p>`;
-    let rank = 0, prev = -1; const rk = rows.map((r, i) => { if (r.b.length !== prev) { rank = i + 1; prev = r.b.length; } return rank; }); rank = 0; prev = -1;
-    // The top 3 on a podium (2nd · 1st · 3rd), everyone else in the list below.
-    const pod = rows.length > 1 ? rows.slice(0, 3) : [], col = id => id === me.id ? "var(--me-c)" : frCol(s, id);
-    const podium = pod.length ? `<div class="ld-pod">${[1, 0, 2].filter(i => pod[i]).map(i => { const r = pod[i], k = rk[i];
-      return `<div class="pd p${k}${r.id === me.id ? " me" : ""}"><span class="pd-av" style="--c:${col(r.id)}">${esc((r.id === me.id ? me.name : nm(r.id))[0] || "?").toUpperCase()}${k === 1 ? `<i>👑</i>` : ""}</span><b>${esc(nm(r.id))}</b><small>${r.n} watched${r.cur ? ` · 🔥${r.cur}` : ""}</small><div class="pd-step"><span>${["🥇", "🥈", "🥉"][k - 1] || k}</span><b>${r.b.length}</b><small>badge${r.b.length === 1 ? "" : "s"}</small></div></div>`; }).join("")}</div>` : "";
-    return podium + `<ol class="ld-stand">${rows.map((r, i) => { if (r.b.length !== prev) { rank = i + 1; prev = r.b.length; } if (i < pod.length) return "";
-      return `<li class="r${rank}${r.id === me.id ? " me" : ""}"><span class="ld-r">${["🥇", "🥈", "🥉"][rank - 1] || rank}</span>
-        <span class="ld-n"><b>${esc(nm(r.id))}</b><small>${r.n} watched in ${ldYear}${r.cur ? ` · 🔥 ${r.cur} week${r.cur === 1 ? "" : "s"} in a row` : ""}${r.ms ? ` · 🎯 ${r.ms}+` : ""}${r.next ? ` · ${r.next - r.logged} more to 🎯 ${r.next}` : ""}</small>${r.b.length ? `<small class="ld-bd">${r.b.join(" ")}</small>` : ""}</span>
-        <span class="ld-v"><b>${r.b.length}</b><small>badge${r.b.length === 1 ? "" : "s"}</small></span></li>`; }).join("")}</ol>
-      <small class="hint">A badge for every category you lead. Prizes at the end of the year.</small>`;
-  })();
-  const G = [["w", "🎬 Watching"], ["r", "⭐ Ratings & reviews"], ["s", "👍 Recommendations"], ["c", "💬 Chat"]];
-  const board = `<div class="fr-card"><h4 class="ld-sec">Standings</h4>${standings}</div>
-    ${(() => { // the 5 busiest categories up front, everything else folded away
-      const ord = [...done].sort((a, b) => b.n - a.n || G.findIndex(([g]) => g === a.c.g) - G.findIndex(([g]) => g === b.c.g)), top5 = ord.slice(0, 5), rest = ord.slice(5);
-      if (!done.length && !open.length) return "";
-      return `<div class="fr-card ld-group"><h4 class="ld-sec">👑 Top categories</h4>${top5.map(x => x.html).join("") || `<p class="hint">Nobody has scored yet. First one in takes the badge.</p>`}
-        ${rest.length || open.length ? `<details class="g-sec ld-more"><summary>All categories <i>${rest.length + open.length}</i></summary>${G.map(([g, l]) => { const rs = rest.filter(x => x.c.g === g); return rs.length ? `<h5 class="mw-mo">${l}</h5>${rs.map(x => x.html).join("")}` : ""; }).join("")}${open.length ? `<h5 class="mw-mo">Still up for grabs</h5><div class="ld-free">${open.map(c => `<span title="${esc(c.d)}">${c.e} ${esc(c.t)}</span>`).join("")}</div>` : ""}</details>` : ""}</div>`; })()}`;
-  const wrap = `<div class="fr-card"><div class="wl-views">${[["me", "Me"], ["club", esc(s.name || "The club")]].map(([k, l]) => `<button class="chip${wrapPane === k ? " on" : ""}" data-wrapv="${k}">${l}</button>`).join("")}</div>
-      ${wrapPane === "me" ? myWrap : lastWrapHtml}</div>`;
-  return `<div class="fr-card ld-top"><div class="ld-years">${yrs.map(y => `<button class="chip${y === ldYear ? " on" : ""}" data-ldy="${y}">${y}</button>`).join("")}</div>
-    ${pulpPick([["board", `${esc(s.name || "Movie club")} · ${ldYear}`, "Leaderboard"], ["wrap", String(ldYear), "Wrap-up"]], ldPane, "data-ldp")}</div>
+  const unit = (c, v) => c.fmt ? c.fmt(v) : `${v}${c.u ? " " + (v === 1 && c.u.endsWith("s") ? c.u.slice(0, -1) : c.u) : ""}`;
+  const wins = {}, done = [], open = [];
+  for (const c of cats) {
+    const rows = ids.map(id => ({ id, v: c.v(id) })).filter(r => r.v > 0).sort((x, y) => c.low ? x.v - y.v : y.v - x.v);
+    if (!rows.length) { open.push(c); continue; }
+    let rank = 0, prev = null; const rk = rows.map((r, i) => { if (r.v !== prev) { rank = i + 1; prev = r.v; } return { ...r, rank }; });
+    rk.filter(r => r.rank === 1).forEach(r => (wins[r.id] ||= []).push(c.e));
+    done.push(`<div class="ld-cat${rk.some(r => r.rank === 1 && r.id === me.id) ? " lead-me" : ""}"><div class="ld-ch"><span class="ld-e">${c.e}</span><span><b>${esc(c.t)}</b><small>${esc(c.d)}</small></span></div>
+      <ol class="ld-list">${rk.map(r => `<li class="r${r.rank}${r.id === me.id ? " me" : ""}"><span class="ld-r">${["🥇", "🥈", "🥉"][r.rank - 1] || r.rank}</span><span class="ld-n" style="color:${col(r.id)}">${esc(nm(r.id))}</span><span class="ld-v">${esc(unit(c, r.v))}</span></li>`).join("")}</ol></div>`);
+  }
+  // Standings: most logged on the Wall wins; badges (first places) break ties.
+  const rows = ids.map(id => ({ id, n: L[id].length, b: wins[id] || [], st: streak(id) })).filter(r => r.n || r.b.length).sort((x, y) => y.n - x.n || y.b.length - x.b.length);
+  let rank = 0, prev = -1; const rk = rows.map((r, i) => { if (r.n !== prev) { rank = i + 1; prev = r.n; } return rank; });
+  const pod = rows.slice(0, 3), letter = id => esc(((id === me.id ? me.name : nm(id)) || "?")[0].toUpperCase());
+  const podium = pod.length ? `<div class="ld-pod">${[1, 0, 2].filter(i => pod[i]).map(i => { const r = pod[i], k = rk[i];
+    return `<div class="pd p${k}${r.id === me.id ? " me" : ""}"><span class="pd-av" style="--c:${col(r.id)}">${letter(r.id)}${k === 1 ? `<i>👑</i>` : ""}</span><b style="color:${col(r.id)}">${esc(nm(r.id))}</b><small>${r.b.join("") || "&nbsp;"}</small><div class="pd-step"><span>${["🥇", "🥈", "🥉"][k - 1] || k}</span><b>${r.n}</b><small>logged</small></div></div>`; }).join("")}</div>` : "";
+  const rest = rows.slice(3).map((r, j) => { const i = j + 3; return `<li class="r${rk[i]}${r.id === me.id ? " me" : ""}"><span class="ld-r">${rk[i]}</span><span class="ld-n"><b style="color:${col(r.id)}">${esc(nm(r.id))}</b>${r.b.length ? `<small class="ld-bd">${r.b.join(" ")}</small>` : ""}</span><span class="ld-v"><b>${r.n}</b><small>logged</small></span></li>`; }).join("");
+  const board = `<div class="fr-card"><h4 class="ld-sec">Standings</h4>${rows.length ? podium + (rest ? `<ol class="ld-stand">${rest}</ol>` : "") + `<small class="hint">Ranked by what you log on the Wall. Every 🏅 emoji under a name is a category they lead.</small>` : `<p class="hint">Nothing logged on the Wall ${R.per === "all" ? "yet" : `in ${R.lbl}`}. Tap ＋ Log after you watch something to get on the board.</p>`}</div>
+    ${done.length ? `<div class="ld-cats">${done.join("")}</div>` : ""}
+    ${open.length ? `<div class="fr-card"><h4 class="ld-sec">Still up for grabs</h4><div class="ld-free">${open.map(c => `<span title="${esc(c.d)}">${c.e} ${esc(c.t)}</span>`).join("")}</div></div>` : ""}`;
+  // Recaps: yours and the club's, same period, same Wall-only rule.
+  const recap = (who) => {
+    const Ls = who ? L[who] || [] : ids.flatMap(id => L[id].map(w => ({ ...w, id })));
+    if (!Ls.length) return `<p class="hint">Nothing logged on the Wall ${R.per === "all" ? "yet" : `in ${R.lbl}`}.</p>`;
+    const films = Ls.filter(w => !isTv(w.m)).length, series = Ls.length - films, titles = new Set(Ls.map(w => key(w.m))).size;
+    const byT = {}; for (const w of Ls) { const k = key(w.m), o = byT[k] ||= { m: w.m, ppl: new Set(), sc: [] }; if (w.id) o.ppl.add(w.id); if (w.s) o.sc.push(w.s); }
+    const T = Object.values(byT), most = who ? null : T.filter(o => o.ppl.size > 1).sort((x, y) => y.ppl.size - x.ppl.size)[0];
+    const best = T.filter(o => o.sc.length).map(o => ({ ...o, av: avg(o.sc) })).sort((x, y) => y.av - x.av || y.sc.length - x.sc.length)[0];
+    const gc = {}; for (const w of Ls) { const g = genreOf(w.m); if (g && g !== "Other") gc[g] = (gc[g] || 0) + 1; } const genre = Object.entries(gc).sort((x, y) => y[1] - x[1])[0]?.[0];
+    if (Ls.some(w => !genreCache[key(w.m)])) setTimeout(() => fillGenres(Ls.map(w => ({ m: w.m }))), 0);
+    const topRev = who ? null : ids.map(id => [id, revs(id)]).filter(x => x[1]).sort((x, y) => y[1] - x[1])[0];
+    const tips = tipsP.filter(g => !who || g.a === who).length, land = who ? landed[who] || 0 : Object.values(landed).reduce((x, y) => x + y, 0);
+    const tiles = [["Logged", String(Ls.length), films && series ? `${films} films · ${series} series` : titles !== Ls.length ? `${titles} titles` : ""],
+      most && ["Watched by most", most.m.n, `${most.ppl.size} of you`], best && [who ? "Favourite" : "Best rated", best.m.n, starStr(best.av)], genre && ["Top genre", genre, ""],
+      topRev && ["Top reviewer", nm(topRev[0]), `${topRev[1]} review${topRev[1] === 1 ? "" : "s"}`], who && revs(who) && ["Reviews", String(revs(who)), ""],
+      who && streak(who) > 1 && ["Longest streak", `${streak(who)} weeks`, "in a row"], tips && ["Tips", String(tips), land ? `${land} got watched` : ""]].filter(Boolean);
+    const data = { yr: R.short === "ALL" ? "2026" : R.yr, big: R.short, tag: R.short === "ALL" ? "SINCE NOV" : "WRAPPED", name: who ? me.name : s.name || "Movie club", posters: [...new Set(Ls.map(w => w.m.p).filter(Boolean))].slice(0, 10), lines: tiles.slice(0, 4).map(([l, v, i]) => [l, i ? `${v} · ${i}` : v]) };
+    if (who) myWrapData = data; else wrapData = data;
+    return `<div class="wrapup"><div class="wrap-grid">${tiles.map(([l, v, i]) => `<div><small>${esc(l)}</small><b>${esc(v)}</b>${i ? `<i>${esc(i)}</i>` : ""}</div>`).join("")}</div><button class="primary" data-wrapshare="${who ? "me" : "club"}">Share as an Instagram post</button></div>`;
+  };
+  const wrap = `<div class="ld-recaps"><div class="fr-card"><h4 class="ld-sec">Your recap</h4>${recap(me.id)}</div><div class="fr-card"><h4 class="ld-sec">${esc(s.name || "Club")} recap</h4>${recap(null)}</div></div>`;
+  return `<div class="fr-card ld-top">${pulpPick([["board", `${esc(s.name || "Movie club")} · ${esc(R.lbl)}`, "Leaderboard"], ["wrap", esc(R.lbl), "Recap"]], ldPane, "data-ldp")}
+    ${comicSeg("data-ldper", R.opts, R.per)}<small class="hint">Only what's logged on the Wall counts, from November 2026 on. Imports and "seen before" don't.</small></div>
     ${ldPane === "wrap" ? wrap : board}`;
 }
 function bindLeaders() {
   requestAnimationFrame(fitPicks);
   lead.querySelectorAll("[data-wrapshare]").forEach(b => b.onclick = () => shareWrap(b.dataset.wrapshare));
   lead.querySelectorAll("[data-ldp]").forEach(b => b.onclick = () => { ldPane = b.dataset.ldp; LS.set("marqueeLdPane", ldPane); lead.innerHTML = leadersHtml(lastState); bindLeaders(); });
-  lead.querySelectorAll("[data-wrapv]").forEach(b => b.onclick = () => { wrapPane = b.dataset.wrapv; lead.innerHTML = leadersHtml(lastState); bindLeaders(); });
-  lead.querySelectorAll("[data-ldy]").forEach(b => b.onclick = () => { ldYear = +b.dataset.ldy; historyHtml(lastState); lead.innerHTML = leadersHtml(lastState); bindLeaders(); });
+  lead.querySelectorAll("[data-ldper]").forEach(b => b.onclick = () => { ldPer = b.dataset.ldper; LS.set("marqueeLdPer", ldPer); lead.innerHTML = leadersHtml(lastState); bindLeaders(); });
 }
 // History: everything the club has watched (newest first) with stars and reviews, plus past cinema outings.
 let leadStale = true;
@@ -2170,25 +2144,6 @@ function historyHtml(s) {
       ${it.avg ? `<span class="stars">${starStr(it.avg)}</span><small class="hint">from ${it.who.filter(([, x]) => x.s).length}</small>` : ""}
       <div class="hrev">${it.who.map(([id, x]) => `<p><b>${esc(id === me.id ? "You" : x.name)}</b>${x.s ? ` <span class="stars">${starStr(x.s, true)}</span>` : ""}${x.x ? ` ${esc(x.x)}` : ""}</p>`).join("")}</div>
     </div></div></div>`;
-  const yr = ldYear;
-  const yItems = items.map(it => ({ ...it, who: it.who.filter(([, x]) => +watchedOn(x).slice(0, 4) === yr) })).filter(it => it.who.length);
-  const wrap = yItems.length ? (() => {
-    const most = [...yItems].sort((a, b) => b.who.length - a.who.length || b.last - a.last)[0];
-    const rated = yItems.map(it => { const sc = it.who.map(([, x]) => x.s).filter(Boolean); return { it, avg: sc.length ? sc.reduce((a, b) => a + b, 0) / sc.length : 0 }; }).filter(x => x.avg).sort((a, b) => b.avg - a.avg)[0];
-    const rev = {}; for (const it of yItems) for (const [id, x] of it.who) if (x.s || x.x) rev[id] = { n: x.name, c: (rev[id]?.c || 0) + 1 };
-    const top = Object.entries(rev).sort((a, b) => b[1].c - a[1].c)[0];
-    const outs = past.filter(o => o.sc.d >= `${yr}-01-01`).length;
-    wrapData = { yr, name: s.name || "Movie club", posters: [...new Set(yItems.map(it => it.m.p).filter(Boolean))].slice(0, 10), lines: [
-      ["Watched together", `${yItems.length} titles · ${outs} cinema outing${outs === 1 ? "" : "s"}`], ["Most watched", most.m.n],
-      ...(rated ? [["Best rated", `${rated.it.m.n} · ${sc10(rated.avg)}`]] : []), ...(top ? [["Top reviewer", `${top[0] === me.id ? me.name : top[1].n} · ${top[1].c} review${top[1].c === 1 ? "" : "s"}`]] : [])] };
-    return `<div class="wrapup"><div class="wrap-grid">
-      <div><small>Watched</small><b>${yItems.length}</b></div><div><small>Outings</small><b>${outs}</b></div>
-      <div><small>Most watched</small><b>${esc(most.m.n)}</b><i>${most.who.length} of you</i></div>
-      ${rated ? `<div><small>Best rated</small><b>${esc(rated.it.m.n)}</b><i>${sc10(rated.avg)}</i></div>` : ""}
-      ${top ? `<div><small>Top reviewer</small><b>${esc(top[0] === me.id ? "You" : top[1].n)}</b><i>${top[1].c} review${top[1].c === 1 ? "" : "s"}</i></div>` : ""}
-    </div><button class="primary" data-wrapshare="club">Share as an Instagram post</button></div>`;
-  })() : `<p class="hint">Nothing watched by the club in ${yr} yet.</p>`;
-  lastWrapHtml = wrap;
   return head
     + (items.length ? items.map(card).join("") : `<div class="fr-card"><p class="hint">Nothing watched yet. When someone taps Watched? on a title, it lands here with their stars and review.</p></div>`)
     + (past.length ? `<div class="fr-card"><h3>Past outings</h3>${past.map(o => `<div class="out-i">${poster(o.m.p, "w92")}<div class="body"><b>${esc(o.m.n)}</b><span class="ticket-line">🎟 ${esc(scLabel(o.sc))}</span><span class="whos">${[...o.ins.values()].map(n => `<span class="who ok">${esc(n)}</span>`).join("")}</span></div></div>`).join("")}</div>` : "");
@@ -2656,7 +2611,7 @@ function myWatchedCard(s) {
     // v298: no emoji row (too busy). Two buttons: log it (Just watched / Seen it before) and comment. Reactions people already gave show as a small tally.
     const bar = `<div class="mw-acts"><button class="mw-act" data-rxtalk="${esc(key(it.m))}" aria-label="Comment"><span>💬</span>${talkN ? talkN : "Comment"}</button></div>`;
     const gs = recBy.get(key(it.m)) || [], g0 = gs[0], onList = g0 && (gs.some(g => accAt(s, g, me.id)) || s.wl.get(key(it.m))?.adders.has(me.id));
-    const recLine = g0 ? `<div class="mw-ppl"><span class="rec-badge${gs.every(g => g.pv) ? " pv" : ""}">${gs.every(g => g.pv) ? "📨 Sent to you by" : "👍 Tip from"} ${esc(gs.map(g => s.members.get(g.a)?.name || g.by).join(" & "))}</span></div>${it.only ? `<small class="hint">Not logged as watched yet</small>` : ""}` : "";
+    const recLine = g0 && it.only ? `<small class="hint">Not logged as watched yet</small>` : ""; // v305: the tip itself is the bar on top of the poster
     const recAct = !g0 || sawAt(s, it.m, me.id) ? "" : onList ? `<div class="fd-act"><i class="row-ok">✓ On your list</i></div>` : `<div class="fd-act"><button class="acc-btn" data-acc="${esc(g0.id)}">＋ Watchlist</button></div>`;
     if (it.only) return `${head}<div class="mw-i fd-rec" data-open="${esc(key(it.m))}">${posterB(s, it.m)}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${isTv(it.m) ? ` <span class="tv-tag">Series</span>` : ""}</b>${recLine}${recAct}${bar}</div></div>`;
     return `${head}<div class="mw-i${g0 ? " fd-rec" : ""}" data-open="${esc(key(it.m))}">${posterB(s, it.m)}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${isTv(it.m) ? ` <span class="tv-tag">${it.ss ? esc(ssLabel(it.ss)) : "Series"}</span>` : ""}${it.rw ? ` <span class="rw-tag">↻ ${it.rw === 1 ? "rewatch" : `${it.rw + 1}th watch`}</span>` : ""}</b>${chips ? `<div class="mw-ppl">${chips}</div>` : ""}${recLine}${recAct}${revs}${bar}</div></div>`;

@@ -1486,6 +1486,31 @@ body[data-view=club] header { display: none; } /* the old "Marquee, Instagram po
 .pb .cn-b { font-size: 11px; padding: 3px 0; }
 @media (max-width: 360px) { .mw-i > img, .mw-i > .ph, .ar-i > img, .ar-i > .ph, .wl-row > img, .wl-row > .ph { width: 64px !important; height: 96px !important; } .pb { width: 64px; height: 96px; } }
 :root { --me-c: var(--fg); } /* v304: you = the text colour, so no clash with the Seen green / Watchlist yellow */
+
+/* v305: tip bar on top of the poster, in the tipper's colour */
+.cn-b.tip { top: 0; bottom: auto; color: #111; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 3px; padding-right: 3px; }
+/* v305: Leaders redesign (Wall only, since Nov 2026) */
+.ld-top .mw-type { margin-top: 10px; }
+.ld-top > .hint { display: block; margin-top: 8px; }
+.ld-cats { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 12px 0; }
+@media (min-width: 700px) { .ld-cats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ld-recaps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } .ld-recaps > .fr-card { margin: 0; } }
+@media (min-width: 1100px) { .ld-cats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.ld-cat { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+.ld-cat.lead-me { box-shadow: inset 0 0 0 2px var(--me-c); }
+.ld-ch { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.ld-ch .ld-e { font-size: 26px; }
+.ld-ch b { display: block; font-size: 16px; } .ld-ch small { display: block; font-size: 12px; color: var(--muted); }
+.ld-cat .ld-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.ld-cat .ld-list li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 10px; background: var(--field); font-size: 14px; }
+.ld-cat .ld-list .ld-n { font-weight: 800; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ld-cat .ld-list .ld-v { color: var(--muted); font-weight: 700; white-space: nowrap; }
+.ld-cat .ld-list .ld-r { width: 22px; text-align: center; }
+.pd.me .pd-av { color: var(--bg); }
+.pd > small { min-height: 14px; }
+#leadView .scope { background: var(--field); border-radius: 14px; padding: 6px 7px 7px; gap: 7px; margin: 10px 0 0; align-items: stretch; }
+#leadView .scope .pulp-head.sc { margin: 0; padding: 8px 4px 9px; min-height: 34px; height: auto; display: flex; align-items: center; justify-content: center; cursor: pointer; font: inherit; width: 100%; overflow: hidden; }
+#leadView .scope .pulp-head.sc .bang { margin: 0; padding: 0; font-size: clamp(14px, 4vw, 17px); line-height: 1; white-space: nowrap; }
+@media (min-width: 900px) { #leadView .scope .pulp-head.sc .bang { font-size: 16px; } }
 </style>
 </head>
 <body>
