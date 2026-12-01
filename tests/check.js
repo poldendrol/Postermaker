@@ -65,6 +65,10 @@ async function run() { const b = await chromium.launch(); const ctx = await b.ne
   await p.click('[data-armin="0"]').catch(() => {}); await ok('faces hidden by default', await cnt('.ar-av:not(.all)') === 0); await p.click('[data-arwho=""]'); await p.waitForTimeout(300); await p.click('[data-arwho]:not([data-arwho=""]) >> nth=1').catch(() => bad.push('archive face')); await p.waitForTimeout(300); await ok('face filter hint', await cnt('.ar-whohint') === 1); await p.click('[data-arwho=""]'); await p.click('[data-tab=lists] .ar-i >> nth=0'); await sheet('l-arch-title');
   await p.click('[data-arsc=mine]'); await p.waitForTimeout(300); await ok('archive mine', await cnt('[data-tab=lists] .ar-i') > 0 && await cnt('[data-arsc=mine].on') === 1); await p.click('[data-arsc=all]'); await p.waitForTimeout(300);
   await ok('Mine/Everyone shared', await cnt('[data-arsc=all].on') === 1); await p.click('[data-lsv=mine]'); await p.waitForTimeout(400);
+  // LIBRARY: ratings
+  await p.click('[data-lsv=rate]'); await p.waitForTimeout(500); await shot('l-rate'); await over('ratings');
+  await ok('ratings rows', await cnt('#rtCard .rt-i') > 0); await p.click('[data-arsc=mine]'); await p.waitForTimeout(300); await ok('ratings mine', await cnt('#rtCard .rt-i') > 0); await p.click('[data-arsc=all]'); await p.waitForTimeout(300);
+  await p.click('#rtCard .rt-i >> nth=0'); await sheet('l-rate-title'); await p.click('[data-lsv=mine]'); await p.waitForTimeout(300);
   // EXPLORE
   await tab('weekly'); await shot('e-pop'); await over('popular'); await ok('popular rows', await cnt('.pop-row') > 0);
   await p.click('.pop-row >> nth=0'); await sheet('e-pop-title');

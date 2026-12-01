@@ -1405,13 +1405,16 @@ body[data-view=club] header { display: none; } /* the old "Marquee, Instagram po
 /* v275: Mine / Everyone toggle, a small version of the comic tiles */
 .scope { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 12px; }
 #clubView .scope .pulp-head.sc { margin: 0; padding: 8px 12px 9px; min-height: 0; height: auto; display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; font: inherit; width: 100%; }
-#clubView .scope .pulp-head.sc .bang { margin: 0; padding: 0; font-size: clamp(18px, 5.4vw, 24px); line-height: 1; white-space: nowrap; }
+#clubView .scope .pulp-head.sc .bang { margin: 0; padding: 0; font-size: clamp(16px, 4.6vw, 20px); line-height: 1; white-space: nowrap; }
 #clubView .scope .pulp-head.sc .chapter { font-size: 11px; padding: 4px 7px; flex: none; }
 .scope .pulp-head:not(.on) { filter: grayscale(1) brightness(.75); opacity: .6; box-shadow: 2px 2px 0 #111; transform: none; }
 .scope .pulp-head.on { transform: rotate(-1deg); }
 .scope .pulp-head.alt.on { transform: rotate(1deg); }
 @media (min-width: 900px) { #clubView .scope .pulp-head.sc .bang { font-size: 18px; } #clubView .scope .pulp-head.sc { padding: 7px 10px 8px; } }
 #clubView .scope .pulp-head.sc { overflow: hidden; }
+/* v278: Ratings history */
+.rt-was { font-size: 12px; font-weight: 700; color: var(--muted); align-self: center; }
+.rt-x { display: block; margin-top: 3px; font-style: italic; }
 </style>
 </head>
 <body>

@@ -1791,15 +1791,20 @@ function removeDemo() {
 }
 // Back to right after the list imports: keeps imported watched titles and bulk-imported watchlists (and real friends' activity);
 // removes test friends and everything else you did since. Reversible with Undo (the events are kept as tombstones).
-// v276 (the club owner asked, 2026-12-01): imported titles keep "seen" but lose their imported score. Runs once on the owner's
-// device; the new events reach everyone, so the scores disappear for the whole club. Titles rated in Marquee are untouched.
-function unrateImports(s, c) {
-  if (!me || s.owner !== me.id || LS.get("marqueeImpUnrated_" + c.id, false)) return;
-  const list = Object.entries(s.saw).filter(([, mp]) => { const x = mp.get(me.id); return x?.v && x.imp && (x.s > 0 || (x.sr && Object.keys(x.sr).length)); });
-  if (!list.length) return;
-  LS.set("marqueeImpUnrated_" + c.id, true);
-  actMany(list.map(([sk, mp]) => { const x = mp.get(me.id), m = x.m || titleBySk(s, sk); return ["saw", { sk, v: 1, imp: 1, ...(x.old ? { old: 1 } : {}), ...(x.x ? { x: x.x } : {}), ...(x.ss ? { ss: x.ss } : {}), ...(m ? { m } : {}) }]; }));
-  M.toast(`Scores removed from ${list.length} imported title${list.length === 1 ? "" : "s"}. They still count as seen.`);
+// v278: v276 briefly removed the owner's imported scores (the owner then said wait). Once, on the owner's device, every title whose
+// latest log is that score-less re-send gets its previous score back (same fields as before), for the whole club.
+let restoreTried = 0;
+function restoreImportScores(s, c) {
+  if (!me || s.owner !== me.id || LS.get("marqueeImpRestored_" + c.id, false) || restoreTried > 2) return; restoreTried++; // a few tries per open (sync may still be filling in)
+  const T0 = Date.UTC(2026, 11, 1, 14, 0), T1 = Date.UTC(2026, 11, 1, 15, 0), by = {};
+  for (const e of oneId(sameNameRepair(Object.values(evs(c.id)).filter(e => !e.gone)))) if (e.k === "saw" && e.a === me.id && e.sk) (by[e.sk] ||= []).push(e);
+  const list = [];
+  for (const arr of Object.values(by)) { arr.sort((x, y) => x.t - y.t); const last = arr[arr.length - 1];
+    if (!(last.v && last.imp && !last.s && !(last.sr && Object.keys(last.sr).length) && last.t >= T0 && last.t <= T1)) continue;
+    const p = arr.slice(0, -1).reverse().find(e => e.v && (e.s > 0 || (e.sr && Object.keys(e.sr).length))); if (!p) continue;
+    const { i, t, a, n, r, k, ...f } = p; list.push(["saw", f]); }
+  if (!list.length) return; LS.set("marqueeImpRestored_" + c.id, true);
+  actMany(list); M.toast(`Scores restored on ${list.length} imported title${list.length === 1 ? "" : "s"}.`);
 }
 function resetToImports() {
   const c = active(); if (!c) return;
@@ -2186,6 +2191,7 @@ const TOUR = [
   { tab: "mine", a: '[data-mwv="ch"]', t: "Complete lists of movies." },
   { tab: "lists", a: '[data-lsv="mine"]', t: "Keep track of what you want to watch." },
   { tab: "lists", a: '[data-lsv="arch"]', t: "Everything the club ever watched, with everyone's score." },
+  { tab: "lists", a: '[data-lsv="rate"]', t: "Every score you and your friends gave, newest first." },
   { tab: "weekly", a: '[data-rtv="pop"]', t: "See the most popular movies at the moment." },
   { tab: "weekly", a: '[data-rtv="soon"]', t: "See which films are coming to the cinema, by release date." },
   { a: "#cbFind, #cbFab", t: "Add a movie or series to your watchlist here, or log one you just watched." },
@@ -2249,10 +2255,10 @@ function renderClub() {
       return `<div class="fr-card" data-tab="mine">${loginNudge() || installNudge()}${pulpPick([["list", nNew ? `👍 ${nNew} new` : `${nW} in ${new Date().getFullYear()}`, "Wall", nNew], ["ch", (nb => nb ? `🏅 ${nb} badge${nb === 1 ? "" : "s"}` : `${allLists(s).length} list${allLists(s).length === 1 ? "" : "s"}`)(allLists(s).filter(l => listProg(s, l).done).length), "Checklists"]], mwPane, "data-mwv")}
       ${mwPane === "ch" ? `<div id="listsView"></div>` : `${chalBar(s)}${forYouCard(s, "tips")}${myWatchedCard(s)}`}</div>`; })()}
     </div><div class="ccol c1"><h2 class="col-title">Library${(n => n ? ` <small>· ${n} to watch</small>` : "")(myWlCount(s))}</h2>
-    ${(() => { if (lsPane === "ch") { lsPane = "mine"; mwPane = "ch"; } if (lsPane !== "arch") lsPane = "mine"; const na = archiveView(s).length;
-      return `<div class="fr-card" data-tab="lists">${pulpPick([["mine", `${myWlCount(s)} to watch`, "Watchlist"], ["arch", `${na} title${na === 1 ? "" : "s"}`, "Archive"]], lsPane, "data-lsv")}
+    ${(() => { if (lsPane === "ch") { lsPane = "mine"; mwPane = "ch"; } if (lsPane !== "arch" && lsPane !== "rate") lsPane = "mine"; const na = archiveView(s).length;
+      return `<div class="fr-card" data-tab="lists">${pulpPick([["mine", `${myWlCount(s)} to watch`, "Watchlist"], ["arch", `${na} title${na === 1 ? "" : "s"}`, "Archive"], ["rate", `${ratingHist(s).length} scores`, "Ratings"]], lsPane, "data-lsv", true)}
       <input type="file" id="wlFile" accept=".csv,.zip,text/csv,application/zip" hidden>
-      ${lsPane === "arch" ? archiveCard(s) : wlCard(s, cands, lsPane)}</div>`; })()}
+      ${lsPane === "rate" ? ratingsCard(s) : lsPane === "arch" ? archiveCard(s) : wlCard(s, cands, lsPane)}</div>`; })()}
     </div><div class="ccol c2"><h2 class="col-title">Explore${(n => n ? ` <small>· ${n} new to you</small>` : "")((popList || []).filter(m => !sawIt(s, m)).length)}</h2>
     <div class="fr-card" data-tab="weekly">${(() => { if (rtPane !== "soon") rtPane = "pop"; return ""; })()}${pulpPick([["pop", "🔥 This week", "Popular"], ["soon", "📅 Belgium", "Coming soon"]], rtPane, "data-rtv")}
       ${rtPane === "soon" ? soonHtml(s) : popHtml(s)}</div>
@@ -2287,7 +2293,7 @@ function renderClub() {
   bindWl(s, cands);
   requestAnimationFrame(fitPicks);
   setTimeout(() => scheduleDigest(s, c), 0);
-  // setTimeout(() => unrateImports(s, c), 1500); // v277: on hold, the owner said wait
+  setTimeout(() => restoreImportScores(s, c), 1500);
   $("sbQ")?.addEventListener("input", e => { sbQ = e.target.value.toLowerCase(); keepInputs(renderClub); });
   document.querySelectorAll("[data-mww]").forEach(b => b.onclick = () => { mwWho = b.dataset.mww; LS.set("marqueeMwWho", mwWho === "*" ? "*" : ""); mwAll = false; renderClub(); });
   document.getElementById("mwDiary")?.addEventListener("click", () => { mwDiary = !mwDiary; LS.set("marqueeMwDiary", mwDiary); renderClub(); });
@@ -2437,7 +2443,7 @@ function myWatched0(s, who) {
 // ---------- Club archive (Library): every title anyone in the club ever watched, imports and "seen before" included, with everyone's score ----------
 let arScope = wlScope === "club" ? "all" : "mine", arFiltOpen = false, arWhoOpen = false, arSort = LS.get("marqueeArSort2", "new"), arType = "all", arQ = "", arWho = new Set(), arMin = 0; // arMin: 0 = everything, 0.1 = rated only, 4 / 4.5 = at least that score. arWho: only titles these people watched (empty = everyone)
 // Test hook (tests/*.js): only when localStorage has marqueeDebug.
-try { if (localStorage.getItem("marqueeDebug")) window.MarqueeDebug = { derive: id => derive(id), myWatched: (s, id) => myWatched(s, id), archiveItems: s => archiveItems(s), archiveView: s => archiveView(s), key: m => key(m) }; } catch {}
+try { if (localStorage.getItem("marqueeDebug")) window.MarqueeDebug = { derive: id => derive(id), myWatched: (s, id) => myWatched(s, id), archiveItems: s => archiveItems(s), archiveView: s => archiveView(s), ratingHist: s => ratingHist(s), key: m => key(m) }; } catch {}
 function archiveItems(s) {
   if (s._arch) return s._arch;
   const by = new Map();
@@ -2476,7 +2482,37 @@ function archiveRows(s) {
 }
 // v271: the big Mine / Everyone toggle on the Watchlist and the Club archive.
 // v275: styled like the comic tiles above it (dotted yellow when on, grey when off), and shared by both Library tabs.
-const scopeToggle = (attr, cur, opts) => `<div class="scope" role="tablist">${opts.map(([k, ic, l, n], i) => `<button class="pulp-head sc${i ? " alt" : ""}${k === cur ? " on" : ""}" ${attr}="${k}" role="tab" aria-selected="${k === cur}"><span class="bang">${ic} ${l}</span><span class="chapter">${n}</span></button>`).join("")}</div>`;
+const scopeToggle = (attr, cur, opts) => `<div class="scope" role="tablist">${opts.map(([k, ic, l, n], i) => `<button class="pulp-head sc${i ? " alt" : ""}${k === cur ? " on" : ""}" ${attr}="${k}" role="tab" aria-selected="${k === cur}"><span class="bang">${l}</span><span class="chapter">${n}</span></button>`).join("")}</div>`;
+// v278: Ratings (Library): every score given in Marquee, newest first, with "was 3.5" when someone changed their score.
+// Imports (flagged or a 5+ burst) aren't part of the history; a later in-app change to an imported score is.
+function ratingHist(s) {
+  if (s._rh) return s._rh; const c = active(); if (!c) return [];
+  const E = oneId(sameNameRepair(Object.values(evs(c.id)).filter(e => !e.gone))).sort((x, y) => x.t - y.t || (x.i < y.i ? -1 : 1));
+  const burst = new Set(); { const per = {}; for (const e of E) if (e.k === "saw" && e.v) (per[e.a] ||= []).push(e);
+    for (const xs of Object.values(per)) for (let i = 0, j = 0; i < xs.length; i = j) { j = i + 1; while (j < xs.length && xs[j].t - xs[j - 1].t <= 5) j++; if (j - i >= 5) for (let k = i; k < j; k++) burst.add(xs[k]); } }
+  const prev = new Map(), out = [];
+  for (const e of E) { if (e.k !== "saw" || !e.sk) continue; const k = e.a + "|" + skBase(e.sk) + "|" + (e.m ? key(e.m) : "");
+    if (!e.v) { prev.delete(k); continue; }
+    const srs = e.sr ? Object.values(e.sr).map(Number).filter(v => v > 0) : [], sc = Math.round((+e.s || (srs.length ? srs.reduce((a, b) => a + b, 0) / srs.length : 0)) * 10) / 10;
+    const was = prev.get(k); if (sc) prev.set(k, sc);
+    if (!sc || e.imp || burst.has(e) || !s.members.has(e.a) || was === sc) continue;
+    const m = titleBySk(s, e.sk) || e.m; if (!m?.n) continue;
+    out.push({ a: e.a, sk: e.sk, m, s: sc, was: was || 0, t: e.t, x: e.x || "" });
+  }
+  return (s._rh = out.reverse());
+}
+function ratingsCard(s) {
+  const all = ratingHist(s), mine = all.filter(r => r.a === me.id), list = arScope === "mine" ? mine : all;
+  const nm = id => id === me.id ? "You" : s.members.get(id)?.name || "?";
+  let mo = "", rows = "";
+  for (const r of list) { const d = iso(new Date(r.t)), m = d.slice(0, 7);
+    if (m !== mo) { mo = m; rows += `<h5 class="mw-mo">${esc(fmtDay(d, "mo"))}${d.slice(0, 4) !== iso(new Date()).slice(0, 4) ? " " + d.slice(0, 4) : ""}</h5>`; }
+    rows += `<div class="mw-i rt-i" data-open="${esc(key(r.m))}"><span class="mw-d"><b>${+d.slice(8)}</b><small>${esc(fmtDay(d, "wd"))}</small></span>${poster(r.m.p, "w92")}<div class="body"><b>${esc(r.m.n)}${r.m.y ? ` <small>${esc(r.m.y)}</small>` : ""}</b>
+      <div class="mw-ppl"><span class="mw-p" style="--c:${r.a === me.id ? "#ffd400" : frCol(s, r.a)}">${esc(nm(r.a))} ${starStr(r.s)}</span>${r.was ? `<span class="rt-was">${r.s > r.was ? "▲" : "▼"} was ${starStr(r.was)}</span>` : ""}</div>
+      ${r.x ? `<small class="hint rt-x">“${esc(r.x.slice(0, 90))}${r.x.length > 90 ? "…" : ""}”</small>` : ""}</div></div>`; }
+  return `<div id="rtCard">${scopeToggle("data-arsc", arScope, [["mine", "🙋", "Mine", mine.length], ["all", "👥", "Everyone", all.length]])}
+    ${list.length ? `<div class="mw-list">${rows}</div>` : empty("⭐", "No ratings yet.", arScope === "mine" ? "Rate something you watched and it shows up here." : "Ratings from the club show up here.")}</div>`;
+}
 function archiveCard(s) {
   const all = archiveView(s), nTv = all.filter(it => isTv(it.m)).length, mixed = nTv && nTv < all.length; if (!mixed) arType = "all";
   if (arScope === "mine") arWho = new Set([me.id]); else if (arWho.size === 1 && arWho.has(me.id)) arWho = new Set();

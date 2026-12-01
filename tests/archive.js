@@ -19,16 +19,19 @@ const { chromium } = require('playwright');
     sawE(me, 'Bram', re, { s: 2, d: dd(7) }); sawE('f1', 'Rikkert', re2, { s: 3, d: dd(7) }); // same name, other id
     add('f1', 'Rikkert', { k: 'saw', sk: 't:power', v: 1, s: 2.5, d: dd(8) }); // old-style key without id
     sawE('f2', 'Niels', pw, { s: 3, d: dd(8) });
-    sawE(me, 'Bram', M(8, 'Coward'), { s: 4, d: dd(2), imp: 1 }); // import
+    sawE(me, 'Bram', M(8, 'Coward'), { s: 4, d: dd(2), imp: 1 }); // import add(me, 'Bram', { k: 'saw', sk: SK(M(8, 'Coward')), v: 1, imp: 1, m: M(8, 'Coward'), t: Date.UTC(2026, 11, 1, 14, 18) }); // v276's score-less re-send
     localStorage.setItem(k, JSON.stringify(map)); });
   await p.reload(); await p.waitForTimeout(3500);
   const res = await p.evaluate(() => { const D = window.MarqueeDebug, c = Object.keys(localStorage).find(k => k.startsWith('marqueeClubEv_')).slice(14), s = D.derive(c), A = D.archiveItems(s), probs = [];
     for (const id of s.members.keys()) for (const w of D.myWatched(s, id)) { const it = D.archiveView(s).find(a => a.ppl.has(id) && (D.key(a.m) === D.key(w.m) || a.sk === w.sk));
       if (!it) probs.push(`missing ${w.m.n} for ${s.members.get(id).name}`); else if (w.s && !it.ppl.get(id).s) probs.push(`no score in archive: ${w.m.n} (${s.members.get(id).name} ★${w.s} on wall)`); else if (w.s && Math.abs(it.ppl.get(id).s - w.s) > .05 && w.rw === undefined && !w.ss) probs.push(`score differs ${w.m.n}: wall ${w.s} archive ${it.ppl.get(id).s}`); }
-    const V = D.archiveView(s).filter(a => a.last > 0 || a.m.n === 'Coward').sort((a, b) => b.last - a.last); const cx = Object.entries(s.saw).find(([k]) => k.includes('coward'))?.[1].get([...s.members.keys()].find(id => s.members.get(id).name === 'Bram')); return { cow: cx && { v: cx.v, s: cx.s }, order: V.map(a => a.m.n), heat: D.archiveView(s).find(a => a.m.n === 'Heat').last, heatWant: Date.parse(new Date(Date.now() - 6 * 864e5).toISOString().slice(0, 10)), probs, arch: D.archiveView(s).map(a => `${a.m.n}[${[...a.ppl.entries()].map(([i, x]) => s.members.get(i)?.name + ':' + x.s).join(',')}]`), members: [...s.members.values()].map(m => m.name) }; });
+    const V = D.archiveView(s).filter(a => a.last > 0 || a.m.n === 'Coward').sort((a, b) => b.last - a.last); const cx = Object.entries(s.saw).find(([k]) => k.includes('coward'))?.[1].get([...s.members.keys()].find(id => s.members.get(id).name === 'Bram')); return { cow: cx && { v: cx.v, s: cx.s }, rh: D.ratingHist(s).map(r => r.m.n + ':' + r.s + (r.was ? '<' + r.was : '')), order: V.map(a => a.m.n), heat: D.archiveView(s).find(a => a.m.n === 'Heat').last, heatWant: Date.parse(new Date(Date.now() - 6 * 864e5).toISOString().slice(0, 10)), probs, arch: D.archiveView(s).map(a => `${a.m.n}[${[...a.ppl.entries()].map(([i, x]) => s.members.get(i)?.name + ':' + x.s).join(',')}]`), members: [...s.members.values()].map(m => m.name) }; });
   await b.close(); const names = res.arch.map(x => x.split('[')[0]);
   if (names.includes('Unrated Old') || names.includes('Unrated Import')) res.probs.push('unrated import/seen-before shows in archive');
   if (!names.includes('Logged No Score')) res.probs.push('logged but unrated title missing');
+  if (!res.cow || !res.cow.v || res.cow.s !== 4) res.probs.push('imported score not restored: ' + JSON.stringify(res.cow));
   if (res.order.indexOf('Coward') !== res.order.length - 1) res.probs.push('undated import is not at the bottom of Newest: ' + res.order.join(', '));
+  if (!res.rh.includes('Heat:4.5<4')) res.probs.push('ratings history misses the changed Heat score: ' + res.rh.join(', '));
+  if (res.rh.some(x => x.startsWith('Coward'))) res.probs.push('imported score shows in ratings history');
   if (res.heat !== res.heatWant) res.probs.push('re-rating moved Heat to a new date');
   const ok = !res.probs.length && !errs.length; console.log(`archive: ${ok ? 'ok' : 'FAIL'}`); [...res.probs, ...errs].forEach(x => console.log('  ' + x)); process.exit(ok ? 0 : 1); })().catch(e => { console.log('archive: FAIL', e.message); process.exit(1); });
