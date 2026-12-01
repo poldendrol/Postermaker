@@ -1426,6 +1426,18 @@ body[data-view=club] header { display: none; } /* the old "Marquee, Instagram po
 .wl-pick .pulp-head:not(.on), .wl-pick .pulp-head.alt:not(.on), .wl-pick .pulp-head.dot:not(.on), .scope .pulp-head:not(.on), .scope .pulp-head.alt:not(.on) { filter: none; opacity: 1; background-color: #4b4b4b; background-image: radial-gradient(rgba(0,0,0,.28) 1.2px, transparent 1.4px); }
 .wl-pick .pulp-head:not(.on) .bang, .scope .pulp-head:not(.on) .bang { color: #d6d6d6; }
 .wl-pick .pulp-head:not(.dot):not(.on) .chapter, .scope .pulp-head:not(.on) .chapter { background: #111; color: #d6d6d6; }
+/* v291: Tips switch, visually separate from the All / Films / Series group */
+.mw-ctl .mw-type-row { flex: 1 1 100%; display: flex; align-items: stretch; gap: 10px; margin: 2px 0 6px; }
+#clubView .mw-type-row .scope.mw-type { flex: 1 1 auto; margin: 0; }
+.mw-tipsw { flex: none; display: flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 99px; border: 2px dashed var(--muted); background: transparent; color: var(--fg); font: 700 13px/1 Inter, sans-serif; cursor: pointer; }
+.mw-tipsw .tw-ic { font-size: 16px; filter: grayscale(1); opacity: .7; }
+.mw-tipsw .tw-k { width: 26px; height: 15px; border-radius: 99px; background: var(--field); border: 1.5px solid var(--muted); position: relative; }
+.mw-tipsw .tw-k::after { content: ""; position: absolute; top: 1.5px; left: 2px; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); transition: left .15s; }
+.mw-tipsw.on { border-style: solid; border-color: #ffd400; background: rgba(255,212,0,.12); }
+.mw-tipsw.on .tw-ic { filter: none; opacity: 1; }
+.mw-tipsw.on .tw-k { background: #ffd400; border-color: #ffd400; }
+.mw-tipsw.on .tw-k::after { left: 13px; background: #111; }
+@media (max-width: 420px) { .mw-tipsw { padding: 0 9px; gap: 5px; } .mw-tipsw .tw-ic { display: none; } .mw-ctl .mw-type-row { gap: 8px; } }
 </style>
 </head>
 <body>
