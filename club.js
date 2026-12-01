@@ -1739,7 +1739,7 @@ function openTitle(s, m, focusSuggest) {
 
 // ---------- Lists: imports, your own lists and ready-made ones (Oscars, top rated…), with a badge for every list you finish ----------
 let listsEl = null;
-function openListsTab() { mwPane = "ch"; M.setView("club"); setClubTab("mine"); render(); }
+function openListsTab() { lsPane = "ch"; LS.set("marqueeLsPane", "ch"); M.setView("club"); setClubTab("lists"); render(); }
 let wlApi = null, lsOpen = null, oscYear = new Date().getFullYear(), oscMode = "win", bestYear = new Date().getFullYear() - 1;
 const myLists = () => Object.values(LS.get("marqueeLists", {})).filter(l => l && !l.gone && Array.isArray(l.items)).sort((a, b) => (b.at || 0) - (a.at || 0));
 function saveList(l) { const all = LS.get("marqueeLists", {}); all[l.id] = { ...l, at: now() }; LS.set("marqueeLists", all); window.MarqueeAccount?.save?.(); }
@@ -2137,7 +2137,7 @@ function bindWl(s, cands) {
   view.querySelectorAll("[data-sug]").forEach(b => b.onclick = () => openTitleByKey(s, b.dataset.sug, true));
   document.querySelectorAll("#clubView [data-open], #cineView [data-open]").forEach(b => b.onclick = e => { if (e.target.closest("a, [data-wldrop], [data-saw], [data-rx], [data-rxtalk], [data-mwrate], [data-acc], [data-sugdrop], [data-rxmore]")) return; openTitleByKey(s, b.dataset.open); });
   document.querySelectorAll("[data-rxmore]").forEach(b => b.onclick = e => { e.stopPropagation(); b.closest(".mw-rx").classList.toggle("open"); });
-  document.querySelectorAll("[data-toarch]").forEach(b => b.onclick = () => { lsPane = "arch"; LS.set("marqueeLsPane", lsPane); setClubTab("lists"); render(); });
+  document.querySelectorAll("[data-toarch]").forEach(b => b.onclick = () => { mwPane = "arch"; setClubTab("mine"); render(); window.scrollTo(0, 0); });
 }
 
 // ---------- face-off ----------
@@ -2355,9 +2355,9 @@ function setClubTab(t) { clubTab = t; setTimeout(navTab, 0); try { sessionStorag
 // First visit: four tips that point at the three columns (or the phone tabs) and the Log button. Shown once per device.
 const TOUR = [
   { tab: "mine", a: '[data-mwv="list"]', t: "See what you and your friends watched, and what they recommend you." },
-  { tab: "mine", a: '[data-mwv="ch"]', t: "Complete lists of movies." },
+  { tab: "mine", a: '[data-mwv="arch"]', t: "Everything the club ever watched, with everyone's score." },
   { tab: "lists", a: '[data-lsv="mine"]', t: "Keep track of what you want to watch." },
-  { tab: "lists", a: '[data-lsv="arch"]', t: "Everything the club ever watched, with everyone's score." },
+  { tab: "lists", a: '[data-lsv="ch"]', t: "Complete lists of movies." },
   { tab: "weekly", a: '[data-rtv="pop"]', t: "See the most popular movies at the moment." },
   { tab: "weekly", a: '[data-rtv="soon"]', t: "See which films are coming to the cinema, by release date." },
   { a: "#cbFind, #cbFab", t: "Add a movie or series to your watchlist here, or log one you just watched." },
@@ -2417,14 +2417,15 @@ function renderClub() {
     <div class="club-tabs" role="tablist">${[["mine", "Club", sugForMe(s).some(g => sugNew(s, g))], ["lists", "Library", false], ["weekly", "Explore", false]]
       .map(([k, l, dot]) => `<button role="tab" data-ct="${k}" aria-selected="${clubTab === k}"${dot ? ' class="dot"' : ""}>${l}</button>`).join("")}</div>
     <div class="ccol c0"><h2 class="col-title">Club${(n => n ? ` <small>· ${n} watched in 30 days</small>` : "")([...s.members.keys()].reduce((a, id) => a + myWatched(s, id).filter(w => w.d >= isoAdd(iso(new Date()), -30)).length, 0))}</h2>    ${(() => { const nNew = sugForMe(s).filter(g => !accAt(s, g, me.id)).length, nW = myWatched(s, me.id).filter(w => +w.d.slice(0, 4) === new Date().getFullYear()).length;
-      if (mwPane === "pop" || mwPane === "old" || mwPane === "fy") mwPane = "list"; if (lsPane === "ch") lsPane = "mine";
-      return `<div class="fr-card" data-tab="mine">${loginNudge()}${pulpPick([["list", nNew ? `👍 ${nNew} new` : `${nW} in ${new Date().getFullYear()}`, "Wall", nNew], ["ch", (nb => nb ? `🏅 ${nb} badge${nb === 1 ? "" : "s"}` : `${allLists(s).length} list${allLists(s).length === 1 ? "" : "s"}`)(allLists(s).filter(l => listProg(s, l).done).length), "Checklists"]], mwPane, "data-mwv")}
-      ${mwPane === "ch" ? `<div id="listsView"></div>` : `${chalBar(s)}${forYouCard(s, "tips")}${myWatchedCard(s)}`}</div>`; })()}
+      // v263: Club archive moved to the Club column, Checklists to the Library column.
+      if (mwPane !== "list" && mwPane !== "arch") { if (mwPane === "ch") { lsPane = "ch"; LS.set("marqueeLsPane", "ch"); } mwPane = "list"; } const na = archiveItems(s).length;
+      return `<div class="fr-card" data-tab="mine">${loginNudge()}${pulpPick([["list", nNew ? `👍 ${nNew} new` : `${nW} in ${new Date().getFullYear()}`, "Wall", nNew], ["arch", `${na} title${na === 1 ? "" : "s"}`, "Club archive"]], mwPane, "data-mwv")}
+      ${mwPane === "arch" ? archiveCard(s) : `${chalBar(s)}${forYouCard(s, "tips")}${myWatchedCard(s)}`}</div>`; })()}
     </div><div class="ccol c1"><h2 class="col-title">Library${(n => n ? ` <small>· ${n} to watch</small>` : "")(myWlCount(s))}</h2>
-    ${(() => { if (lsPane === "club") lsPane = "arch"; if (lsPane === "old") { lsPane = "arch"; arWho = new Set([me.id]); } /* v253: Seen before = your own chip in the archive */ const na = archiveItems(s).length; // v249: the Club watchlist tab became the Club archive (its data stays)
-      return `<div class="fr-card" data-tab="lists">${pulpPick([["mine", `${myWlCount(s)} to watch`, "Watchlist"], ["arch", `${na} title${na === 1 ? "" : "s"}`, "Club archive"]], lsPane, "data-lsv")}
+    ${(() => { if (lsPane !== "ch") lsPane = "mine";
+      return `<div class="fr-card" data-tab="lists">${pulpPick([["mine", `${myWlCount(s)} to watch`, "Watchlist"], ["ch", (nb => nb ? `🏅 ${nb} badge${nb === 1 ? "" : "s"}` : `${allLists(s).length} list${allLists(s).length === 1 ? "" : "s"}`)(allLists(s).filter(l => listProg(s, l).done).length), "Checklists"]], lsPane, "data-lsv")}
       <input type="file" id="wlFile" accept=".csv,.zip,text/csv,application/zip" hidden>
-      ${lsPane === "arch" ? archiveCard(s) : wlCard(s, cands, lsPane)}</div>`; })()}
+      ${lsPane === "ch" ? `<div id="listsView"></div>` : wlCard(s, cands, lsPane)}</div>`; })()}
     </div><div class="ccol c2"><h2 class="col-title">Explore${(n => n ? ` <small>· ${n} new to you</small>` : "")((popList || []).filter(m => !sawIt(s, m)).length)}</h2>
     <div class="fr-card" data-tab="weekly">${(() => { if (rtPane !== "soon") rtPane = "pop"; return ""; })()}${pulpPick([["pop", "🔥 This week", "Popular"], ["soon", "📅 Belgium", "Coming soon"]], rtPane, "data-rtv")}
       ${rtPane === "soon" ? soonHtml(s) : popHtml(s)}</div>
