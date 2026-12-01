@@ -38,15 +38,18 @@ async function run() { const b = await chromium.launch(); const ctx = await b.ne
   const sheet = async n => { await p.waitForTimeout(700); const c = await cnt('body > .sheet-bg'); await ok(`${n} sheet opens`, c > 0); await shot(n); await p.evaluate(() => document.querySelectorAll('.sheet-bg').forEach(x => x.remove())); await p.waitForTimeout(200); };
   // CLUB: wall
   await tab('mine'); await shot('c-wall'); await over('wall');
-  await ok('wall tile', await cnt('[data-mwv=list]') === 1); await ok('checklists tile in club', await cnt('[data-mwv=ch]') === 1);
-  await ok('archive tile in library', await cnt('[data-lsv=arch]') === 1); await ok('no checklists tile in library', await cnt('[data-lsv=ch]') === 0);
+  await ok('wall tile', await cnt('[data-mwv=list]') === 1); await ok('ratings tile in club', await cnt('[data-mwv=rate]') === 1);
+  await ok('archive tile in library', await cnt('[data-lsv=arch]') === 1); await ok('checklists tile in library', await cnt('[data-lsv=ch]') === 1);
   await ok('wall rows', await cnt('#mwCard .mw-i') > 0); await ok('wall reactions visible', await cnt('.mw-rx button') > 4);
   await p.click('[data-mwt=tips]'); await p.waitForTimeout(300); await ok('tips filter rows', await cnt('#mwCard .mw-list .mw-i') > 0); await p.click('[data-mwt=all]'); await p.waitForTimeout(300);
   await p.click('#mwCard .mw-list .mw-i >> nth=0'); await sheet('c-wall-title');
-  // CLUB: checklists
-  await p.click('[data-mwv=ch]'); await p.waitForTimeout(800); await shot('c-ch'); await over('checklists');
-  await ok('checklists render', (await p.evaluate(() => document.getElementById('listsView')?.innerText.length || 0)) > 20);
-  await p.click('[data-mwv=list]'); await p.waitForTimeout(400); await ok('back to wall', await cnt('#mwCard') === 1);
+  // CLUB: ratings
+  await p.click('[data-mwv=rate]'); await p.waitForTimeout(500); await shot('c-rate'); await over('ratings');
+  await ok('ratings rows', await cnt('#rtCard .rt-i') > 0); await p.click('#rtCard [data-arsc=mine]'); await p.waitForTimeout(300); await ok('ratings mine', await cnt('#rtCard .rt-i') > 0); await p.click('#rtCard [data-arsc=all]'); await p.waitForTimeout(300);
+  await ok('ratings has no date column', await cnt('#rtCard .mw-d') === 0); await ok('ratings has search + filter', await cnt('#rtQ') === 1 && await cnt('#rtCard [data-arfo]') === 1);
+  { const n0 = await cnt('#rtCard .rt-i'); await p.fill('#rtQ', 'zzzz'); await p.waitForTimeout(300); await ok('ratings search filters', await cnt('#rtCard .rt-i') === 0); await p.fill('#rtQ', ''); await p.waitForTimeout(300); await ok('ratings search clears', await cnt('#rtCard .rt-i') === n0); }
+  await p.click('[data-rtso=az]'); await p.waitForTimeout(300); await p.click('#rtCard [data-arfo]'); await p.waitForTimeout(300); await shot('c-rate-filt'); await over('ratings filter'); await p.click('#rtCard [data-arfo]'); await p.click('[data-rtso=new]'); await p.waitForTimeout(300);
+  await p.click('#rtCard .rt-i >> nth=0'); await sheet('c-rate-title'); await p.click('[data-mwv=list]'); await p.waitForTimeout(400); await ok('back to wall', await cnt('#mwCard') === 1);
   // LIBRARY: watchlist
   await tab('lists'); await shot('l-wl'); await over('watchlist');
   await ok('watchlist rows', await cnt('[data-tab=lists] .wl-ar') > 0); await ok('watchlist has no date column', await cnt('[data-tab=lists] .wl-ar .mw-d') === 0);
@@ -54,7 +57,7 @@ async function run() { const b = await chromium.launch(); const ctx = await b.ne
   await p.click('[data-nb="1"]'); await p.waitForTimeout(300); await ok('filter count shows', /Filter · 1/.test(await p.locator('[data-wlfo]').innerText())); await p.click('[data-nb="0"]'); await p.waitForTimeout(300);
   await p.click('[data-tab=lists] .wl-ar >> nth=0'); await sheet('l-wl-title');
   // LIBRARY: combined watchlist
-  const nMine = await cnt('[data-tab=lists] .wl-ar');
+  await p.click('[data-wls=mine]'); await p.waitForTimeout(400); const nMine = await cnt('[data-tab=lists] .wl-ar');
   await p.click('[data-wls=club]'); await p.waitForTimeout(400); await shot('l-wl-club'); await over('combined watchlist');
   await ok('combined has more titles', await cnt('[data-tab=lists] .wl-ar') > nMine); await ok('combined shows who wants it', await cnt('[data-tab=lists] .wl-ar .mw-p') > 0);
   await p.click('[data-wls=mine]'); await p.waitForTimeout(400); await ok('back to mine', await cnt('[data-tab=lists] .wl-ar') === nMine);
@@ -65,13 +68,10 @@ async function run() { const b = await chromium.launch(); const ctx = await b.ne
   await p.click('[data-armin="0"]').catch(() => {}); await ok('faces hidden by default', await cnt('.ar-av:not(.all)') === 0); await p.click('[data-arwho=""]'); await p.waitForTimeout(300); await p.click('[data-arwho]:not([data-arwho=""]) >> nth=1').catch(() => bad.push('archive face')); await p.waitForTimeout(300); await ok('face filter hint', await cnt('.ar-whohint') === 1); await p.click('[data-arwho=""]'); await p.click('[data-tab=lists] .ar-i >> nth=0'); await sheet('l-arch-title');
   await p.click('[data-arsc=mine]'); await p.waitForTimeout(300); await ok('archive mine', await cnt('[data-tab=lists] .ar-i') > 0 && await cnt('[data-arsc=mine].on') === 1); await p.click('[data-arsc=all]'); await p.waitForTimeout(300);
   await ok('Mine/Everyone shared', await cnt('[data-arsc=all].on') === 1); await p.click('[data-lsv=mine]'); await p.waitForTimeout(400);
-  // LIBRARY: ratings
-  await p.click('[data-lsv=rate]'); await p.waitForTimeout(500); await shot('l-rate'); await over('ratings');
-  await ok('ratings rows', await cnt('#rtCard .rt-i') > 0); await p.click('[data-arsc=mine]'); await p.waitForTimeout(300); await ok('ratings mine', await cnt('#rtCard .rt-i') > 0); await p.click('[data-arsc=all]'); await p.waitForTimeout(300);
-  await ok('ratings has no date column', await cnt('#rtCard .mw-d') === 0); await ok('ratings has search + filter', await cnt('#rtQ') === 1 && await cnt('#rtCard [data-arfo]') === 1);
-  { const n0 = await cnt('#rtCard .rt-i'); await p.fill('#rtQ', 'zzzz'); await p.waitForTimeout(300); await ok('ratings search filters', await cnt('#rtCard .rt-i') === 0); await p.fill('#rtQ', ''); await p.waitForTimeout(300); await ok('ratings search clears', await cnt('#rtCard .rt-i') === n0); }
-  await p.click('[data-rtso=az]'); await p.waitForTimeout(300); await p.click('#rtCard [data-arfo]'); await p.waitForTimeout(300); await shot('l-rate-filt'); await over('ratings filter'); await p.click('#rtCard [data-arfo]'); await p.click('[data-rtso=new]'); await p.waitForTimeout(300);
-  await p.click('#rtCard .rt-i >> nth=0'); await sheet('l-rate-title'); await p.click('[data-lsv=mine]'); await p.waitForTimeout(300);
+  // LIBRARY: checklists
+  await p.click('[data-lsv=ch]'); await p.waitForTimeout(800); await shot('l-ch'); await over('checklists');
+  await ok('checklists render', (await p.evaluate(() => document.getElementById('listsView')?.innerText.length || 0)) > 20);
+  await p.click('[data-lsv=mine]'); await p.waitForTimeout(300);
   // EXPLORE
   await tab('weekly'); await shot('e-pop'); await over('popular'); await ok('popular rows', await cnt('.pop-row') > 0);
   await p.click('.pop-row >> nth=0'); await sheet('e-pop-title');
