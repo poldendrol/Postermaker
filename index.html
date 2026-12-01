@@ -1480,6 +1480,12 @@ body[data-view=club] header { display: none; } /* the old "Marquee, Instagram po
 .fr-btn { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; color: inherit; }
 /* v303: review text starts on the line under the name */
 .mw-rev b { display: block; margin-bottom: 1px; }
+/* v304: bigger row posters (the rows have room now) */
+.mw-i > img, .mw-i > .ph, .fy-tips .mw-i > img, .fy-tips .mw-i > .ph, .ar-i > img, .ar-i > .ph, .wl-row > img, .wl-row > .ph { width: 72px !important; height: 108px !important; }
+.pb { width: 72px; height: 108px; }
+.pb .cn-b { font-size: 11px; padding: 3px 0; }
+@media (max-width: 360px) { .mw-i > img, .mw-i > .ph, .ar-i > img, .ar-i > .ph, .wl-row > img, .wl-row > .ph { width: 64px !important; height: 96px !important; } .pb { width: 64px; height: 96px; } }
+:root { --me-c: var(--fg); } /* v304: you = the text colour, so no clash with the Seen green / Watchlist yellow */
 </style>
 </head>
 <body>

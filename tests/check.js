@@ -91,7 +91,7 @@ async function run() { const b = await chromium.launch(); const ctx = await b.ne
   for (const v of ['cine', 'leaders']) { await p.evaluate(v => document.querySelector(`#nav [data-view="${v}"]`)?.click(), v); await p.waitForTimeout(900); await shot('v-' + v); await over(v); }
   await p.evaluate(() => document.querySelector('#nav [data-view="club"]')?.click()); await p.waitForTimeout(500);
   await p.click(phone ? '#cbFab' : '#cbFind').catch(() => bad.push('add button')); await sheet('add');
-  await p.evaluate(() => { const b = document.getElementById('cbSet'); if (b && b.offsetParent) b.click(); else document.querySelector('#nav [data-view="settings"], .nav-pc[data-view="settings"]')?.click(); }); await p.waitForTimeout(700); await shot('v-settings'); await over('settings'); await ok('settings opens', await p.evaluate(() => document.body.dataset.view) === 'settings');
+  await p.evaluate(() => { const b = document.getElementById('cbSet'); if (b && b.offsetParent) b.click(); else document.querySelector('#nav [data-view="settings"], .nav-pc[data-view="settings"]')?.click(); }); await p.waitForTimeout(700); await shot('v-settings'); await over('settings'); await ok('settings opens', await p.evaluate(() => document.body.dataset.view) === 'settings'); await ok(friend ? 'friend cannot start a club' : 'owner can start a club', (await cnt('#cbNew')) === (friend ? 0 : 1));
   await p.evaluate(() => document.querySelector('#nav [data-view="club"]')?.click()); await p.waitForTimeout(500);
   // Tour: every step points at something that exists
   await p.evaluate(() => { localStorage.removeItem('marqueeTour3'); }); await p.reload(); await p.waitForTimeout(2500);

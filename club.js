@@ -576,7 +576,7 @@ function openPerson(id) {
       .sort(psSort === "low" ? (a, b) => a.x.s - b.x.s || a.m.n.localeCompare(b.m.n) : psSort === "recent" ? (a, b) => (b.x.at || 0) - (a.x.at || 0) : psSort === "split" ? (a, b) => (b.my ? Math.abs(b.x.s - b.my) : -1) - (a.my ? Math.abs(a.x.s - a.my) : -1) : (a, b) => b.x.s - a.x.s || a.m.n.localeCompare(b.m.n));
     const avg = rs.length ? rs.reduce((t, r) => t + r.x.s, 0) / rs.length : 0, ag = mine ? null : agreeOf(s, me.id, id), seen = Object.values(s.saw).filter(mp => mp.get(id)?.v).length;
     const seg = (opts) => `<div class="seg">${opts.map(([k, l]) => `<button class="${k === psSort ? "on" : ""}" data-pss="${k}">${l}</button>`).join("")}</div>`;
-    bg.querySelector(".sheet").innerHTML = `<div class="ps-head">${avatar(p.name, false, id === me.id ? "#ffd400" : frCol(s, id))}<div><h3>${esc(mine ? `${p.name} (you)` : p.name)}</h3><small class="hint">${seen} seen · ${rs.length} rated${avg ? ` · average ${sc10(avg)}` : ""}</small></div></div>
+    bg.querySelector(".sheet").innerHTML = `<div class="ps-head">${avatar(p.name, false, id === me.id ? "var(--me-c)" : frCol(s, id))}<div><h3>${esc(mine ? `${p.name} (you)` : p.name)}</h3><small class="hint">${seen} seen · ${rs.length} rated${avg ? ` · average ${sc10(avg)}` : ""}</small></div></div>
       ${ag ? (() => { const both = Object.entries(s.saw).map(([sk, mp]) => ({ sk, a: mp.get(me.id), b: mp.get(id) })).filter(x => x.a?.v && x.b?.v && x.a.s && x.b.s), love = both.filter(x => x.a.s >= 4 && x.b.s >= 4).sort((p, q) => (q.a.s + q.b.s) - (p.a.s + p.b.s))[0], sp = ag.split, tn = sk => titleBySk(s, sk)?.n || "";
         const word = ag.pct >= 85 ? "Taste twins" : ag.pct >= 70 ? "Same wavelength" : ag.pct >= 55 ? "Sometimes agree" : "Opposites";
         return `<div class="tm"><div class="tm-top"><b class="tm-pct">${ag.pct}%</b><div><b>${word}</b><small class="hint">You and ${esc(p.name)} on ${ag.n} films you both rated</small></div></div><div class="tm-bar"><i style="width:${ag.pct}%"></i></div>
@@ -758,8 +758,10 @@ function keepInputs(fn) {
   if (focus && $(focus)) { $(focus).focus(); try { $(focus).setSelectionRange(pos, pos); } catch {} }
 }
 
+// v304: only people who run a club (or a brand-new device) can start one; friends who joined by invite can't.
+const canCreate = () => !clubs().length || clubs().some(c => { try { return derive(c.id).owner === me?.id; } catch { return false; } });
 function renderStart() {
-  const inv = pendingInvite;
+  const inv = pendingInvite, mayCreate = !inv && canCreate();
   view.innerHTML = `
     <h2>Movie club</h2>
     <p>Like a book club, but for movies. Log what you watch, keep a watchlist, see what your friends watch and think of it, and find what's worth seeing in Ghent. No accounts, nothing to install.</p>
@@ -768,14 +770,14 @@ function renderStart() {
       <label>Your name (the club sees this) <input type="text" id="cbName" maxlength="40" value="${esc(defaultName())}" placeholder="e.g. Bram"></label>
       <button class="primary" id="cbJoin">Join ${esc(inv.name)}</button>
     </div>` : ""}
-    <div class="fr-card">
+    ${mayCreate ? `<div class="fr-card">
       <h3>${inv ? "Or start your own club" : "Start a club"}</h3>
       ${inv ? "" : `<label>Your name (the club sees this) <input type="text" id="cbName" maxlength="40" value="${esc(defaultName())}" placeholder="e.g. Bram"></label>`}
       <label>Club name <input type="text" id="cbClub" maxlength="40" placeholder="e.g. Sunday Screenings"></label>
       <button class="${inv ? "" : "primary"}" id="cbCreate">Start the club</button>
       ${showStart && clubs().length ? `<button class="link" id="cbBack">Back to my club</button>` : ""}
       <p class="hint">You'll get a link to drop in your WhatsApp group. Anyone with the link can join and read the club, so only share it with your group.</p>
-    </div>`;
+    </div>` : !inv ? `<div class="fr-card"><p class="hint">To join a club, open the invite link someone sent you.</p>${clubs().length ? `<button class="link" id="cbBack">Back to my club</button>` : ""}</div>` : ""}`;
   $("cbBack")?.addEventListener("click", () => { showStart = false; render(); });
   const nameOk = () => { const n = $("cbName").value.trim(); if (!n) { M.toast("Type your name first."); $("cbName").focus(); } return n; };
   $("cbJoin")?.addEventListener("click", async () => {
@@ -787,7 +789,7 @@ function renderStart() {
     live(); render();
     if (fresh && !LS.get("marqueeWelcomed_" + inv.id, false)) setTimeout(() => openWelcome(inv), 400); else welcomeDue = false;
   });
-  $("cbCreate").onclick = () => {
+  if ($("cbCreate")) $("cbCreate").onclick = () => {
     const n = nameOk(); if (!n) return;
     const name = $("cbClub").value.trim() || "Movie club", day = 0;
     ensureMe(n); const c = { id: rand(20), name, day }; addClub(c); pendingInvite = null; showStart = false;
@@ -945,7 +947,7 @@ async function loadGhent() {
 // v257: Cinema has two tabs. Now playing = the overview of well-rated films in Ghent (was Explore › In Ghent); Schedule = the week strip with times.
 let cnPane = LS.get("marqueeCnPane", "day") === "now" ? "now" : "day";
 // v299: a friend as a letter in a ring that fills up with their score (like the TMDB ring). Wants = dashed ring, seen without score = ✓.
-const frRing = (s, id, sc, kind) => { const n = id === me.id ? "You" : s.members.get(id)?.name || "?", c = id === me.id ? "#ffd400" : frCol(s, id), L = (id === me.id ? me.name || "Y" : n).slice(0, 1).toUpperCase();
+const frRing = (s, id, sc, kind) => { const n = id === me.id ? "You" : s.members.get(id)?.name || "?", c = id === me.id ? "var(--me-c)" : frCol(s, id), L = (id === me.id ? me.name || "Y" : n).slice(0, 1).toUpperCase();
   return `<span class="fr-ring${kind === "want" ? " want" : sc ? "" : " nos"}" style="--c:${c};--p:${sc ? Math.round(sc / 5 * 100) : 0}" title="${esc(n)}${sc ? " · ★ " + sc10(sc) : kind === "want" ? " wants to watch it" : " saw it"}" aria-label="${esc(n)}${sc ? " ★ " + sc10(sc) : kind === "want" ? " wants it" : " saw it"}"><span class="fr-av"><b>${esc(L)}</b></span><small>${sc ? sc10(sc) : kind === "want" ? "want" : kind === "rate" ? "rate" : "✓"}</small></span>`; };
 const cnChips = (s, m) => { const it = m ? archiveItems(s).find(x => x.k === key(m)) : null, sawFr = it ? [...it.ppl.entries()].sort((a, b) => (b[0] === me.id) - (a[0] === me.id) || (b[1].s || 0) - (a[1].s || 0)) : [];
   const wantFr = m ? [...(s.wl.get(key(m))?.adders.keys() || [])].filter(id => id !== me.id && s.members.has(id) && !it?.ppl.has(id)) : [];
@@ -1456,7 +1458,7 @@ function openTitle(s, m, focusSuggest) {
     <div class="ts-prov"><small class="hint">Where to stream…</small></div>
     ${(() => { // Reviews first (your own on top), each with the replies aimed at it; the rest of the talk as a chat below.
       const rs = [...(s.saw[sk] || new Map()).entries()].filter(([, x]) => x.v && (x.s || x.x)).sort(([a, x], [b, y]) => (b === me.id) - (a === me.id) || (y.at || 0) - (x.at || 0));
-      const nm = (id, n) => id === me.id ? "You" : s.members.get(id)?.name || n || "?", col = id => id === me.id ? "#ffd400" : frCol(s, id) || "#888";
+      const nm = (id, n) => id === me.id ? "You" : s.members.get(id)?.name || n || "?", col = id => id === me.id ? "var(--me-c)" : frCol(s, id) || "#888";
       const when = t => { if (!t) return ""; const d = (Date.now() - t) / 6e4; return d < 1 ? "now" : d < 60 ? `${Math.round(d)}m` : d < 1440 ? `${Math.round(d / 60)}h` : d < 1440 * 7 ? `${Math.round(d / 1440)}d` : new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short" }); };
       // A comment that starts with "@Name " is a reply to that person's review (whole name only: "@Kristian" is not Kris).
       const rName = id => id === me.id ? me.name : s.members.get(id)?.name || s.saw[sk]?.get(id)?.name || "";
@@ -1546,7 +1548,7 @@ const myLists = () => Object.values(LS.get("marqueeLists", {})).filter(l => l &&
 function saveList(l) { const all = LS.get("marqueeLists", {}); all[l.id] = { ...l, at: now() }; LS.set("marqueeLists", all); window.MarqueeAccount?.save?.(); }
 function dropList(id) { const all = LS.get("marqueeLists", {}); if (all[id]) all[id] = { id, gone: 1, at: now() }; LS.set("marqueeLists", all); }
 // v296: the coloured bar from the Cinema cards on every row poster: green "✓ Seen" or yellow "Watchlist".
-const posterB = (s, m, size = "w92", noList, rateSk) => { const seen = !!m && sawIt(s, m), mine = !seen && !noList && !!m && !!s.wl.get(key(m))?.adders.has(me.id);
+const posterB = (s, m, size = "w154", noList, rateSk) => { const seen = !!m && sawIt(s, m), mine = !seen && !noList && !!m && !!s.wl.get(key(m))?.adders.has(me.id);
   return seen || mine ? `<span class="pb">${poster(m.p, size)}<em class="cn-b ${seen ? "ok" : "list"}"${seen && rateSk ? ` data-mwrate="${esc(rateSk)}" title="Change your score" role="button"` : ""}>${seen ? seenLbl(s, m) + (rateSk ? " ✎" : "") : "Watchlist"}</em></span>` : poster(m?.p, size); };
 // v296: the green bar shows your own score when you rated it ("✓ ★ 4.1").
 const myScore = (s, m) => { const x = sawMap(s, m)?.get(me.id); if (!x?.v) return 0; const srs = x.sr ? Object.values(x.sr).map(Number).filter(v => v > 0) : []; return +x.s || (srs.length ? srs.reduce((a, b) => a + b, 0) / srs.length : 0); };
@@ -1556,7 +1558,7 @@ const listProg = (s, l) => { const n = l.items.filter(m => sawIt(s, m)).length; 
 // Only the club's list maker (whoever started the club, or already has lists) sees the tools; everyone else gets the lists they published.
 const listMaker = s => s.owner === me.id || myLists().length > 0;
 // The race: everyone's progress on a list as one board, you included (in yellow), most seen first, the leader crowned.
-const FR_COL = ["#4aa8ff", "#3bb273", "#c77dff", "#ff8a3d", "#2ec4b6", "#ff5fa2"];
+const FR_COL = ["#4aa8ff", "#e879f9", "#ff8a3d", "#2ec4b6", "#ff5fa2", "#a78bfa"]; // v304: no Seen-bar green or Watchlist yellow
 const frCol = (s, id) => { const ids = [...s.members.keys()].sort().filter(x => x !== me.id); const i = ids.indexOf(id); return i < 0 ? "#888" : FR_COL[i % FR_COL.length]; }; // the same colour a friend has on the race board
 function friendBars(s, l, withMe = true) {
   const tot = l.items.length || 1, ids = [...s.members.keys()].sort();
@@ -2112,7 +2114,7 @@ function leadersHtml(s) {
     if (!rows.length) return `<p class="hint">Nobody has logged anything for ${ldYear} yet. Tap ＋ Add or "I just watched this" on a title to get on the board.</p>`;
     let rank = 0, prev = -1; const rk = rows.map((r, i) => { if (r.b.length !== prev) { rank = i + 1; prev = r.b.length; } return rank; }); rank = 0; prev = -1;
     // The top 3 on a podium (2nd · 1st · 3rd), everyone else in the list below.
-    const pod = rows.length > 1 ? rows.slice(0, 3) : [], col = id => id === me.id ? "#ffd400" : frCol(s, id);
+    const pod = rows.length > 1 ? rows.slice(0, 3) : [], col = id => id === me.id ? "var(--me-c)" : frCol(s, id);
     const podium = pod.length ? `<div class="ld-pod">${[1, 0, 2].filter(i => pod[i]).map(i => { const r = pod[i], k = rk[i];
       return `<div class="pd p${k}${r.id === me.id ? " me" : ""}"><span class="pd-av" style="--c:${col(r.id)}">${esc((r.id === me.id ? me.name : nm(r.id))[0] || "?").toUpperCase()}${k === 1 ? `<i>👑</i>` : ""}</span><b>${esc(nm(r.id))}</b><small>${r.n} watched${r.cur ? ` · 🔥${r.cur}` : ""}</small><div class="pd-step"><span>${["🥇", "🥈", "🥉"][k - 1] || k}</span><b>${r.b.length}</b><small>badge${r.b.length === 1 ? "" : "s"}</small></div></div>`; }).join("")}</div>` : "";
     return podium + `<ol class="ld-stand">${rows.map((r, i) => { if (r.b.length !== prev) { rank = i + 1; prev = r.b.length; } if (i < pod.length) return "";
@@ -2257,7 +2259,7 @@ function renderClub() {
 
   view.innerHTML = `
     <div class="fr-card">
-      <div class="fr-row club-top"><div class="club-id"><h2 class="club-logo" aria-label="${esc(s.name || c.name)}"><span class="cl-badge" aria-hidden="true"><svg viewBox="0 0 48 48" width="38" height="38"><path d="M9 22a5 5 0 0 1 5-5h20a5 5 0 0 1 5 5v3H9z" fill="#ffd400" stroke="#111" stroke-width="2.5" stroke-linejoin="round"/><path d="M5 25a4 4 0 0 1 8 0v4h22v-4a4 4 0 0 1 8 0v11H5z" fill="#ffd400" stroke="#111" stroke-width="2.5" stroke-linejoin="round"/><path d="M9 36v4M39 36v4" stroke="#111" stroke-width="3" stroke-linecap="round"/><path d="M24 17v12" stroke="#111" stroke-width="2"/></svg></span><span class="cl-t">${esc(s.name || c.name)}</span></h2><div class="faces" title="${esc(members.map(([, m]) => m.name).join(", "))}">${members.map(([id, m]) => `<button class="face-b" data-person="${esc(id)}" aria-label="${esc(m.name)}'s ratings">${avatar(m.name, movie && rd.seen.has(id), id === me.id ? "#ffd400" : frCol(s, id))}</button>`).join("")}</div></div>
+      <div class="fr-row club-top"><div class="club-id"><h2 class="club-logo" aria-label="${esc(s.name || c.name)}"><span class="cl-badge" aria-hidden="true"><svg viewBox="0 0 48 48" width="38" height="38"><path d="M9 22a5 5 0 0 1 5-5h20a5 5 0 0 1 5 5v3H9z" fill="#ffd400" stroke="#111" stroke-width="2.5" stroke-linejoin="round"/><path d="M5 25a4 4 0 0 1 8 0v4h22v-4a4 4 0 0 1 8 0v11H5z" fill="#ffd400" stroke="#111" stroke-width="2.5" stroke-linejoin="round"/><path d="M9 36v4M39 36v4" stroke="#111" stroke-width="3" stroke-linecap="round"/><path d="M24 17v12" stroke="#111" stroke-width="2"/></svg></span><span class="cl-t">${esc(s.name || c.name)}</span></h2><div class="faces" title="${esc(members.map(([, m]) => m.name).join(", "))}">${members.map(([id, m]) => `<button class="face-b" data-person="${esc(id)}" aria-label="${esc(m.name)}'s ratings">${avatar(m.name, movie && rd.seen.has(id), id === me.id ? "var(--me-c)" : frCol(s, id))}</button>`).join("")}</div></div>
         <div class="club-acts"><button class="cb-act has-badge" id="cbAct" aria-label="What's new" title="What's new">🔔${(n => n ? `<b class="nbadge">${n > 9 ? "9+" : n}</b>` : "")(actNew(s))}</button><button class="cb-find" id="cbFind" aria-label="Log or find a title" title="Log or find any title (press /)">＋<span> Add</span></button><button class="cb-set" id="cbSet" aria-label="Settings" title="Settings">⚙︎</button><button id="cbInvite" title="Invite friends">👥<span> Invite</span></button></div></div>
       <p class="hint" id="clubOffline"${online ? " hidden" : ""}>Can't reach the club right now. What you do is saved here and sent when you're back online.</p>
     </div>
@@ -2289,7 +2291,7 @@ function renderClub() {
           <label>Your name <input type="text" id="cbMe" maxlength="40" value="${esc(me.name)}"></label>
           <label>Club name <input type="text" id="cbRename" maxlength="40" value="${esc(s.name || c.name)}"></label>
           <button id="cbSaveSet">Save</button>
-          <button id="cbNew">Start or join another club</button>
+          ${canCreate() ? `<button id="cbNew">Start another club</button>` : ""}
           <small class="hint">Your other clubs are under Advanced below.</small>
         </div>
       </details>
@@ -2387,7 +2389,7 @@ function bind(c, s, cands, movie) {
     else render();
     M.toast("Saved.");
   };
-  $("cbNew").onclick = () => { showStart = true; M.setView("club"); render(); };
+  if ($("cbNew")) $("cbNew").onclick = () => { showStart = true; M.setView("club"); render(); };
   $("cbLeave").onclick = () => {
     if (!confirm(`Remove ${s.name || c.name} from this device? You can rejoin with the invite link.`)) return;
     leaveClub(c.id);
@@ -2569,7 +2571,7 @@ function arWhoRow(s, nOf, W = arWho, open = arWhoOpen, scope = arScope, attr = "
   const ids = [me.id, ...[...s.members.keys()].filter(id => id !== me.id).sort((a, b) => (s.members.get(a)?.name || "").localeCompare(s.members.get(b)?.name || ""))].filter(id => s.members.has(id));
   if (ids.length < 2 || scope === "mine") return "";
   const nm = id => id === me.id ? "You" : s.members.get(id)?.name || "?";
-  return `<div class="ar-avs"><button class="ar-av all${W.size ? "" : " on"}" ${attr}="">${W.size ? "✕ Clear" : `Pick friends ${open ? "▴" : "▾"}`}</button>${!open && !W.size ? "" : ids.map(id => `<button class="ar-av${W.has(id) ? " on" : ""}" style="--c:${id === me.id ? "#ffd400" : frCol(s, id)}" ${attr}="${esc(id)}" title="${esc(nm(id))} · ${nOf(id)}" aria-label="${esc(nm(id))}, ${nOf(id)} titles">${esc(id === me.id ? "Me" : nm(id).slice(0, 2))}</button>`).join("")}</div>
+  return `<div class="ar-avs"><button class="ar-av all${W.size ? "" : " on"}" ${attr}="">${W.size ? "✕ Clear" : `Pick friends ${open ? "▴" : "▾"}`}</button>${!open && !W.size ? "" : ids.map(id => `<button class="ar-av${W.has(id) ? " on" : ""}" style="--c:${id === me.id ? "var(--me-c)" : frCol(s, id)}" ${attr}="${esc(id)}" title="${esc(nm(id))} · ${nOf(id)}" aria-label="${esc(nm(id))}, ${nOf(id)} titles">${esc(id === me.id ? "Me" : nm(id).slice(0, 2))}</button>`).join("")}</div>
     ${W.size ? `<p class="hint ar-whohint">Showing <b>${[...W].map(nm).map(esc).join(" or ")}</b></p>` : ""}`;
 }
 function archiveCard(s) {
@@ -2647,7 +2649,7 @@ function myWatchedCard(s) {
     // v297: your score lives in the green bar on the poster (tap it to change), so the chips only show friends, highest score first.
     const chips = ppl.map(([id, w]) => { const lbl = `${esc(nm(id))} ${w.s ? starStr(w.s) : id === me.id ? "rate" : ""}`; if (!lbl.trim()) return "";
       return id === me.id ? `<button class="fr-btn" data-mwrate="${esc(it.sk)}" title="${w.s ? "Change your score" : "Rate it"}">${frRing(s, id, w.s, w.s ? "" : "rate")}</button>` : frRing(s, id, w.s); }).join("");
-    const revs = ppl.filter(([, w]) => w.x).map(([id, w]) => `<small class="hint mw-rev">${solo ? "" : `<b>${esc(nm(id))}</b> `}“${esc(w.x)}”</small>`).join("");
+    const revs = ppl.filter(([, w]) => w.x).map(([id, w]) => `<small class="hint mw-rev">${solo ? "" : `<b style="color:${id === me.id ? "var(--me-c)" : frCol(s, id)}">${esc(nm(id))}</b> `}“${esc(w.x)}”</small>`).join("");
     const rx = s.rx[it.sk], cnt = e => [...(rx?.values() || [])].filter(x => x === e).length, myRx = rx?.get(me.id), talkN = (s.talk[it.sk] || []).length;
     // All reactions always show (the user didn't like them hidden behind ＋).
     const used = e => cnt(e) || myRx === e;
