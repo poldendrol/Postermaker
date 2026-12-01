@@ -1303,7 +1303,7 @@ function wlCard(s, cands, wlMode) {
     ${wlMode === "mine" ? (n => n ? `<button class="wl-clash" data-clash>⚠️ ${n} title${n === 1 ? " is" : "s are"} on your watchlist but also marked as seen. <b>Check ${n === 1 ? "it" : "them"}</b></button>` : "")(seenClash(s).length) : ""}
     ${wlMode === "mine" ? `<p class="hint" id="wlStatus"${wlMsg ? "" : " hidden"}>${esc(wlMsg)}</p>` : ""}
     ${wlMode === "club" && location.hash === "#demo" && !hasDemo(active().id) ? `<button class="fy-demo" data-demo="1">Add test friends</button>` : ""}
-    ${wlMode === "old" ? seenBeforeCard(s) : `
+    ${false ? "" : `
     ${wlMode === "club" && !friends.length ? `<p class="hint">Your friends' watchlists show up here once they add films. Invite them with the Invite button above.</p>` : ""}
     <div class="wl-tools">
       ${items.length || wlQ ? `<input type="search" id="wlQ_${wlMode}" class="wlQ" placeholder="Search" value="${esc(wlQ)}" autocomplete="off">` : ""}${wlMode === "club" && friends.length ? "" : ``}</div>
@@ -2326,7 +2326,6 @@ const TOUR = [
   { tab: "mine", a: '[data-mwv="ch"]', t: "Complete lists of movies." },
   { tab: "lists", a: '[data-lsv="mine"]', t: "Keep track of what you want to watch." },
   { tab: "lists", a: '[data-lsv="arch"]', t: "Everything the club ever watched, with everyone's score." },
-  { tab: "lists", a: '[data-lsv="old"]', t: "Keep track of what you have seen before." },
   { tab: "weekly", a: '[data-rtv="pop"]', t: "See the most popular movies at the moment." },
   { tab: "weekly", a: '[data-rtv="gent"]', t: "See what is playing in Ghent at the moment." },
   { tab: "weekly", a: '[data-rtv="soon"]', t: "See which films are coming to the cinema, by release date." },
@@ -2391,10 +2390,10 @@ function renderClub() {
       return `<div class="fr-card" data-tab="mine">${loginNudge()}${pulpPick([["list", nNew ? `👍 ${nNew} new` : `${nW} in ${new Date().getFullYear()}`, "Wall", nNew], ["ch", (nb => nb ? `🏅 ${nb} badge${nb === 1 ? "" : "s"}` : `${allLists(s).length} list${allLists(s).length === 1 ? "" : "s"}`)(allLists(s).filter(l => listProg(s, l).done).length), "Checklists"]], mwPane, "data-mwv")}
       ${mwPane === "ch" ? `<div id="listsView"></div>` : `${chalBar(s)}${forYouCard(s, "tips")}${myWatchedCard(s)}`}</div>`; })()}
     </div><div class="ccol c1"><h2 class="col-title">Library</h2>
-    ${(() => { if (lsPane === "club") lsPane = "arch"; const na = archiveItems(s).length; // v249: the Club watchlist tab became the Club archive (its data stays)
-      return `<div class="fr-card" data-tab="lists">${pulpPick([["mine", `${myWlCount(s)} to watch`, "Personal watchlist"], ["arch", `${na} title${na === 1 ? "" : "s"}`, "Club archive"], ["old", (n => `${n} title${n === 1 ? "" : "s"}`)(seenBefore(s).length), "Seen before"]], lsPane, "data-lsv", true)}
+    ${(() => { if (lsPane === "club") lsPane = "arch"; if (lsPane === "old") { lsPane = "arch"; arWho = new Set([me.id]); } /* v253: Seen before = your own chip in the archive */ const na = archiveItems(s).length; // v249: the Club watchlist tab became the Club archive (its data stays)
+      return `<div class="fr-card" data-tab="lists">${pulpPick([["mine", `${myWlCount(s)} to watch`, "Personal watchlist"], ["arch", `${na} title${na === 1 ? "" : "s"}`, "Club archive"]], lsPane, "data-lsv")}
       <input type="file" id="wlFile" accept=".csv,.zip,text/csv,application/zip" hidden>
-      ${lsPane === "old" ? `<div id="wlCardOld">${seenBeforeCard(s)}</div>` : lsPane === "arch" ? archiveCard(s) : wlCard(s, cands, lsPane)}</div>`; })()}
+      ${lsPane === "arch" ? archiveCard(s) : wlCard(s, cands, lsPane)}</div>`; })()}
     </div><div class="ccol c2"><h2 class="col-title">Explore</h2>
     <div class="fr-card" data-tab="weekly">${pulpPick([["pop", "This week", "Popular"], ["gent", ghentList ? `${ghentList.length} film${ghentList.length === 1 ? "" : "s"}` : "Cinemas", "In Ghent"], ["soon", soonList ? `${soonList.l.filter(f => f.d > iso(new Date())).length} films` : "Upcoming", "Coming soon"]], rtPane, "data-rtv", true)}
       ${rtPane === "gent" ? ghentHtml(s) : rtPane === "soon" ? soonHtml(s) : popHtml(s)}</div>
@@ -2430,8 +2429,6 @@ function renderClub() {
   bindWl(s, cands);
   requestAnimationFrame(fitPicks);
   setTimeout(() => scheduleDigest(s, c), 0);
-  document.querySelectorAll("[data-sbs]").forEach(b => b.onclick = () => { sbSort = b.dataset.sbs; LS.set("marqueeSbSort", sbSort); renderClub(); });
-  document.querySelectorAll("[data-sbt]").forEach(b => b.onclick = () => { sbType = b.dataset.sbt; renderClub(); });
   $("sbQ")?.addEventListener("input", e => { sbQ = e.target.value.toLowerCase(); keepInputs(renderClub); });
   document.querySelectorAll("[data-mww]").forEach(b => b.onclick = () => { mwWho = b.dataset.mww; LS.set("marqueeMwWho", mwWho === "*" ? "*" : ""); mwAll = false; renderClub(); });
   document.getElementById("mwDiary")?.addEventListener("click", () => { mwDiary = !mwDiary; LS.set("marqueeMwDiary", mwDiary); renderClub(); });
@@ -2593,7 +2590,7 @@ function archiveItems(s) {
 }
 function archiveRows(s) {
   const list = archiveItems(s).filter(it => (arType === "all" || (arType === "tv") === isTv(it.m)) && (!arQ || it.m.n.toLowerCase().includes(arQ)) && (!arWho.size || [...arWho].some(id => it.ppl.has(id))))
-    .sort(arSort === "new" ? (a, b) => b.last - a.last || a.m.n.localeCompare(b.m.n) : arSort === "most" ? (a, b) => b.ppl.size - a.ppl.size || b.avg - a.avg || a.m.n.localeCompare(b.m.n) : (a, b) => b.avg - a.avg || b.nr - a.nr || a.m.n.localeCompare(b.m.n));
+    .sort(arSort === "az" ? (a, b) => a.m.n.localeCompare(b.m.n) : arSort === "avg" && arWho.size === 1 ? ((id => (a, b) => (b.ppl.get(id)?.s || 0) - (a.ppl.get(id)?.s || 0) || b.avg - a.avg || a.m.n.localeCompare(b.m.n))([...arWho][0])) : arSort === "new" ? (a, b) => b.last - a.last || a.m.n.localeCompare(b.m.n) : arSort === "most" ? (a, b) => b.ppl.size - a.ppl.size || b.avg - a.avg || a.m.n.localeCompare(b.m.n) : (a, b) => b.avg - a.avg || b.nr - a.nr || a.m.n.localeCompare(b.m.n));
   if (!list.length) return arQ || arWho.size ? `<p class="hint">Nothing in the archive matches${arQ ? ` “${esc(arQ)}”` : ""}${arWho.size ? ` for ${esc([...arWho].map(id => id === me.id ? "you" : s.members.get(id)?.name || "?").join(" or "))}` : ""}.</p>` : empty("🎞️", "Nothing watched yet.", "Everything anyone in the club logs or imports shows up here, with everyone's score.");
   return list.map(it => { const ppl = [...it.ppl.entries()].sort((a, b) => (b[0] === me.id) - (a[0] === me.id) || (b[1].s || 0) - (a[1].s || 0));
     return `<div class="mw-i ar-i" data-open="${esc(key(it.m))}">${poster(it.m.p, "w92")}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${isTv(it.m) ? ` <span class="tv-tag">Series</span>` : ""}</b>
@@ -2604,37 +2601,10 @@ function archiveCard(s) {
   const all = archiveItems(s), nTv = all.filter(it => isTv(it.m)).length, mixed = nTv && nTv < all.length; if (!mixed) arType = "all";
   const seg = (attr, opts, cur) => `<div class="seg">${opts.map(([k, l]) => `<button class="${k === cur ? "on" : ""}" ${attr}="${k}">${l}</button>`).join("")}</div>`;
   return `<div id="arCard">${location.hash === "#demo" && !hasDemo(active().id) ? `<button class="fy-demo" data-demo="1">Add test friends</button>` : ""}${all.length ? `<div class="wl-tools"><input type="search" id="arQ" class="wlQ" placeholder="Search the archive" value="${esc(arQ)}" autocomplete="off"></div>
-    <div class="wl-filt"><div class="wl-frow">${seg("data-arso", [["avg", "★ Club score"], ["new", "Newest"], ["most", "Most watched"]], arSort)}${mixed ? seg("data-arty", [["all", "All"], ["movie", "Films"], ["tv", "Series"]], arType) : ""}</div>
+    <div class="wl-filt"><div class="wl-frow">${seg("data-arso", [["avg", arWho.size === 1 ? `★ ${arWho.has(me.id) ? "My" : esc(s.members.get([...arWho][0])?.name || "")} score` : "★ Club score"], ["new", "Newest"], ["most", "Most watched"], ["az", "A–Z"]], arSort)}${mixed ? seg("data-arty", [["all", "All"], ["movie", "Films"], ["tv", "Series"]], arType) : ""}</div>
     ${(() => { for (const id of [...arWho]) if (!s.members.has(id)) arWho.delete(id); const ids = [me.id, ...[...s.members.keys()].filter(id => id !== me.id).sort((a, b) => (s.members.get(a)?.name || "").localeCompare(s.members.get(b)?.name || ""))].filter(id => s.members.has(id));
       return ids.length > 1 ? `<div class="ar-who"><button class="chip${arWho.size ? "" : " on"}" data-arwho="">Everyone</button>${ids.map(id => `<button class="chip ar-p${arWho.has(id) ? " on" : ""}" style="--c:${id === me.id ? "#ffd400" : frCol(s, id)}" data-arwho="${esc(id)}">${esc(id === me.id ? "You" : s.members.get(id)?.name || "?")} <i>${all.filter(it => it.ppl.has(id)).length}</i></button>`).join("")}</div>` : ""; })()}</div>` : ""}
     <div class="mw-list" id="arList">${archiveRows(s)}</div></div>`;
-}
-// Seen before: everything you marked as watched without a date ("Seen it before" and list imports), A–Z.
-function seenBefore(s) {
-  const out = [], seenK = new Set();
-  for (const [sk, mp] of Object.entries(s.saw)) { const x = mp.get(me.id); if (!x?.v) continue; const m = x.m || titleBySk(s, sk); if (!m || seenK.has(key(m))) continue; seenK.add(key(m)); out.push({ m, s: x.s, x: x.x, d: x.imp ? "" : x.d || (x.old ? "" : iso(new Date(x.at || 0))), ss: ssList(x.ss), at: x.at || 0 }); } // everything you've seen: logged with a date, seen before, or imported
-  return out.sort((a, b) => a.m.n.localeCompare(b.m.n));
-}
-let sbQ = "", sbSort = LS.get("marqueeSbSort", "az"), sbType = "all";
-function seenBeforeCard(s) {
-  const all = seenBefore(s), nTv = all.filter(w => isTv(w.m)).length, mixed = nTv && nTv < all.length;
-  const list = all.filter(w => (!sbQ || w.m.n.toLowerCase().includes(sbQ)) && (!mixed || sbType === "all" || (sbType === "tv") === isTv(w.m)))
-    .sort(sbSort === "year" ? (a, b) => (+b.m.y || 0) - (+a.m.y || 0) || a.m.n.localeCompare(b.m.n) : sbSort === "rate" ? (a, b) => (b.s || 0) - (a.s || 0) || rateOf(b.m) - rateOf(a.m) || a.m.n.localeCompare(b.m.n)
-      : sbSort === "recent" ? (a, b) => (b.d || "").localeCompare(a.d || "") || b.at - a.at || a.m.n.localeCompare(b.m.n) : (a, b) => a.m.n.localeCompare(b.m.n));
-  if (sbSort === "genre" && all.some(w => !genreCache[key(w.m)])) setTimeout(() => fillGenres(all), 0);
-  const groupOf = w => sbSort === "year" ? String(w.m.y || "Unknown year") : sbSort === "rate" ? (w.s ? starStr(w.s, true) : "Not rated by you") : sbSort === "genre" ? genreOf(w.m) || "Loading…"
-    : sbSort === "recent" ? (w.d ? new Date(w.d + "T12:00").toLocaleDateString(undefined, { month: "long", year: "numeric" }) : "Seen before, no date") : (/^[a-z]/i.test(w.m.n) ? w.m.n[0].toUpperCase() : "#");
-  const row = w => { const dt = w.d ? new Date(w.d + "T12:00") : null;
-    return `<div class="mw-i" data-open="${esc(key(w.m))}">${dt ? `<span class="mw-d"><b>${dt.getDate()}</b><small>${esc(dt.toLocaleDateString(undefined, { month: "short" }))}${dt.getFullYear() !== new Date().getFullYear() ? ` ’${String(dt.getFullYear()).slice(2)}` : ""}</small></span>` : `<span class="mw-d" title="No date"><b>·</b></span>`}${poster(w.m.p, "w92")}<div class="body"><b>${esc(w.m.n)}${w.m.y ? ` <small>${esc(w.m.y)}</small>` : ""}${isTv(w.m) ? ` <span class="tv-tag">${w.ss.length ? esc(ssLabel(w.ss)) : "Series"}</span>` : ""}</b>${w.s ? `<span class="stars">${starStr(w.s)}</span>` : ""}${w.x ? `<small class="hint">“${esc(w.x)}”</small>` : ""}</div></div>`; };
-  let last = null; const groups = [];
-  for (const w of list) { const g = groupOf(w); if (g !== last) { groups.push([g, []]); last = g; } groups[groups.length - 1][1].push(w); }
-  if (sbSort === "genre") { const m = new Map(); for (const [g, ws] of groups) m.set(g, [...(m.get(g) || []), ...ws]); groups.length = 0; groups.push(...[...m].sort((a, b) => (a[0] === "Loading…") - (b[0] === "Loading…") || b[1].length - a[1].length)); }
-  const body = `<div class="mw-list sb-list">${groups.map(([g, ws]) => `<h5 class="mw-mo">${esc(g)} <i>${ws.length}</i></h5>${ws.map(row).join("")}`).join("")}</div>`;
-  const seg = (attr, opts, cur) => `<div class="seg">${opts.map(([k, l]) => `<button class="${k === cur ? "on" : ""}" ${attr}="${k}">${l}</button>`).join("")}</div>`;
-  return `<div id="sbCard"><div class="wl-tools">${all.length > 12 ? `<input type="search" id="sbQ" placeholder="Search" value="${esc(sbQ)}" autocomplete="off">` : ""}</div>
-    ${all.length > 1 ? `<div class="wl-filt"><div class="wl-frow">${seg("data-sbs", [["az", "A–Z"], ["recent", "Recent"], ["year", "Year"], ["genre", "Genre"], ["rate", "My ★"]], sbSort)}${mixed ? seg("data-sbt", [["all", "All"], ["movie", "Films"], ["tv", "Series"]], sbType) : ""}</div></div>` : ""}
-    <p class="hint mw-sum">${all.length ? `<b>${all.length}</b> title${all.length === 1 ? "" : "s"} you've seen${list.length !== all.length ? ` · ${list.length} shown` : ""}` : `Nothing yet. Everything you mark as watched, or import from IMDb or Letterboxd, lands here.`}</p>
-    ${body}</div>`;
 }
 // Date labels on long walls: one formatter, cached per date (toLocaleDateString per row was the slowest part of drawing).
 const fmtDay = (() => { const F = { wd: new Intl.DateTimeFormat(undefined, { weekday: "short" }), mo: new Intl.DateTimeFormat(undefined, { month: "long" }) }, c = new Map();
