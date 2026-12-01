@@ -33,7 +33,7 @@ const { chromium } = require('playwright');
   // Outbox: Firebase never answers, then comes back
   hang = true;
   const n0 = await p.evaluate(c => Object.keys(JSON.parse(localStorage.getItem('marqueeClubEv_' + c))).length, club);
-  await p.evaluate(() => document.querySelector('.mw-rx button, [data-rx]')?.click()); await p.waitForTimeout(600);
+  await p.evaluate(() => document.querySelector('[data-rxtalk]')?.click()); await p.waitForTimeout(700); await p.fill('#tsSay', 'Outbox test'); await p.click('#tsSend'); await p.waitForTimeout(800);
   const n1 = await p.evaluate(c => Object.keys(JSON.parse(localStorage.getItem('marqueeClubEv_' + c))).length, club);
   console.log('events', n0, '->', n1);
   const out1 = await p.evaluate(c => JSON.parse(localStorage.getItem('marqueeOut_' + c) || '[]'), club);
