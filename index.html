@@ -1470,6 +1470,13 @@ body[data-view=club] header { display: none; } /* the old "Marquee, Instagram po
 .fr-ring.want .fr-av::before { display: none; }
 .fr-ring.want small, .fr-ring.nos small { color: var(--muted); font-weight: 700; }
 .fr-ring.nos .fr-av { background: rgba(127,127,127,.28); }
+/* v300: Wall card buttons: comic-style 👀 Seen / 👍 Tip / 💬 Comment */
+.mw-act { display: inline-flex; align-items: center; gap: 5px; border: 2px solid #111; background: var(--panel); color: var(--fg); border-radius: 9px; padding: 5px 10px 5px 8px; font: 800 12px/1 Inter, sans-serif; box-shadow: 2px 2px 0 #111; cursor: pointer; transition: transform .1s, box-shadow .1s; }
+.mw-act span { font-size: 15px; line-height: 1; }
+.mw-act:active { transform: translate(2px, 2px); box-shadow: none; }
+.mw-act[data-sawold] { background: #ffd400; color: #111; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .mw-act { border-color: #000; } }
+.mw-acts { gap: 8px; }
 </style>
 </head>
 <body>
