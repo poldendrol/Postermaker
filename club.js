@@ -2303,7 +2303,8 @@ function renderClub() {
   document.querySelectorAll("[data-mwtsel]").forEach(x => x.onchange = () => { mwType = x.value; renderClub(); });
   document.querySelectorAll("[data-mwe]").forEach(b => b.onclick = () => { mwWho = b.dataset.mwe; renderClub(); });
   // v288: tapping Tips again goes back to the filter you had before.
-  document.querySelectorAll("[data-mwt]").forEach(b => b.onclick = () => { const k = b.dataset.mwt; if (k === "tips" && mwType === "tips") mwType = mwPrevType || "all"; else { if (k === "tips") mwPrevType = mwType; mwType = k; } renderClub(); });
+  // v289: Tips is an on/off switch on top of All / Films / Series.
+  document.querySelectorAll("[data-mwt]").forEach(b => b.onclick = () => { const k = b.dataset.mwt; if (k === "tips") mwTips = !mwTips; else mwType = k; renderClub(); });
   document.querySelectorAll("[data-rx]").forEach(b => b.onclick = e => { e.stopPropagation(); const sk = b.dataset.rx, m = titleBySk(lastState, sk) || findTitle(lastState, b.closest("[data-open]")?.dataset.open); if (m) react(lastState, sk, m, b.dataset.e); });
   document.querySelectorAll("[data-rxtalk]").forEach(b => b.onclick = e => { e.stopPropagation(); openTitleByKey(lastState, b.dataset.rxtalk); setTimeout(() => { const t = document.querySelector("#tsSay"); t?.scrollIntoView({ block: "center" }); t?.focus(); }, 300); });
   document.querySelectorAll("[data-mwrate]").forEach(b => b.onclick = e => { e.stopPropagation(); const sk = b.dataset.mwrate, m = titleBySk(lastState, sk); if (m) quickRate(sk, m); });
@@ -2561,7 +2562,7 @@ function archiveCard(s) {
 // Date labels on long walls: one formatter, cached per date (toLocaleDateString per row was the slowest part of drawing).
 const fmtDay = (() => { const F = { wd: new Intl.DateTimeFormat(undefined, { weekday: "short" }), mo: new Intl.DateTimeFormat(undefined, { month: "long" }) }, c = new Map();
   return (d, k) => { const id = k + d; if (!c.has(id)) c.set(id, F[k].format(new Date(d + "T12:00"))); return c.get(id); }; })();
-let mwYear = new Date().getFullYear(), mwAll = false, mwWho = "*", mwType = "all", mwPrevType = "all"; // the wall opens on Everyone
+let mwYear = new Date().getFullYear(), mwAll = false, mwWho = "*", mwType = "all", mwTips = false; // the wall opens on Everyone
 // First week of a month: last month in one card (club count, top film, busiest member), shareable as an image.
 let recapData = null;
 function monthRecap(s) {
@@ -2595,8 +2596,8 @@ function myWatchedCard(s) {
   const all = wall ? [...s.members.keys()].flatMap(id => myWatched(s, id).map(w => ({ ...w, who: id }))).sort((a, b) => b.d.localeCompare(a.d) || (b.at || 0) - (a.at || 0)) : myWatched(s, who), years = [...new Set([new Date().getFullYear(), ...all.map(w => +w.d.slice(0, 4))])].sort((a, b) => b - a);
   mwYear = new Date().getFullYear(); // stats are for this year; the list shows everything, with older logs folded away
   const nTv = all.filter(w => isTv(w.m)).length, mixed = nTv > 0 && nTv < all.length;
-  if (!mixed && mwType !== "tips") mwType = "all";
-  const list = all.filter(w => mwType === "all" || mwType === "tips" || (mwType === "tv") === isTv(w.m)), yearList = list.filter(w => +w.d.slice(0, 4) === mwYear);
+  if (!mixed) mwType = "all";
+  const list = all.filter(w => mwType === "all" || (mwType === "tv") === isTv(w.m)), yearList = list.filter(w => +w.d.slice(0, 4) === mwYear);
   const diaryN = Object.values(s.saw).map(mp => mp.get(who)).filter(x => x?.v && x.imp && x.wd && +x.wd.slice(0, 4) === mwYear).length;
   const films = list.filter(w => !isTv(w.m)).length, series = list.length - films;
   // One row per title: everyone who watched it this year, with their own score (newest log per person).
@@ -2604,10 +2605,10 @@ function myWatchedCard(s) {
   // v241: recommendations live on the wall. A friend's tip puts a 👍 badge (and ＋ Watchlist) on that title's card; a tip nobody logged yet gets its own card.
   const recBy = new Map(); for (const g of s.sugs) if (g.a !== me.id && sugTo(s, g).includes(me.id)) { const k = key(g.m); if (!recBy.has(k)) recBy.set(k, []); if (!recBy.get(k).some(x => x.a === g.a)) recBy.get(k).push(g); }
   if (!whoName) { const have = new Set(items.map(it => key(it.m)));
-    for (const [k, gs] of recBy) { const g = gs[0]; if (have.has(k) || !sugOpen(s, g, me.id) || !(mwType === "all" || mwType === "tips" || (mwType === "tv") === isTv(g.m))) continue; items.push({ sk: skOf(g.m), m: g.m, d: g.d || iso(new Date()), at: g.at || 0, ppl: new Map(), only: 1 }); }
+    for (const [k, gs] of recBy) { const g = gs[0]; if (have.has(k) || !sugOpen(s, g, me.id) || !(mwType === "all" || (mwType === "tv") === isTv(g.m))) continue; items.push({ sk: skOf(g.m), m: g.m, d: g.d || iso(new Date()), at: g.at || 0, ppl: new Map(), only: 1 }); }
     items.sort((a, b) => b.d.localeCompare(a.d) || (b.at || 0) - (a.at || 0)); }
   // v260: "👍 Tips" filter shows only titles a friend recommended to you.
-  if (mwType === "tips") { if (whoName || !recBy.size) mwType = "all"; else { const keep = items.filter(it => recBy.has(key(it.m))); items.length = 0; items.push(...keep); } }
+  if (mwTips) { if (whoName || !recBy.size) mwTips = false; else { const keep = items.filter(it => recBy.has(key(it.m))); items.length = 0; items.push(...keep); } }
   const rated = yearList.filter(w => w.s), avg = rated.length ? rated.reduce((a, w) => a + w.s, 0) / rated.length : 0;
   if (items.some(it => !genreCache[key(it.m)])) setTimeout(() => fillGenres(items.map(it => ({ m: it.m }))), 0);
   const gc = {}, gSeen = new Set(); for (const w of yearList) { if (gSeen.has(w.sk)) continue; gSeen.add(w.sk); const g = genreOf(w.m); if (g && g !== "Other") gc[g] = (gc[g] || 0) + 1; } // this year's titles, for whoever is shown (Everyone or Me)
@@ -2636,7 +2637,7 @@ function myWatchedCard(s) {
   }).join(""); };
   const segOpts = [["all", "All"], ...(mixed ? [["movie", "Films"], ["tv", "Series"]] : []), ...(!whoName && recBy.size ? [["tips", "👍 Tips"]] : [])];
   // v287: comic tiles (like Mine / Everyone) instead of a pill row.
-  const typeSeg = segOpts.length > 1 ? `<div class="scope mw-type" role="tablist" style="grid-template-columns:repeat(${segOpts.length},1fr)">${segOpts.map(([k, l], i) => `<button class="pulp-head sc${i % 2 ? " alt" : ""}${k === mwType ? " on" : ""}" data-mwt="${k}" role="tab" aria-selected="${k === mwType}"><span class="bang">${l.replace("👍 ", "")}</span></button>`).join("")}</div>` : "";
+  const typeSeg = segOpts.length > 1 ? `<div class="scope mw-type" role="tablist" style="grid-template-columns:repeat(${segOpts.length},1fr)">${segOpts.map(([k, l], i) => `<button class="pulp-head sc${i % 2 ? " alt" : ""}${(k === "tips" ? mwTips : k === mwType) ? " on" : ""}" data-mwt="${k}" role="tab" aria-selected="${k === "tips" ? mwTips : k === mwType}"><span class="bang">${l.replace("👍 ", "")}</span></button>`).join("")}</div>` : "";
   return `<div id="mwCard">${monthRecap(s)}
     ${(() => { if (!whoName) return ""; const ag = agreeOf(s, me.id, mwWho); if (!ag) return `<p class="hint mw-ag">🤝 Rate 3 films you've both seen to see how much you and ${esc(whoName)} agree.</p>`;
       const sp = ag.split, sm = sp && titleBySk(s, sp.sk);
