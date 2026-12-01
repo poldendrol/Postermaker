@@ -1387,6 +1387,8 @@ body[data-view=club] header { display: none; } /* the old "Marquee, Instagram po
 .wl-ar .mw-d { align-self: center; }
 #clubView .wl-pick.one { grid-template-columns: minmax(0, 1fr); }
 #clubView .wl-pick.one .pulp-head.on { transform: rotate(-.6deg); }
+/* v266: filter pills never push the page sideways on narrow phones or with wider fallback fonts */
+.seg { max-width: 100%; flex-wrap: wrap; border-radius: 18px; }
 </style>
 </head>
 <body>
