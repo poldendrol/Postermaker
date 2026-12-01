@@ -1791,6 +1791,14 @@ function removeDemo() {
 }
 // Back to right after the list imports: keeps imported watched titles and bulk-imported watchlists (and real friends' activity);
 // removes test friends and everything else you did since. Reversible with Undo (the events are kept as tombstones).
+// v272: imported titles (IMDb/Letterboxd upload, or a burst of 5+ at once) whose latest state is still the import.
+function myImportSks(s) { return Object.entries(s.saw).filter(([, mp]) => { const x = mp.get(me.id); return x?.v && x.imp; }).map(([sk, mp]) => ({ sk, m: mp.get(me.id).m || titleBySk(s, sk) })); }
+function deleteImports() {
+  const s = lastState; if (!s) return; const list = myImportSks(s); if (!list.length) return;
+  if (!confirm(`Delete ${list.length} imported title${list.length === 1 ? "" : "s"}? Their ratings and "seen" marks go away for everyone in the club. Titles you logged in Marquee stay.`)) return;
+  actMany(list.map(({ sk, m }) => ["saw", { sk, v: 0, ...(m ? { m } : {}) }]));
+  M.toast(`${list.length} imported title${list.length === 1 ? "" : "s"} deleted.`);
+}
 function resetToImports() {
   const c = active(); if (!c) return;
   const map = evs(c.id), mine = Object.values(map).filter(e => e.a === me.id && !e.gone && !e.demo);
@@ -2265,6 +2273,7 @@ function renderClub() {
     </div>`; }
   { const sd = $("setData"); if (sd) sd.innerHTML = `<b>Club data: ${esc(s.name || c.name)}</b><div style="display:flex;flex-direction:column;gap:10px;margin-top:8px">
             ${hasDemo(c.id) ? `<button id="cbDemoOff">Remove test friends</button>` : ""}
+            ${(n => n ? `<button id="cbDelImp">Delete my imported titles (${n})</button><small class="hint">Removes everything that came from your IMDb/Letterboxd upload, for everyone in the club: the ratings and the "seen" mark. Titles you logged in Marquee stay.</small>` : "")(myImportSks(s).length)}
             ${LS.get("marqueeLastReset_" + c.id, "") ? `<button id="cbUndoReset">Undo the reset</button>` : `<button id="cbReset">Reset to just after my list imports</button>`}
             <button class="link" id="cbLeave">Leave this club</button></div>`; }
   if (cineEl) cineEl.innerHTML = `<div class="fr-card cine-card"><div id="cbCal">${cineDayHtml(s)}</div></div>`;
@@ -2341,6 +2350,7 @@ function bind(c, s, cands, movie) {
   $("revRead")?.addEventListener("click", () => { LS.set(revReadKey(c.id), now()); render(); });
   view.querySelectorAll("[data-demo]").forEach(b => b.onclick = () => { b.disabled = true; addDemo(); });
   $("cbDemoOff")?.addEventListener("click", removeDemo);
+  $("cbDelImp")?.addEventListener("click", deleteImports);
   $("cbReset")?.addEventListener("click", () => { if (confirm("Go back to right after your IMDb/Letterboxd imports? Test friends and everything you did after the imports (ratings, logs, suggestions, single adds) is removed. You can undo it.")) resetToImports(); });
   $("cbUndoReset")?.addEventListener("click", undoReset);
   $("cbSaveSet").onclick = () => {
