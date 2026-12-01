@@ -21,7 +21,7 @@ const b64 = o => btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/
 const unb64 = s => JSON.parse(decodeURIComponent(escape(atob(s.replace(/-/g, "+").replace(/_/g, "/")))));
 const now = () => Date.now();
 const when = ms => { const m = (now() - ms) / 6e4; return m < 1 ? "just now" : m < 60 ? Math.round(m) + "m ago" : m < 1440 ? Math.round(m / 60) + "h ago" : Math.round(m / 1440) + "d ago"; };
-const poster = (p, size = "w154") => p ? `<img src="${M.IMG}${size}${esc(p)}" alt="" loading="lazy">` : `<i class="ph"></i>`;
+const poster = (p, size = "w154") => p ? `<img src="${M.IMG}${size}${esc(p)}" alt="" loading="lazy" decoding="async">` : `<i class="ph"></i>`;
 const avatar = (name, on, col) => `<span class="avatar${on ? " on" : ""}${col ? " tint" : ""}" title="${esc(name)}"${col ? ` style="--c:${col}"` : ""}>${esc((name || "?")[0].toUpperCase())}</span>`;
 const key = m => m ? m.t + ":" + m.i : "";
 // A friendlier empty state: a big emoji, a pulp one-liner and what to do next.
@@ -556,7 +556,10 @@ function openPerson(id) {
     const avg = rs.length ? rs.reduce((t, r) => t + r.x.s, 0) / rs.length : 0, ag = mine ? null : agreeOf(s, me.id, id), seen = Object.values(s.saw).filter(mp => mp.get(id)?.v).length;
     const seg = (opts) => `<div class="seg">${opts.map(([k, l]) => `<button class="${k === psSort ? "on" : ""}" data-pss="${k}">${l}</button>`).join("")}</div>`;
     bg.querySelector(".sheet").innerHTML = `<div class="ps-head">${avatar(p.name, false, id === me.id ? "#ffd400" : frCol(s, id))}<div><h3>${esc(mine ? `${p.name} (you)` : p.name)}</h3><small class="hint">${seen} seen · ${rs.length} rated${avg ? ` · average ${sc10(avg)}` : ""}</small></div></div>
-      ${ag ? `<p class="mw-ag hint">🤝 You agree <b>${ag.pct}%</b> on ${ag.n} films you both rated.</p>` : !mine ? `<p class="mw-ag hint">🤝 Rate 3 films you've both seen to see how much you agree.</p>` : ""}
+      ${ag ? (() => { const both = Object.entries(s.saw).map(([sk, mp]) => ({ sk, a: mp.get(me.id), b: mp.get(id) })).filter(x => x.a?.v && x.b?.v && x.a.s && x.b.s), love = both.filter(x => x.a.s >= 4 && x.b.s >= 4).sort((p, q) => (q.a.s + q.b.s) - (p.a.s + p.b.s))[0], sp = ag.split, tn = sk => titleBySk(s, sk)?.n || "";
+        const word = ag.pct >= 85 ? "Taste twins" : ag.pct >= 70 ? "Same wavelength" : ag.pct >= 55 ? "Sometimes agree" : "Opposites";
+        return `<div class="tm"><div class="tm-top"><b class="tm-pct">${ag.pct}%</b><div><b>${word}</b><small class="hint">You and ${esc(p.name)} on ${ag.n} films you both rated</small></div></div><div class="tm-bar"><i style="width:${ag.pct}%"></i></div>
+          ${love ? `<small class="tm-l">💛 You both loved <b>${esc(tn(love.sk))}</b> (you ${starStr(love.a.s)}, ${esc(p.name)} ${starStr(love.b.s)})</small>` : ""}${sp ? `<small class="tm-l">⚡ Biggest split: <b>${esc(tn(sp.sk))}</b> (you ${starStr(sp.a)}, ${esc(p.name)} ${starStr(sp.b)})</small>` : ""}</div>`; })() : !mine ? `<p class="mw-ag hint">🤝 Rate 3 films you've both seen to see how much you agree.</p>` : ""}
       ${rs.length > 1 ? seg([["top", "Top"], ["low", "Lowest"], ["recent", "Recent"], ...(mine ? [] : [["split", "We differ"]])]) : ""}
       <div class="ps-list">${rs.map(r => `<div class="ps-i" data-psopen="${esc(key(r.m))}">${poster(r.m.p, "w92")}<div class="body"><b>${esc(r.m.n)}${r.m.y ? ` <small>${esc(r.m.y)}</small>` : ""}</b>${r.x.x ? `<small class="hint">“${esc(r.x.x)}”</small>` : ""}${r.my ? `<small class="hint">You: <span class="stars">${starStr(r.my, true)}</span></small>` : ""}</div><div class="cr-avg"><b>★ ${sc10(r.x.s)}</b></div></div>`).join("") || `<p class="hint">${esc(name)} hasn't rated anything yet.</p>`}</div>
       <button data-x>Close</button>`;
@@ -1568,7 +1571,7 @@ function openSeason(s0, sk, m, q, redraw) {
   let score = prev?.sr?.[q.n] || 0, old = had && !d0;
   const bg = el(`<div class="sheet-bg"><div class="sheet" role="dialog" aria-label="Season ${q.n}">
     <h3>${esc(m.n)} · Season ${q.n}</h3>${q.eps || q.y ? `<small class="hint">${[q.y, q.eps ? `${q.eps} episodes` : ""].filter(Boolean).join(" · ")}</small>` : ""}
-    <div class="rev-btns rev-pick"${had ? " hidden" : ""}><button class="primary" data-when="now">Just watched</button><button data-when="old">Seen it before</button></div>
+    ${(o => `<div class="rev-btns rev-pick"${had ? " hidden" : ""}>${o ? `<button class="primary" data-when="old">Seen it before</button><button data-when="now">Just watched</button>` : `<button class="primary" data-when="now">Just watched</button><button data-when="old">Seen it before</button>`}<small class="hint rev-why">"Just watched" puts it on today's wall. Rating something from a while ago? Pick "Seen it before".</small></div>`)(+(q.y || 0) && +q.y < new Date().getFullYear())}
     <div class="rev-step2"${had ? "" : " hidden"}>
       <p class="rev-mode"><b>${old ? "Seen it before" : "Just watched"}</b> <button class="link" data-sw>change</button></p>
       ${scoreBar()}
@@ -2147,7 +2150,7 @@ function faceoff(a, b, myVote) {
 let wrapData = null, myWrapData = null, wrapPane = "me", ldPane = LS.get("marqueeLdPane", "board");
 // The wrap-up as a 1080×1350 image (posters + stats), shared with the phone's share sheet or downloaded.
 async function shareWrap(kind) {
-  const w = kind === "me" ? myWrapData : wrapData; if (!w) return;
+  const w = kind === "recap" ? recapData : kind === "me" ? myWrapData : wrapData; if (!w) return;
   const c = document.createElement("canvas"); c.width = 1080; c.height = 1350; const g = c.getContext("2d");
   g.fillStyle = "#ffd400"; g.fillRect(0, 0, 1080, 1350);
   const load = p => new Promise(ok => { const i = new Image(); i.crossOrigin = "anonymous"; i.onload = () => ok(i); i.onerror = () => ok(null); i.src = M.IMG + "w342" + p; });
@@ -2159,14 +2162,14 @@ async function shareWrap(kind) {
   imgs.forEach((im, i) => { const x = x0 + (i % cols) * (pw + gap), y = yT + Math.floor(i / cols) * (ph + gap); g.fillStyle = "#111"; g.fillRect(x + 6, y + 6, pw, ph); if (im) g.drawImage(im, x, y, pw, ph); else { g.fillStyle = "#333"; g.fillRect(x, y, pw, ph); } });
   g.fillStyle = "#111"; g.textAlign = "left";
   g.font = "900 44px Impact, 'Arial Black', sans-serif"; g.fillText(w.name.toUpperCase(), 70, 110);
-  g.fillStyle = "#e2231a"; g.font = "900 140px Impact, 'Arial Black', sans-serif"; g.fillText(String(w.yr), 70, 250);
-  g.fillStyle = "#111"; g.font = "800 40px system-ui, sans-serif"; g.fillText("WRAPPED", 430, 240);
+  g.fillStyle = "#e2231a"; g.font = "900 140px Impact, 'Arial Black', sans-serif"; g.fillText(String(w.big || w.yr), 70, 250); const bw = g.measureText(String(w.big || w.yr)).width;
+  g.fillStyle = "#111"; g.font = "800 40px system-ui, sans-serif"; g.fillText(w.tag ? `${w.tag} ${w.yr}` : "WRAPPED", 70 + bw + 30, 240);
   const line = (label, val, y) => { g.font = "700 28px system-ui, sans-serif"; g.fillStyle = "#5a4a00"; g.fillText(label.toUpperCase(), 70, y); g.font = "800 40px system-ui, sans-serif"; g.fillStyle = "#111"; g.fillText(val.length > 34 ? val.slice(0, 33) + "…" : val, 70, y + 46); };
   let y = y0 + H + 50;
   for (const [l, v] of w.lines.slice(0, 4)) { line(l, v, y); y += 100; }
   let blob; try { blob = await new Promise(ok => c.toBlob(ok, "image/png")); } catch { blob = null; }
   if (!blob) { M.toast("Couldn't make the image."); return; }
-  const file = new File([blob], `marquee-${w.yr}.png`, { type: "image/png" });
+  const file = new File([blob], `marquee-${w.big ? w.big.toLowerCase() + "-" : ""}${w.yr}.png`, { type: "image/png" });
   if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: `${w.name} ${w.yr}` }); return; } catch {} }
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
@@ -2436,14 +2439,14 @@ function renderClub() {
           <label>Club name <input type="text" id="cbRename" maxlength="40" value="${esc(s.name || c.name)}"></label>
           <button id="cbSaveSet">Save</button>
           <button id="cbNew">Start or join another club</button>
-          <small class="hint">Your other clubs are under My clubs below.</small>
-          <details class="more cb-data"><summary>Club data</summary><div style="display:flex;flex-direction:column;gap:10px;margin-top:10px">
-            ${hasDemo(c.id) ? `<button id="cbDemoOff">Remove test friends</button>` : ""}
-            ${LS.get("marqueeLastReset_" + c.id, "") ? `<button id="cbUndoReset">Undo the reset</button>` : `<button id="cbReset">Reset to just after my list imports</button>`}
-            <button class="link" id="cbLeave">Leave this club</button></div></details>
+          <small class="hint">Your other clubs are under Advanced below.</small>
         </div>
       </details>
     </div>`; }
+  { const sd = $("setData"); if (sd) sd.innerHTML = `<b>Club data: ${esc(s.name || c.name)}</b><div style="display:flex;flex-direction:column;gap:10px;margin-top:8px">
+            ${hasDemo(c.id) ? `<button id="cbDemoOff">Remove test friends</button>` : ""}
+            ${LS.get("marqueeLastReset_" + c.id, "") ? `<button id="cbUndoReset">Undo the reset</button>` : `<button id="cbReset">Reset to just after my list imports</button>`}
+            <button class="link" id="cbLeave">Leave this club</button></div>`; }
   if (cineEl) cineEl.innerHTML = `<div class="fr-card cine-card"><div id="cbCal">${cineDayHtml(s)}</div></div>`;
   { const cb = $("cineBadge"); if (cb) cb.hidden = true; } // outings are switched off, so nothing to flag
   hist.innerHTML = historyHtml(s);
@@ -2636,6 +2639,31 @@ function archiveCard(s) {
 const fmtDay = (() => { const F = { wd: new Intl.DateTimeFormat(undefined, { weekday: "short" }), mo: new Intl.DateTimeFormat(undefined, { month: "long" }) }, c = new Map();
   return (d, k) => { const id = k + d; if (!c.has(id)) c.set(id, F[k].format(new Date(d + "T12:00"))); return c.get(id); }; })();
 let mwYear = new Date().getFullYear(), mwAll = false, mwWho = "*", mwType = "all"; // the wall opens on Everyone
+// First week of a month: last month in one card (club count, top film, busiest member), shareable as an image.
+let recapData = null;
+function monthRecap(s) {
+  const now = new Date(); if (now.getDate() > 7) return "";
+  const pm = new Date(now.getFullYear(), now.getMonth() - 1, 15), ym = iso(pm).slice(0, 7), offKey = "marqueeRecapOff_" + ym;
+  if (LS.get(offKey, false)) return "";
+  const all = [...s.members.keys()].flatMap(id => myWatched(s, id).filter(w => w.d.slice(0, 7) === ym).map(w => ({ ...w, who: id })));
+  if (all.length < 2) return "";
+  const titles = new Map(); for (const w of all) { const t = titles.get(w.sk) || titles.set(w.sk, { m: w.m, sc: [], n: 0 }).get(w.sk); t.n++; if (w.s) t.sc.push(w.s); }
+  const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
+  const top = [...titles.values()].filter(t => t.sc.length).sort((a, b) => avg(b.sc) - avg(a.sc) || b.sc.length - a.sc.length)[0];
+  const per = {}; for (const w of all) per[w.who] = (per[w.who] || 0) + 1; const busy = Object.entries(per).sort((a, b) => b[1] - a[1])[0];
+  const nm = id => id === me.id ? "You" : s.members.get(id)?.name || "Someone", mon = pm.toLocaleDateString(undefined, { month: "long" });
+  const mine = per[me.id] || 0;
+  recapData = { yr: pm.getFullYear(), big: mon.slice(0, 3).toUpperCase(), tag: "RECAP", name: s.name || "Movie club", posters: [...new Set([...titles.values()].map(t => t.m.p).filter(Boolean))].slice(0, 10),
+    lines: [["The club watched", `${titles.size} title${titles.size === 1 ? "" : "s"}`], top && ["Top rated", `${top.m.n} · ★ ${sc10(avg(top.sc))}`], busy && ["Most watched", `${busy[0] === me.id ? me.name : nm(busy[0])} · ${busy[1]}`], ["You", `${mine} watched`]].filter(Boolean) };
+  return `<div class="recap"><button class="recap-x" data-recapoff="${ym}" aria-label="Hide">✕</button><small class="recap-k">${esc(mon)} recap</small>
+    <div class="recap-row"><div><b>${titles.size}</b><small>watched by the club</small></div>${top ? `<div><b>★ ${sc10(avg(top.sc))}</b><small>${esc(top.m.n)}</small></div>` : ""}${busy ? `<div><b>${busy[1]}</b><small>${esc(nm(busy[0]))}${busy[0] === me.id ? "" : ""} watched most</small></div>` : ""}</div>
+    <div class="recap-ps">${recapData.posters.slice(0, 6).map(p => poster(p, "w92")).join("")}</div>
+    <button class="primary" data-recapshare>Share as an Instagram post</button></div>`;
+}
+document.addEventListener("click", e => {
+  const off = e.target.closest?.("[data-recapoff]"); if (off) { LS.set("marqueeRecapOff_" + off.dataset.recapoff, true); off.closest(".recap")?.remove(); return; }
+  if (e.target.closest?.("[data-recapshare]") && recapData) shareWrap("recap");
+});
 function myWatchedCard(s) {
   const ppl = [...s.members.entries()].filter(([id]) => id !== me.id); // everyone in the club gets a button, also before they log anything
   mwWho = "*"; // the wall always shows everyone
@@ -2682,7 +2710,7 @@ function myWatchedCard(s) {
     return `${head}<div class="mw-i${g0 ? " fd-rec" : ""}" data-open="${esc(key(it.m))}"><span class="mw-d"><b>${+it.d.slice(8)}</b><small>${esc(fmtDay(it.d, "wd"))}</small></span>${poster(it.m.p, "w92")}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${isTv(it.m) ? ` <span class="tv-tag">${it.ss ? esc(ssLabel(it.ss)) : "Series"}</span>` : ""}${it.rw ? ` <span class="rw-tag">↻ ${it.rw === 1 ? "rewatch" : `${it.rw + 1}th watch`}</span>` : ""}</b>${chips ? `<div class="mw-ppl">${chips}</div>` : ""}${recLine}${recAct}${revs}${bar}</div></div>`;
   }).join(""); };
   const typeSeg = mixed ? `<div class="seg mw-type">${[["all", "All"], ["movie", "Films"], ["tv", "Series"]].map(([k, l]) => `<button class="${k === mwType ? "on" : ""}" data-mwt="${k}">${l}</button>`).join("")}</div>` : "";
-  return `<div id="mwCard">
+  return `<div id="mwCard">${monthRecap(s)}
     ${(() => { if (!whoName) return ""; const ag = agreeOf(s, me.id, mwWho); if (!ag) return `<p class="hint mw-ag">🤝 Rate 3 films you've both seen to see how much you and ${esc(whoName)} agree.</p>`;
       const sp = ag.split, sm = sp && titleBySk(s, sp.sk);
       return `<p class="hint mw-ag">🤝 You and ${esc(whoName)} agree <b>${ag.pct}%</b> on ${ag.n} films.${sm ? ` Biggest split: <b>${esc(sm.n)}</b> (you ${starStr(sp.a)}, ${esc(whoName)} ${starStr(sp.b)}).` : ""}</p>`; })()}
@@ -2701,7 +2729,7 @@ function openReview(s, sk, m0, opts = {}) {
   let score = prev?.s || 0; const picked = new Set(ssList(prev?.ss));
   let bg = el(`<div class="sheet-bg"><div class="sheet" role="dialog" aria-label="Rate it">
     <h3>${prev && !opts.log ? `Update ${esc(name)}` : esc(name)}</h3>
-    <div class="rev-btns rev-pick"><button class="primary" data-when="now">Just watched</button><button data-when="old">Seen it before</button></div>
+    ${(o => `<div class="rev-btns rev-pick">${o ? `<button class="primary" data-when="old">Seen it before</button><button data-when="now">Just watched</button>` : `<button class="primary" data-when="now">Just watched</button><button data-when="old">Seen it before</button>`}<small class="hint rev-why">"Just watched" puts it on today's wall. Rating something from a while ago? Pick "Seen it before".</small></div>`)(tvish && !opts.now)}
     <p class="rev-mode" hidden><b></b> <button class="link" id="revMode">change</button></p>
     <div class="rev-step2" hidden>
     ${scoreBar()}

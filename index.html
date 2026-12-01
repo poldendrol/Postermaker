@@ -13,7 +13,11 @@
 <meta name="apple-mobile-web-app-title" content="Marquee">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700&family=DM+Serif+Display:ital@0;1&display=swap">
+<link rel="preconnect" href="https://image.tmdb.org" crossorigin>
+<link rel="preconnect" href="https://api.themoviedb.org" crossorigin>
+<!-- Fonts load without holding up the first paint (system fonts show until they arrive). -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700&family=DM+Serif+Display:ital@0;1&display=swap" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700&family=DM+Serif+Display:ital@0;1&display=swap"></noscript>
 <style>
 /* Layout: control rail on the left, live 1080px canvas preview on the right; stacks preview-first on phones. */
 :root {
@@ -1352,6 +1356,24 @@ body[data-view=club] header { display: none; } /* the old "Marquee, Instagram po
 .cn-ppl .mw-p { font-size: 10px; padding: 1px 6px; }
 .cn-sc.club { color: #ffd400; }
 .cn-nx { font-size: 11px; color: var(--muted); line-height: 1.35; }
+
+.rev-why { grid-column: 1 / -1; font-size: 12px; text-align: center; }
+.recap { position: relative; border: 2.5px solid #111; border-radius: 16px; background: #ffd400; color: #111; padding: 12px 14px; margin: 4px 0 12px; box-shadow: 3px 3px 0 #111; display: flex; flex-direction: column; gap: 8px; }
+.recap-k { font-family: var(--display); font-size: 20px; text-transform: uppercase; letter-spacing: .5px; }
+.recap-x { position: absolute; top: 6px; right: 8px; border: none; background: none; font-size: 16px; color: #111; padding: 4px; min-height: 0; }
+.recap-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.recap-row b { display: block; font-family: var(--display); font-size: 24px; line-height: 1.1; }
+.recap-row small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 11px; font-weight: 700; line-height: 1.25; overflow: hidden; }
+.recap-ps { display: flex; gap: 6px; overflow: hidden; }
+.recap-ps img, .recap-ps .ph { width: 44px; height: 66px; border-radius: 5px; object-fit: cover; border: 1.5px solid #111; flex: none; }
+.recap .primary { background: #111; color: #ffd400; border-color: #111; }
+.tm { border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+.tm-top { display: flex; align-items: center; gap: 12px; }
+.tm-pct { font-family: var(--display); font-size: 40px; line-height: 1; color: var(--accent); }
+.tm-top small { display: block; }
+.tm-bar { height: 8px; border-radius: 99px; background: var(--field); overflow: hidden; }
+.tm-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #f0594d, #ffd400, #3bb273); }
+.tm-l { font-size: 13px; }
 </style>
 </head>
 <body>
@@ -1490,7 +1512,6 @@ body[data-view=club] header { display: none; } /* the old "Marquee, Instagram po
         <div class="imp acct" id="acct" hidden></div>
         <h3 class="set-h">Club</h3>
         <div class="imp" id="setClub"></div>
-        <div class="imp" id="setClubs"></div>
         <button class="primary" id="invite">Invite friends to Marquee</button>
         <h3 class="set-h">Watching</h3>
         <div class="imp" id="setStream"></div>
@@ -1503,7 +1524,9 @@ body[data-view=club] header { display: none; } /* the old "Marquee, Instagram po
           <button class="primary" id="install" hidden>Install on this device</button>
           <p class="hint" id="installHint">On iPhone: open this page in Safari, tap Share, then “Add to Home Screen”. On Android: open the browser menu and tap “Install app” or “Add to Home screen”.</p>
         </div>
-        <details class="more adv" id="advWrap"><summary>Advanced</summary>
+        <details class="more adv" id="advWrap"><summary>Advanced <small class="hint">my clubs, club data, TMDB key</small></summary>
+        <div class="imp" id="setClubs"></div>
+        <div class="imp" id="setData"></div>
         <div class="imp" id="keyWrap">
           <b>TMDB key</b>
           <label>Your own TMDB API key (optional) <input type="text" id="tmdbKey" placeholder="Leave empty to use the built-in key" autocomplete="off" spellcheck="false"></label>
