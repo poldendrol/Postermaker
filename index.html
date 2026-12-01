@@ -1511,6 +1511,28 @@ body[data-view=club] header { display: none; } /* the old "Marquee, Instagram po
 #leadView .scope .pulp-head.sc { margin: 0; padding: 8px 4px 9px; min-height: 34px; height: auto; display: flex; align-items: center; justify-content: center; cursor: pointer; font: inherit; width: 100%; overflow: hidden; }
 #leadView .scope .pulp-head.sc .bang { margin: 0; padding: 0; font-size: clamp(14px, 4vw, 17px); line-height: 1; white-space: nowrap; }
 @media (min-width: 900px) { #leadView .scope .pulp-head.sc .bang { font-size: 16px; } }
+
+/* v306: friendly Add sheet: one choice on top, one big button per title */
+.find-sheet { padding-top: 0; }
+.find-top { position: sticky; top: 0; z-index: 3; background: var(--panel); padding: 14px 0 8px; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.find-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.find-head h3 { margin: 0; font: 400 24px/1 var(--display, Impact), sans-serif; text-transform: uppercase; letter-spacing: .02em; text-shadow: 2px 2px 0 var(--accent); }
+.find-x { width: 38px; height: 38px; border-radius: 50%; padding: 0; font-size: 18px; flex: none; }
+.find-mode .scope { background: var(--field); border-radius: 14px; padding: 6px 7px 7px; gap: 7px; margin: 0; align-items: stretch; }
+.find-mode .scope .pulp-head.sc { margin: 0; padding: 9px 4px 10px; min-height: 40px; display: flex; align-items: center; justify-content: center; cursor: pointer; font: inherit; width: 100%; overflow: hidden; }
+.find-mode .scope .pulp-head.sc .bang { margin: 0; padding: 0; font-size: clamp(15px, 4.4vw, 19px); line-height: 1; white-space: nowrap; }
+#findQ { font-size: 17px; padding: 13px 14px; }
+.find-i { gap: 12px; padding: 10px 0; }
+.find-i > img, .find-i > .ph, .find-i .pb { width: 64px !important; height: 96px !important; }
+.find-i .body b { font-size: 16px; line-height: 1.2; }
+.find-i .mw-ppl { margin-top: 4px; }
+.find-i .find-btns { flex-direction: row; gap: 8px; margin-top: 8px; }
+.find-go { flex: 1 1 0; padding: 10px 8px; font-size: 14px; font-weight: 800; border-radius: 12px; white-space: nowrap; }
+.find-go.on { background: #111; border-color: #111; color: #ffd400; }
+.find-go.done { background: var(--field); color: var(--muted); }
+.find-i { align-items: flex-start; }
+.find-i .ar-avg { flex: none; align-self: center; }
+.find-help { text-align: center; margin: 12px 0 4px; }
 </style>
 </head>
 <body>

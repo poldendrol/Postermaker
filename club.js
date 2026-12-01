@@ -662,54 +662,64 @@ function openActivity() {
   render();
 }
 // One search for everything: what the club knows about a title (your list, your log, friends) plus anything on TMDB.
+let findType = "all"; // v306: All / Films / Series filter in the Add sheet
 function openFind() {
-  const bg = el(`<div class="sheet-bg"><div class="sheet find-sheet" role="dialog" aria-label="Log or find a title">
-    <h3>Log or find a title</h3>
-    <input type="search" id="findQ" placeholder="Search any film or series, or paste an IMDb link" autocomplete="off" enterkeyhint="search">
-    <div id="findRes"></div>
-    <button data-x>Close</button></div></div>`);
+  const bg = el(`<div class="sheet-bg"><div class="sheet find-sheet" role="dialog" aria-label="Add a film or series">
+    <div class="find-top"><div class="find-head"><h3>Add a film or series</h3><button class="find-x" data-x aria-label="Close">✕</button></div>
+    <div class="find-mode"></div>
+    <input type="search" id="findQ" placeholder="Search a film or series…" autocomplete="off" enterkeyhint="search"></div>
+    <div id="findRes"></div></div></div>`);
   document.body.appendChild(bg);
-  const close = () => bg.remove(), q = bg.querySelector("#findQ"), res = bg.querySelector("#findRes");
+  const close = () => bg.remove(), q = bg.querySelector("#findQ"), res = bg.querySelector("#findRes"), modeEl = bg.querySelector(".find-mode");
   bg.addEventListener("click", e => { if (e.target === bg || e.target.closest("[data-x]")) close(); });
   let timer = 0, seq = 0, items = [];
+  const drawMode = () => { modeEl.innerHTML = comicSeg("data-ftype", [["all", "All"], ["movie", "Films"], ["tv", "Series"]], findType); };
+  modeEl.addEventListener("click", e => { const b = e.target.closest("[data-ftype]"); if (!b) return; findType = b.dataset.ftype; drawMode(); redraw(); });
+  const typeOk = m => findType === "all" || (findType === "tv") === isTv(m);
   const known = s => { const out = new Map(), add = m => { if (m?.n && !out.has(key(m))) out.set(key(m), m); };
     for (const w of s.wl.values()) add(w.m); for (const sk of Object.keys(s.saw)) add(titleBySk(s, sk)); for (const g of s.sugs) add(g.m); for (const l of allLists(s)) l.items.forEach(add); return [...out.values()]; };
   const status = (s, m) => {
-    const sk = skOf(m), mx = sawMap(s, m).get(me.id), seen = !!mx?.v && (!mx.m || key(mx.m) === key(m)), w = s.wl.get(key(m)), onMine = !!w?.adders.has(me.id);
-    const fr = [...sawMap(s, m).entries()].filter(([id, x]) => id !== me.id && x.v && (!x.m || key(x.m) === key(m))).map(([id, x]) => `<span class="mw-p" style="--c:${frCol(s, id)}">${esc(s.members.get(id)?.name || x.name)}${x.s ? ` ${starStr(x.s)}` : ""}</span>`);
-    const want = w ? [...w.adders.entries()].filter(([id]) => id !== me.id).map(([, n]) => n) : [];
-    const tags = [seen ? `<span class="ft ok">✓ Seen${mx.s ? ` ${starStr(mx.s, true)}` : ""}</span>` : "", fr.join(""), want.length ? `<span class="ft">${esc(want.join(", "))} want${want.length === 1 ? "s" : ""} it</span>` : ""].filter(Boolean).join("");
-    return { seen, onMine, tags };
+    const mx = sawMap(s, m).get(me.id), seen = !!mx?.v && (!mx.m || key(mx.m) === key(m)), w = s.wl.get(key(m)), onMine = !!w?.adders.has(me.id);
+    const fr = [...sawMap(s, m).entries()].filter(([id, x]) => id !== me.id && x.v && s.members.has(id) && (!x.m || key(x.m) === key(m))).sort((a, b) => (b[1].s || 0) - (a[1].s || 0));
+    const want = w ? [...w.adders.keys()].filter(id => id !== me.id && s.members.has(id) && !fr.some(([f]) => f === id)) : [];
+    const rings = [...fr.map(([id, x]) => frRing(s, id, x.s, x.s ? "" : "seen")), ...want.map(id => frRing(s, id, 0, "want"))].join("");
+    return { seen, onMine, rings };
   };
+  // Two clear buttons per title: save it for later, or log it (the next step asks "Just watched or seen before?").
+  const btn = (st, i) => `<div class="find-btns">${st.seen ? `<button class="find-go done" data-flog="${i}">✎ Edit my log</button><button class="find-go" data-fnow="${i}">↻ Again</button>`
+    : `${st.onMine ? `<button class="find-go on" data-fdrop="${i}">✓ Watchlist</button>` : `<button class="find-go" data-fadd="${i}">＋ Watchlist</button>`}<button class="find-go primary" data-fnow="${i}">🎬 Log</button>`}</div>`;
   const row = (s, m, i) => { const st = status(s, m);
-    return `<div class="find-i" data-fi="${i}">${lastState ? posterB(lastState, m) : poster(m.p, "w92")}<div class="body"><b>${esc(m.n)}${m.y ? ` <small>${esc(m.y)}</small>` : ""}</b><small class="hint">${isTv(m) ? "Series" : "Film"}</small>${st.tags ? `<div class="fts">${st.tags}</div>` : ""}</div>
-      <div class="find-btns">${st.seen ? `<button class="find-add" data-flog="${i}">✎ Edit my log</button><button class="find-add" data-fnow="${i}">↻ Watched it again</button>` : `${st.onMine ? `<button class="find-add on" data-fdrop="${i}">✓ On watchlist</button>` : `<button class="find-add" data-fadd="${i}">＋ Add to watchlist</button>`}<button class="find-add primary" data-fnow="${i}">🎬 I just watched this</button><button class="find-add" data-fold="${i}">↺ I've seen this before</button>`}</div></div>`; };
-  const draw = (local, remote) => { const s = lastState; items = [...local, ...(remote || [])];
+    return `<div class="find-i" data-fi="${i}">${lastState ? posterB(lastState, m) : poster(m.p, "w154")}<div class="body"><b>${esc(m.n)}</b><small class="hint">${[m.y, isTv(m) ? "Series" : "Film"].filter(Boolean).map(esc).join(" · ")}</small>${st.rings ? `<div class="mw-ppl">${st.rings}</div>` : ""}${btn(st, i)}</div>${(r => r ? `<div class="ar-avg">${rateRing(r)}<small>TMDB</small></div>` : "")(rateOf(m))}</div>`; };
+  let redraw = () => {};
+  const draw = (local0, remote0) => { const s = lastState, local = local0.filter(typeOk), remote = remote0 && remote0.filter(typeOk); items = [...local, ...(remote || [])]; redraw = () => draw(local0, remote0);
     res.innerHTML = (local.length ? `<h4 class="wl-sec">In your club <i>${local.length}</i></h4>${local.map((m, i) => row(s, m, i)).join("")}` : "")
-      + (remote === null ? `<p class="hint">Searching…</p>` : remote.length ? `<h4 class="wl-sec">${local.length ? "More results" : "Results"}</h4>${remote.map((m, i) => row(s, m, local.length + i)).join("")}` : local.length ? "" : `<p class="hint">Nothing found.</p>`); };
+      + (remote === null ? `<p class="hint">Searching…</p>` : remote.length ? `<h4 class="wl-sec">${local.length ? "More results" : "Results"}</h4>${remote.map((m, i) => row(s, m, local.length + i)).join("")}` : local.length ? "" : `<p class="hint">Nothing found. Check the spelling, or paste an IMDb link.</p>`); };
   q.addEventListener("input", () => { clearTimeout(timer); const text = q.value.trim(), my = ++seq;
     if (text.length < 2) { drawStart(); return; }
     const lq = text.toLowerCase(), local = known(lastState).filter(m => m.n.toLowerCase().includes(lq)).sort((a, b) => a.n.toLowerCase().indexOf(lq) - b.n.toLowerCase().indexOf(lq) || a.n.localeCompare(b.n)).slice(0, 12);
     draw(local, null);
     timer = setTimeout(async () => { try { const r = await tmSearch(text); if (my !== seq) return; const lk = new Set(local.map(key)); draw(local, r.filter(m => !lk.has(key(m)))); } catch { if (my === seq) draw(local, []); } }, 300); });
   res.addEventListener("click", e => {
-    const dr = e.target.closest("[data-fdrop]"); if (dr) { const m = items[+dr.dataset.fdrop]; act("wldrop", { m }); M.toast(`${m.n} removed from your watchlist.`); dr.outerHTML = `<button class="find-add" data-fadd="${dr.dataset.fdrop}">＋ Add to watchlist</button>`; return; }
-    const a = e.target.closest("[data-fadd]"); if (a) { const m = items[+a.dataset.fadd]; act("wl", { m }); M.toast(`${m.n} added to your Personal watchlist.`); a.outerHTML = `<button class="find-add on" data-fdrop="${a.dataset.fadd}">✓ On watchlist</button>`; return; }
+    const dr = e.target.closest("[data-fdrop]"); if (dr) { const m = items[+dr.dataset.fdrop]; act("wldrop", { m }); M.toast(`${m.n} removed from your watchlist.`); dr.outerHTML = `<button class="find-go" data-fadd="${dr.dataset.fdrop}">＋ Watchlist</button>`; return; }
+    const a = e.target.closest("[data-fadd]"); if (a) { const m = items[+a.dataset.fadd]; act("wl", { m }); M.toast(`${m.n} saved to your watchlist.`); a.outerHTML = `<button class="find-go on" data-fdrop="${a.dataset.fadd}">✓ Watchlist</button>`; return; }
     const lg = e.target.closest("[data-flog]"); if (lg) { const m = items[+lg.dataset.flog]; close(); openReview(lastState, skOf(m), m); return; }
-    const nw = e.target.closest("[data-fnow], [data-fold]"); if (nw) { const m = items[+(nw.dataset.fnow ?? nw.dataset.fold)]; const old = "fold" in nw.dataset; const sh = bg.querySelector(".sheet"); openReview(lastState, skOf(m), m, old ? { host: bg, old: true } : { host: bg, log: true, now: true }); return; }
+    const nw = e.target.closest("[data-fnow], [data-fold]"); if (nw) { const m = items[+(nw.dataset.fnow ?? nw.dataset.fold)]; const old = "fold" in nw.dataset; const sh = bg.querySelector(".sheet"); openReview(lastState, skOf(m), m, old ? { host: bg, old: true } : { host: bg, log: true }); return; } // v306: Log it asks "Just watched or seen before?" in the next step
     const r = e.target.closest("[data-fi]"); if (r) { const m = items[+r.dataset.fi]; close(); openTitle(lastState, m); }
   });
   // Before typing: what you looked up lately, and what's popular this week that you haven't seen, so logging is often two taps.
-  const drawStart = () => { const s = lastState, seen = m => sawIt(s, m);
-    const rec = LS.get("marqueeFindRecent", []).filter(m => m?.n).slice(0, 6), rk = new Set(rec.map(key));
+  const drawStart = () => { const s = lastState, seen = m => sawIt(s, m); redraw = drawStart;
+    const tips = [...new Map(s.sugs.filter(g => g.a !== me.id && s.members.has(g.a) && sugTo(s, g).includes(me.id) && !seen(g.m) && !accAt(s, g, me.id) && !s.wl.get(key(g.m))?.adders.has(me.id)).map(g => [key(g.m), g.m])).values()].slice(0, 6), tk = new Set(tips.map(key));
+    const rec = LS.get("marqueeFindRecent", []).filter(m => m?.n && !tk.has(key(m))).slice(0, 6), rk = new Set([...tk, ...rec.map(key)]);
     const pop = (popList || []).filter(m => !rk.has(key(m)) && !seen(m)).slice(0, 6);
-    items = [...rec, ...pop];
-    res.innerHTML = `<p class="hint">Find a title, then add it to your watchlist or log it. Tap the title itself for everything else.</p>`
-      + (rec.length ? `<h4 class="wl-sec">Recent</h4>${rec.map((m, i) => row(s, m, i)).join("")}` : "")
-      + (pop.length ? `<h4 class="wl-sec">Popular this week</h4>${pop.map((m, i) => row(s, m, rec.length + i)).join("")}` : ""); };
+    [tips, rec, pop].forEach(a => a.splice(0, a.length, ...a.filter(typeOk)));
+    items = [...tips, ...rec, ...pop];
+    res.innerHTML = (tips.length ? `<h4 class="wl-sec">👍 Tips from friends</h4>${tips.map((m, i) => row(s, m, i)).join("")}` : "")
+      + (rec.length ? `<h4 class="wl-sec">Recent</h4>${rec.map((m, i) => row(s, m, tips.length + i)).join("")}` : "")
+      + (pop.length ? `<h4 class="wl-sec">Popular this week</h4>${pop.map((m, i) => row(s, m, tips.length + rec.length + i)).join("")}` : "")
+      + `<p class="hint find-help">Tap a title itself to see more about it.</p>`; };
   const remember = m => { const l = LS.get("marqueeFindRecent", []).filter(x => key(x) !== key(m)); l.unshift({ t: m.t, i: m.i, n: m.n, y: m.y, p: m.p }); LS.set("marqueeFindRecent", l.slice(0, 8)); };
   res.addEventListener("click", e => { const b = e.target.closest("[data-flog], [data-fadd], [data-fi], [data-fnow], [data-fold]"); if (!b) return; const m = items[+(b.dataset.flog ?? b.dataset.fadd ?? b.dataset.fi ?? b.dataset.fnow ?? b.dataset.fold)]; if (m) remember(m); }, true);
-  drawStart(); if (!popList && !popBusy) loadPop().then(() => { if (q.value.trim().length < 2 && document.body.contains(bg)) drawStart(); });
+  drawMode(); drawStart(); if (!popList && !popBusy) loadPop().then(() => { if (q.value.trim().length < 2 && document.body.contains(bg)) drawStart(); });
   setTimeout(() => q.focus(), 50);
 }
 document.addEventListener("keydown", e => { if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || "") && !document.querySelector(".sheet-bg") && lastState) { e.preventDefault(); openFind(); } });

@@ -93,7 +93,7 @@ async function run() { const b = await chromium.launch(); const ctx = await b.ne
   await ok('leaders period switch', await cnt('#leadView [data-ldper]') >= 2);
   await p.click('#leadView [data-ldp=wrap]').catch(() => bad.push('recap tab')); await p.waitForTimeout(300); await shot('v-recap'); await ok('recap shows', await cnt('#leadView .ld-recaps') === 1); await p.click('#leadView [data-ldp=board]').catch(() => {});
   await p.evaluate(() => document.querySelector('#nav [data-view="club"]')?.click()); await p.waitForTimeout(500);
-  await p.click(phone ? '#cbFab' : '#cbFind').catch(() => bad.push('add button')); await sheet('add');
+  await p.click(phone ? '#cbFab' : '#cbFind').catch(() => bad.push('add button')); await p.waitForTimeout(400); await ok('add sheet: type tiles + big buttons', await cnt('.find-sheet [data-ftype]') === 3 && await cnt('.find-sheet .find-x') === 1); await sheet('add');
   await p.evaluate(() => { const b = document.getElementById('cbSet'); if (b && b.offsetParent) b.click(); else document.querySelector('#nav [data-view="settings"], .nav-pc[data-view="settings"]')?.click(); }); await p.waitForTimeout(700); await shot('v-settings'); await over('settings'); await ok('settings opens', await p.evaluate(() => document.body.dataset.view) === 'settings'); await ok(friend ? 'friend cannot start a club' : 'owner can start a club', (await cnt('#cbNew')) === (friend ? 0 : 1));
   await p.evaluate(() => document.querySelector('#nav [data-view="club"]')?.click()); await p.waitForTimeout(500);
   // Tour: every step points at something that exists
