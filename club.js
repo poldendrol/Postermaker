@@ -2256,7 +2256,7 @@ function renderClub() {
       ${mwPane === "ch" ? `<div id="listsView"></div>` : `${chalBar(s)}${forYouCard(s, "tips")}${myWatchedCard(s)}`}</div>`; })()}
     </div><div class="ccol c1"><h2 class="col-title">Library${(n => n ? ` <small>· ${n} to watch</small>` : "")(myWlCount(s))}</h2>
     ${(() => { if (lsPane === "ch") { lsPane = "mine"; mwPane = "ch"; } if (lsPane !== "arch" && lsPane !== "rate") lsPane = "mine"; const na = archiveView(s).length;
-      return `<div class="fr-card" data-tab="lists">${pulpPick([["mine", `${myWlCount(s)} to watch`, "Watchlist"], ["arch", `${na} title${na === 1 ? "" : "s"}`, "Archive"], ["rate", `${ratingHist(s).length} scores`, "Ratings"]], lsPane, "data-lsv", true)}
+      return `<div class="fr-card" data-tab="lists">${pulpPick([["mine", `${myWlCount(s)} to watch`, "Watchlist"], ["arch", `${na} title${na === 1 ? "" : "s"}`, "Archive"], ["rate", `${ratingGroups(s, "all").length} titles`, "Ratings"]], lsPane, "data-lsv", true)}
       <input type="file" id="wlFile" accept=".csv,.zip,text/csv,application/zip" hidden>
       ${lsPane === "rate" ? ratingsCard(s) : lsPane === "arch" ? archiveCard(s) : wlCard(s, cands, lsPane)}</div>`; })()}
     </div><div class="ccol c2"><h2 class="col-title">Explore${(n => n ? ` <small>· ${n} new to you</small>` : "")((popList || []).filter(m => !sawIt(s, m)).length)}</h2>
@@ -2443,7 +2443,7 @@ function myWatched0(s, who) {
 // ---------- Club archive (Library): every title anyone in the club ever watched, imports and "seen before" included, with everyone's score ----------
 let arScope = wlScope === "club" ? "all" : "mine", arFiltOpen = false, arWhoOpen = false, arSort = LS.get("marqueeArSort2", "new"), arType = "all", arQ = "", arWho = new Set(), arMin = 0; // arMin: 0 = everything, 0.1 = rated only, 4 / 4.5 = at least that score. arWho: only titles these people watched (empty = everyone)
 // Test hook (tests/*.js): only when localStorage has marqueeDebug.
-try { if (localStorage.getItem("marqueeDebug")) window.MarqueeDebug = { derive: id => derive(id), myWatched: (s, id) => myWatched(s, id), archiveItems: s => archiveItems(s), archiveView: s => archiveView(s), ratingHist: s => ratingHist(s), key: m => key(m) }; } catch {}
+try { if (localStorage.getItem("marqueeDebug")) window.MarqueeDebug = { derive: id => derive(id), myWatched: (s, id) => myWatched(s, id), archiveItems: s => archiveItems(s), archiveView: s => archiveView(s), ratingHist: s => ratingHist(s), ratingGroups: (s, w) => ratingGroups(s, w), key: m => key(m) }; } catch {}
 function archiveItems(s) {
   if (s._arch) return s._arch;
   const by = new Map();
@@ -2503,14 +2503,24 @@ function ratingHist(s) {
   const out = [...row.values()].sort((x, y) => x.t - y.t);
   return (s._rh = out.reverse());
 }
+function ratingGroups(s, who) {
+  const g = new Map();
+  for (const r of ratingHist(s)) { const k = key(r.m); let x = g.get(k); if (!x) g.set(k, x = { m: r.m, ppl: [], t: 0, x: "" }); x.ppl.push(r); }
+  const out = [];
+  for (const x of g.values()) { const meR = x.ppl.find(r => r.a === me.id); if (who === "mine" && !meR) continue;
+    x.ppl.sort((p, q) => (q.a === me.id) - (p.a === me.id) || p.t - q.t);
+    x.t = who === "mine" ? meR.t : Math.max(...x.ppl.map(r => r.t));
+    x.x = (meR?.x) || (x.ppl.slice().sort((p, q) => q.t - p.t).find(r => r.x)?.x) || ""; out.push(x); }
+  return out.sort((p, q) => q.t - p.t);
+}
 function ratingsCard(s) {
-  const all = ratingHist(s), mine = all.filter(r => r.a === me.id), list = arScope === "mine" ? mine : all;
+  const all = ratingGroups(s, "all"), mine = ratingGroups(s, "mine"), list = arScope === "mine" ? mine : all;
   const nm = id => id === me.id ? "You" : s.members.get(id)?.name || "?";
   let mo = "", rows = "";
   for (const r of list) { const d = iso(new Date(r.t)), m = d.slice(0, 7);
     if (m !== mo) { mo = m; rows += `<h5 class="mw-mo">${esc(fmtDay(d, "mo"))}${d.slice(0, 4) !== iso(new Date()).slice(0, 4) ? " " + d.slice(0, 4) : ""}</h5>`; }
     rows += `<div class="mw-i rt-i" data-open="${esc(key(r.m))}"><span class="mw-d"><b>${+d.slice(8)}</b><small>${esc(fmtDay(d, "wd"))}</small></span>${poster(r.m.p, "w92")}<div class="body"><b>${esc(r.m.n)}${r.m.y ? ` <small>${esc(r.m.y)}</small>` : ""}</b>
-      <div class="mw-ppl"><span class="mw-p" style="--c:${r.a === me.id ? "#ffd400" : frCol(s, r.a)}">${esc(nm(r.a))} ${starStr(r.s)}</span></div>
+      <div class="mw-ppl">${r.ppl.map(p => `<span class="mw-p" style="--c:${p.a === me.id ? "#ffd400" : frCol(s, p.a)}">${esc(nm(p.a))} ${starStr(p.s)}</span>`).join("")}</div>
       ${r.x ? `<small class="hint rt-x">“${esc(r.x.slice(0, 90))}${r.x.length > 90 ? "…" : ""}”</small>` : ""}</div></div>`; }
   return `<div id="rtCard">${scopeToggle("data-arsc", arScope, [["mine", "🙋", "Mine", mine.length], ["all", "👥", "Everyone", all.length]])}
     ${list.length ? `<div class="mw-list">${rows}</div>` : empty("⭐", "No ratings yet.", arScope === "mine" ? "Rate something you watched and it shows up here." : "Ratings from the club show up here.")}</div>`;
