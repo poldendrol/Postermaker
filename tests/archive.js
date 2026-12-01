@@ -29,7 +29,6 @@ const { chromium } = require('playwright');
   await b.close(); const names = res.arch.map(x => x.split('[')[0]);
   if (names.includes('Unrated Old') || names.includes('Unrated Import')) res.probs.push('unrated import/seen-before shows in archive');
   if (!names.includes('Logged No Score')) res.probs.push('logged but unrated title missing');
-  if (!res.cow || !res.cow.v || res.cow.s) res.probs.push('imported score not removed (or seen lost): ' + JSON.stringify(res.cow));
-  if (res.order.includes('Coward')) res.probs.push('unrated import still in archive');
+  if (res.order.indexOf('Coward') !== res.order.length - 1) res.probs.push('undated import is not at the bottom of Newest: ' + res.order.join(', '));
   if (res.heat !== res.heatWant) res.probs.push('re-rating moved Heat to a new date');
   const ok = !res.probs.length && !errs.length; console.log(`archive: ${ok ? 'ok' : 'FAIL'}`); [...res.probs, ...errs].forEach(x => console.log('  ' + x)); process.exit(ok ? 0 : 1); })().catch(e => { console.log('archive: FAIL', e.message); process.exit(1); });

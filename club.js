@@ -2287,7 +2287,7 @@ function renderClub() {
   bindWl(s, cands);
   requestAnimationFrame(fitPicks);
   setTimeout(() => scheduleDigest(s, c), 0);
-  setTimeout(() => unrateImports(s, c), 1500);
+  // setTimeout(() => unrateImports(s, c), 1500); // v277: on hold, the owner said wait
   $("sbQ")?.addEventListener("input", e => { sbQ = e.target.value.toLowerCase(); keepInputs(renderClub); });
   document.querySelectorAll("[data-mww]").forEach(b => b.onclick = () => { mwWho = b.dataset.mww; LS.set("marqueeMwWho", mwWho === "*" ? "*" : ""); mwAll = false; renderClub(); });
   document.getElementById("mwDiary")?.addEventListener("click", () => { mwDiary = !mwDiary; LS.set("marqueeMwDiary", mwDiary); renderClub(); });
