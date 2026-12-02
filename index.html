@@ -1543,6 +1543,27 @@ body[data-view=club] header { display: none; } /* the old "Marquee, Instagram po
 .rt-fa { width: 30px; height: 30px; border-radius: 50%; background: var(--c); color: #111; font-weight: 900; display: grid; place-items: center; font-size: 15px; }
 .rt-fr b { font-size: 14px; } .rt-fr small { font-size: 12px; color: var(--muted); font-weight: 700; }
 @media (max-width: 520px) { .scope:has(> :nth-child(3)) .chapter { display: none; } .scope:has(> :nth-child(3)) .pulp-head.sc { justify-content: center; } }
+
+/* v312: one-line Library/Ratings toolbar, Filter fold with genres, active chips, summary, wide lists */
+.lib-tools { display: flex; gap: 8px; align-items: stretch; }
+.lib-tools .wlQ { flex: 1 1 auto; min-width: 0; }
+.lib-sortw { position: relative; flex: none; display: flex; }
+.lib-sortw .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.lib-sort { appearance: none; -webkit-appearance: none; font: inherit; font-weight: 800; font-size: 14px; color: var(--fg); background: var(--field) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23999'/%3E%3C/svg%3E") no-repeat right 10px center; border: 1px solid var(--line); border-radius: 12px; padding: 0 28px 0 12px; max-width: 46vw; height: 100%; min-height: 42px; cursor: pointer; }
+.lib-tools .wl-fbtn { flex: none; }
+.lib-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 2px; }
+.lib-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; background: #ffd400; color: #111; border: 0; font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
+.lib-chip i { font-style: normal; opacity: .7; }
+.lib-fold { margin: 8px 0 4px; padding: 10px 12px 12px; border-radius: 14px; background: var(--field); display: flex; flex-direction: column; gap: 6px; }
+.lib-fold h5 { margin: 4px 0 0; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.lib-fold .seg { background: var(--panel); }
+.lib-gens { display: flex; flex-wrap: wrap; gap: 6px; }
+.lib-gens .chip i { font-style: normal; opacity: .6; font-size: 11px; margin-left: 2px; }
+.lib-fold .ar-avs, .lib-fold .wl-frow, .lib-fold .ar-who { margin: 0; }
+.lib-sum { margin: 2px 0 4px; font-size: 13px; color: var(--muted); font-weight: 600; }
+#arList, #rtList, #wlCard > .mw-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); column-gap: 18px; align-items: start; }
+#arList > .lib-sum, #rtList > .lib-sum, #arList > .hint, #rtList > .hint, #arList > .empty, #rtList > .empty { grid-column: 1 / -1; }
+@media (max-width: 520px) { #clubView .scope:has(> :nth-child(3)) .pulp-head.sc .bang { font-size: clamp(13px, 3.9vw, 17px); letter-spacing: 0; } }
 </style>
 </head>
 <body>

@@ -1115,8 +1115,8 @@ function wlCard(s, cands, wlMode) {
   // v256: the Personal watchlist looks like the Club archive: friends who saw a title show as score chips, with the club average on the right.
   const arBy = new Map(archiveItems(s).map(it => [it.k, it])), frOf = w => { const it = arBy.get(key(w.m)); return it ? [...it.ppl.entries()].filter(([id]) => id !== me.id) : []; };
   const frAvg = w => { const sc = frOf(w).map(([, x]) => x.s).filter(Boolean); return sc.length ? sc.reduce((a, b) => a + b, 0) / sc.length : 0; };
-  if (wlMode === "mine" && !["added", "club", "az", "year", ...(comb ? ["want"] : [])].includes(wlSort)) wlSort = comb ? "want" : "added";
-  items = items.filter(w => (!wlQ || w.m.n.toLowerCase().includes(wlQ)) && (!mixed || wlType === "all" || (wlType === "tv") === isTv(w.m)) && (wlMode === "club" || !wlStream || onMine(w)) && (!wlNobody || nobodySaw(w.m)) && (!wlFr4 || frOf(w).some(([, x]) => (x.s || 0) >= 4)))
+  if (wlMode === "mine" && !["added", "club", "rate", "az", "year", ...(comb ? ["want"] : [])].includes(wlSort)) wlSort = comb ? "want" : "added";
+  const preGen = items; items = items.filter(w => genOk(wlGen, w.m) && (!wlQ || w.m.n.toLowerCase().includes(wlQ)) && (!mixed || wlType === "all" || (wlType === "tv") === isTv(w.m)) && (wlMode === "club" || !wlStream || onMine(w)) && (!wlNobody || nobodySaw(w.m)) && (!wlFr4 || frOf(w).some(([, x]) => (x.s || 0) >= 4)))
     .sort(wlSort === "club" ? (a, b) => frAvg(b) - frAvg(a) || frOf(b).length - frOf(a).length || a.m.n.localeCompare(b.m.n)
       : wlSort === "az" ? (a, b) => a.m.n.localeCompare(b.m.n)
       : wlSort === "year" ? (a, b) => (+b.m.y || 0) - (+a.m.y || 0) || a.m.n.localeCompare(b.m.n)
@@ -1157,10 +1157,12 @@ function wlCard(s, cands, wlMode) {
     ${false ? "" : `
     ${wlMode === "club" && !friends.length ? `<p class="hint">Your friends' watchlists show up here once they add films. Invite them with the Invite button above.</p>` : ""}
     ${wlMode === "mine" ? scopeToggle("data-wls", wlScope, [["mine", "🙋", "Mine", mineN], ...(wfrs.length ? [["fr", "👤", "Friends", wfrs.length]] : []), ["club", "👥", "Everyone", combAll.length]]) + (wlScope === "fr" && wfrs.length ? libFrRow(s, wfrs, wnOf) : "") : ""}
-    ${wlMode === "mine" && (preStream.length > 1 || wlQ) ? libTools({ qid: "wlQ_" + wlMode, q: wlQ, fattr: "data-wlfo", nf: (wlFr4 ? 1 : 0) + (wlNobody ? 1 : 0) + (wlStream ? 1 : 0), open: wlFiltOpen,
-      sort: libSeg("data-so", [["added", "Added"], ["club", "★ Rating"], ["az", "A–Z"], ["year", "Year"], ...(comb ? [["want", "👀 Wanted"]] : [])], wlSort), type: mixed ? libSeg("data-ty", [["all", "All"], ["movie", "Films"], ["tv", "Series"]], wlType) : "",
+    ${wlMode === "mine" && (preStream.length > 1 || wlQ) ? libTools({ qid: "wlQ_" + wlMode, q: wlQ, fattr: "data-wlfo", nf: (wlFr4 ? 1 : 0) + (wlNobody ? 1 : 0) + (wlStream ? 1 : 0) + wlGen.size + (mixed && wlType !== "all" ? 1 : 0), open: wlFiltOpen, foldT: "Show",
+      chips: [...(mixed && wlType !== "all" ? [[typeLbl[wlType], "data-ty", "all"]] : []), ...[...wlGen].map(g => [g, "data-wlgen", g]), ...(wlFr4 ? [["★ Friends 4+", "data-f4", 0]] : []), ...(wlNobody ? [["Nobody's seen", "data-nb", 0]] : []), ...(wlStream ? [["My services", "data-st", 0]] : [])],
+      gen: { attr: "data-wlgen", sel: wlGen, list: genreCounts(preGen.map(w => w.m)) },
+      sortSel: ["data-so", [["added", "Added"], ["club", "Friends loved it"], ["rate", "TMDB score"], ["az", "A–Z"], ["year", "Year"], ...(comb ? [["want", "Most wanted"]] : [])], wlSort], type: mixed ? libSeg("data-ty", [["all", "All"], ["movie", "Films"], ["tv", "Series"]], wlType) : "",
       fold: (chip => `<div class="ar-who ar-min">${chip("data-f4", wlFr4, "★ Friends 4+")}${chip("data-nb", wlNobody, "👀 Nobody's seen")}${chip("data-st", wlStream, "📺 My services" + (wlStream && provBusy ? "…" : ""))}</div>`)((attr, on, l) => `<button class="chip${on ? " on" : ""}" ${attr}="${on ? 0 : 1}" aria-pressed="${on}">${l}</button>`) }) : ""}
-    ${tiles(shown)}${done.length ? `<details class="g-sec wl-done" data-g="__watched"${genreShut.has("__watched") ? "" : " open"}><summary>✓ Watched <i>${done.length}</i></summary><div class="wl-grid">${done.map(tile).join("")}</div></details>` : ""}${items.length || done.length ? "" : `${!base.length ? empty("🍿", "Nothing to watch? Impossible.", "Tap ＋ Add to put titles here, or import a list in Settings.") : `<p class="hint">${wlMode === "mine" ? "Nothing left to watch on your list. Tap + Add to add more." : "Nothing here that you haven't watched yet."}</p>`}`}
+    ${wlMode === "mine" ? libSum(shown.map(w => w.m), (xs => xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0)(shown.map(frAvg).filter(Boolean))).replace("club average", "friends' average") : ""}${tiles(shown)}${done.length ? `<details class="g-sec wl-done" data-g="__watched"${genreShut.has("__watched") ? "" : " open"}><summary>✓ Watched <i>${done.length}</i></summary><div class="wl-grid">${done.map(tile).join("")}</div></details>` : ""}${items.length || done.length ? "" : `${!base.length ? empty("🍿", "Nothing to watch? Impossible.", "Tap ＋ Add to put titles here, or import a list in Settings.") : `<p class="hint">${wlMode === "mine" ? "Nothing left to watch on your list. Tap + Add to add more." : "Nothing here that you haven't watched yet."}</p>`}`}
 `}
   </div>`;
 }
@@ -1878,6 +1880,7 @@ function bindWl(s, cands) {
     if (b.dataset.f4) wlFr4 = b.dataset.f4 === "1";
     if (b.dataset.so) { wlSort = b.dataset.so; LS.set("marqueeWlSort2", wlSort); wlAll = wlSort !== "genre"; }
     if (b.dataset.ty) wlType = b.dataset.ty;
+    if (b.dataset.wlgen) { const g = b.dataset.wlgen; wlGen.has(g) ? wlGen.delete(g) : wlGen.add(g); }
     if (b.dataset.nb) wlNobody = b.dataset.nb === "1";
     if (b.dataset.st) { if (b.dataset.st === "1" && !myServices().size) { M.toast("Pick your streaming services in Settings first."); M.setView("settings"); return; } wlStream = b.dataset.st === "1"; }
     render();
@@ -1992,6 +1995,9 @@ function bindWl(s, cands) {
   view.querySelectorAll("[data-rtso]").forEach(x => x.onclick = () => { rtSort = x.dataset.rtso; LS.set("marqueeRtSort", rtSort); render(); });
   { const q = $("rtQ"); if (q) q.oninput = () => { rtQ = q.value.trim().toLowerCase(); const c = $("rtList"); if (c) { c.innerHTML = ratingRows(lastState); c.querySelectorAll("[data-open]").forEach(r => r.onclick = () => openTitleByKey(lastState, r.dataset.open)); } }; }
   view.querySelectorAll("[data-arty]").forEach(x => x.onclick = () => { arType = x.dataset.arty; render(); });
+  view.querySelectorAll("[data-argen]").forEach(x => x.onclick = () => { const g = x.dataset.argen; arGen.has(g) ? arGen.delete(g) : arGen.add(g); render(); });
+  view.querySelectorAll("[data-rtgen]").forEach(x => x.onclick = () => { const g = x.dataset.rtgen; rtGen.has(g) ? rtGen.delete(g) : rtGen.add(g); render(); });
+  view.querySelectorAll("select.lib-sort").forEach(sel => sel.onchange = () => sel.closest(".wl-tools").nextElementSibling?.querySelector(`.lib-hid [${sel.dataset.sortfor}="${sel.value}"]`)?.click());
   view.querySelectorAll("[data-arsc]").forEach(x => x.onclick = () => { arScope = x.dataset.arsc; wlScope = arScope === "all" ? "club" : arScope; LS.set("marqueeLibScope", arScope); arWho = new Set(); render(); });
   view.querySelectorAll("[data-arfo]").forEach(x => x.onclick = () => { arFiltOpen = !arFiltOpen; render(); });
   view.querySelectorAll("[data-armin]").forEach(x => x.onclick = () => { arMin = +x.dataset.armin; render(); });
@@ -2439,7 +2445,7 @@ function myWatched0(s, who) {
   return out.sort((a, b) => b.d.localeCompare(a.d) || (b.at || 0) - (a.at || 0)); // same day: the last one logged on top
 }
 // ---------- Club archive (Library): every title anyone in the club ever watched, imports and "seen before" included, with everyone's score ----------
-let arScope = wlScope === "club" ? "all" : wlScope, arFiltOpen = false, arWhoOpen = false, arSort = LS.get("marqueeArSort2", "new"), arType = "all", arQ = "", arWho = new Set(), arMin = 0; // arMin: 0 = everything, 0.1 = rated only, 4 / 4.5 = at least that score. arWho: only titles these people watched (empty = everyone)
+let arScope = wlScope === "club" ? "all" : wlScope, arFiltOpen = false, arWhoOpen = false, arSort = LS.get("marqueeArSort2", "new"), arType = "all", arQ = "", arWho = new Set(), arMin = 0, arGen = new Set(), rtGen = new Set(), wlGen = new Set(); // arMin: 0 = everything, 0.1 = rated only, 4 / 4.5 = at least that score. arWho: only titles these people watched (empty = everyone)
 // Test hook (tests/*.js): only when localStorage has marqueeDebug.
 try { if (localStorage.getItem("marqueeDebug")) window.MarqueeDebug = { derive: id => derive(id), myWatched: (s, id) => myWatched(s, id), archiveItems: s => archiveItems(s), archiveView: s => archiveView(s), ratingHist: s => ratingHist(s), ratingGroups: (s, w) => ratingGroups(s, w), key: m => key(m) }; } catch {}
 function archiveItems(s) {
@@ -2471,18 +2477,27 @@ function archiveView(s) {
   return (s._archV = out);
 }
 function archiveRows(s) {
-  const list = archiveView(s).filter(it => (arType === "all" || (arType === "tv") === isTv(it.m)) && (!arQ || it.m.n.toLowerCase().includes(arQ)) && (!arWho.size || [...arWho].some(id => it.ppl.has(id))) && (!arMin || [...it.ppl.entries()].some(([id, x]) => (!arWho.size || arWho.has(id)) && (x.s || 0) >= arMin)))
+  const list = archiveView(s).filter(it => (arType === "all" || (arType === "tv") === isTv(it.m)) && genOk(arGen, it.m) && (!arQ || it.m.n.toLowerCase().includes(arQ)) && (!arWho.size || [...arWho].some(id => it.ppl.has(id))) && (!arMin || [...it.ppl.entries()].some(([id, x]) => (!arWho.size || arWho.has(id)) && (x.s || 0) >= arMin)))
     .sort(arSort === "az" ? (a, b) => a.m.n.localeCompare(b.m.n) : arSort === "avg" && arWho.size === 1 ? ((id => (a, b) => (b.ppl.get(id)?.s || 0) - (a.ppl.get(id)?.s || 0) || b.avg - a.avg || a.m.n.localeCompare(b.m.n))([...arWho][0])) : arSort === "new" ? (a, b) => b.last - a.last || a.m.n.localeCompare(b.m.n) : arSort === "most" ? (a, b) => b.ppl.size - a.ppl.size || b.avg - a.avg || a.m.n.localeCompare(b.m.n) : (a, b) => b.avg - a.avg || b.nr - a.nr || a.m.n.localeCompare(b.m.n));
-  if (!list.length) return arQ || arWho.size || arMin ? `<p class="hint">Nothing in Seen Before matches${arQ ? ` “${esc(arQ)}”` : ""}${arWho.size ? ` for ${esc([...arWho].map(id => id === me.id ? "you" : s.members.get(id)?.name || "?").join(" or "))}` : ""}${arMin ? ` with ${arMin > .1 ? `${arMin}★ or more` : "a score"}` : ""}.</p>` : empty("🎞️", "Nothing watched yet.", "Everything anyone marks as seen shows up here, with everyone's score.");
-  return list.map(it => { const ppl = [...it.ppl.entries()].sort((a, b) => (b[0] === me.id) - (a[0] === me.id) || (b[1].s || 0) - (a[1].s || 0));
+  if (!list.length) return arQ || arWho.size || arMin || arGen.size ? `<p class="hint">Nothing in Seen Before matches${arQ ? ` “${esc(arQ)}”` : ""}${arWho.size ? ` for ${esc([...arWho].map(id => id === me.id ? "you" : s.members.get(id)?.name || "?").join(" or "))}` : ""}${arMin ? ` with ${arMin > .1 ? `${arMin}★ or more` : "a score"}` : ""}.</p>` : empty("🎞️", "Nothing watched yet.", "Everything anyone marks as seen shows up here, with everyone's score.");
+  const rated = list.filter(it => it.avg); return libSum(list.map(it => it.m), rated.length ? rated.reduce((t, it) => t + it.avg, 0) / rated.length : 0) + list.map(it => { const ppl = [...it.ppl.entries()].sort((a, b) => (b[0] === me.id) - (a[0] === me.id) || (b[1].s || 0) - (a[1].s || 0));
     return `<div class="mw-i ar-i" data-open="${esc(key(it.m))}">${posterB(s, it.m)}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${isTv(it.m) ? ` <span class="tv-tag">Series</span>` : ""}</b>
       <div class="mw-ppl">${ppl.map(([id, x]) => frRing(s, id, x.s)).join("")}</div>
       ${it.nr < it.ppl.size ? `<small class="hint">${it.ppl.size} watched · ${it.nr ? `${it.nr} rated` : "no scores yet"}</small>` : ""}</div><div class="ar-avg">${it.avg ? `<b>★ ${sc10(it.avg)}</b><small>club</small>` : `<small>no score</small>`}</div></div>`; }).join("");
 }
 // v282: one toolbar for all three Library tabs: [Search][Filter ▾], then sort + Films/Series on one row, the Filter fold, then extras (friend faces).
 const libSeg = (attr, opts, cur) => `<div class="seg">${opts.map(([k, l]) => `<button class="${k === cur ? "on" : ""}" ${attr}="${k}">${l}</button>`).join("")}</div>`;
-const libTools = o => `<div class="wl-tools"><input type="search" id="${o.qid}" class="wlQ" placeholder="Search" value="${esc(o.q)}" autocomplete="off">${o.fattr ? `<button class="tog wl-fbtn${o.nf ? " on" : ""}" ${o.fattr} aria-expanded="${o.open}">Filter${o.nf ? ` · ${o.nf}` : ""} ${o.open ? "▴" : "▾"}</button>` : ""}</div>
-  <div class="wl-filt"><div class="wl-frow">${o.sort}${o.type || ""}</div>${o.open && o.fold ? o.fold : ""}${o.extra || ""}</div>`;
+const whoNm = (s, id) => id === me.id ? "You" : s.members.get(id)?.name || "?";
+// v312: one-line toolbar [Search][Sort ▾][Filter ▾]; everything else lives in the Filter fold, and what's active shows as chips (tap = remove).
+const genresOf = m => (genreCache[key(m)] || []).map(g => g.replace(/^Sci-Fi & Fantasy$/, "Science Fiction").replace(/^Action & Adventure$/, "Action")).filter(g => g && g !== "Other");
+const genreCounts = ms => { const c = {}; for (const m of ms) for (const g of new Set(genresOf(m))) c[g] = (c[g] || 0) + 1; return Object.entries(c).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])); };
+const genOk = (sel, m) => !sel.size || genresOf(m).some(g => sel.has(g));
+const libSum = (ms, avg) => { if (!ms.length) return ""; const g = genreCounts(ms)[0]; return `<p class="lib-sum">${ms.length} title${ms.length === 1 ? "" : "s"}${g ? ` · mostly ${esc(g[0])}` : ""}${avg ? ` · club average ★ ${sc10(avg)}` : ""}</p>`; };
+const libTools = o => { const [sa, so, sc] = o.sortSel || [], chips = o.chips || [], gens = o.gen?.list || [];
+  return `<div class="wl-tools lib-tools"><input type="search" id="${o.qid}" class="wlQ" placeholder="Search" value="${esc(o.q)}" autocomplete="off">${sa ? `<label class="lib-sortw"><span class="sr">Sort</span><select class="lib-sort" data-sortfor="${sa}" aria-label="Sort">${so.map(([k, l]) => `<option value="${k}"${k === sc ? " selected" : ""}>${l.replace(/<[^>]+>/g, "")}</option>`).join("")}</select></label>` : ""}${o.fattr ? `<button class="tog wl-fbtn${o.nf ? " on" : ""}" ${o.fattr} aria-expanded="${o.open}">Filter${o.nf ? ` · ${o.nf}` : ""} ${o.open ? "▴" : "▾"}</button>` : ""}</div>
+  <div class="wl-filt">${sa ? `<div class="lib-hid" hidden>${libSeg(sa, so, sc)}</div>` : ""}${chips.length ? `<div class="lib-chips">${chips.map(([l, a, v]) => `<button class="lib-chip" ${a}="${esc(String(v))}">${esc(l)} <i>✕</i></button>`).join("")}</div>` : ""}
+  ${o.open ? `<div class="lib-fold">${o.type ? `<h5>Type</h5><div class="wl-frow">${o.type}</div>` : ""}${o.gen ? `<h5>Genre</h5>${gens.length ? `<div class="lib-gens">${gens.map(([g, n]) => `<button class="chip${o.gen.sel.has(g) ? " on" : ""}" ${o.gen.attr}="${esc(g)}" aria-pressed="${o.gen.sel.has(g)}">${esc(g)} <i>${n}</i></button>`).join("")}</div>` : `<p class="hint">Loading genres…</p>`}` : ""}${o.fold ? `<h5>${o.foldT || "Score"}</h5>${o.fold}` : ""}${o.extra ? `<h5>Friends</h5>${o.extra}` : ""}</div>` : ""}</div>`; };
+const typeLbl = { movie: "Films", tv: "Series" }, minLbl = v => v > .1 ? `★ ${v}+` : "Rated";
 // v271: the big Mine / Everyone toggle on the Watchlist and the Club archive.
 // v275: styled like the comic tiles above it (dotted yellow when on, grey when off), and shared by both Library tabs.
 // v294: comic tile group (Wall type filter, Popular Films / Series).
@@ -2525,11 +2540,12 @@ function ratingRows(s) {
   const list = ratingGroups(s, rtScope === "mine" ? "mine" : "all"), who = r => !rtWho.size || rtWho.has(r.a);
   const sc = g => { const xs = g.ppl.filter(who).map(r => r.s); return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0; };
   const fr = rtScope === "fr", tOf = g => fr ? g.ppl.find(who)?.t || 0 : g.t; // v308: one friend's ratings, dated by when they rated
-  const rows = list.filter(g => (rtType === "all" || (rtType === "tv") === isTv(g.m)) && (!rtQ || g.m.n.toLowerCase().includes(rtQ)) && g.ppl.some(who) && (!rtMin || g.ppl.some(r => who(r) && r.s >= rtMin)))
-    .sort(rtSort === "az" ? (a, b) => a.m.n.localeCompare(b.m.n) : rtSort === "avg" ? (a, b) => sc(b) - sc(a) || tOf(b) - tOf(a) : (a, b) => tOf(b) - tOf(a));
-  if (!rows.length) return rtQ || rtWho.size || rtMin || rtType !== "all" ? `<p class="hint">No ratings match${rtQ ? ` “${esc(rtQ)}”` : ""}.</p>` : empty("⭐", "No ratings yet.", rtScope === "mine" ? "Rate something you watched and it shows up here." : "Ratings from the club show up here.");
+  const div = g => { const xs = g.ppl.map(r => r.s); return xs.length > 1 ? Math.max(...xs) - Math.min(...xs) : -1; };
+  const rows = list.filter(g => (rtType === "all" || (rtType === "tv") === isTv(g.m)) && genOk(rtGen, g.m) && (!rtQ || g.m.n.toLowerCase().includes(rtQ)) && g.ppl.some(who) && (!rtMin || g.ppl.some(r => who(r) && r.s >= rtMin)))
+    .sort(rtSort === "az" ? (a, b) => a.m.n.localeCompare(b.m.n) : rtSort === "div" ? (a, b) => div(b) - div(a) || b.ppl.length - a.ppl.length || tOf(b) - tOf(a) : rtSort === "avg" ? (a, b) => sc(b) - sc(a) || tOf(b) - tOf(a) : (a, b) => tOf(b) - tOf(a));
+  if (!rows.length) return rtQ || rtWho.size || rtMin || rtGen.size || rtType !== "all" ? `<p class="hint">No ratings match${rtQ ? ` “${esc(rtQ)}”` : ""}.</p>` : empty("⭐", "No ratings yet.", rtScope === "mine" ? "Rate something you watched and it shows up here." : "Ratings from the club show up here.");
   const nm = id => id === me.id ? "You" : s.members.get(id)?.name || "?";
-  return rows.map(r => `<div class="mw-i ar-i rt-i" data-open="${esc(key(r.m))}">${posterB(s, r.m)}<div class="body"><b>${esc(r.m.n)}${r.m.y ? ` <small>${esc(r.m.y)}</small>` : ""}${isTv(r.m) ? ` <span class="tv-tag">Series</span>` : ""}</b>
+  return libSum(rows.map(r => r.m), rows.length ? rows.reduce((t, r) => t + sc(r), 0) / rows.length : 0) + rows.map(r => `<div class="mw-i ar-i rt-i" data-open="${esc(key(r.m))}">${posterB(s, r.m)}<div class="body"><b>${esc(r.m.n)}${r.m.y ? ` <small>${esc(r.m.y)}</small>` : ""}${isTv(r.m) ? ` <span class="tv-tag">Series</span>` : ""}</b>
       <div class="mw-ppl">${r.ppl.slice().sort((x, y) => (fr ? who(y) - who(x) : 0) || (y.a === me.id) - (x.a === me.id) || y.s - x.s).map(p => frRing(s, p.a, p.s)).join("")}</div>
       ${(x => x ? `<small class="hint rt-x">“${esc(x.slice(0, 90))}${x.length > 90 ? "…" : ""}”</small>` : "")(fr ? r.ppl.find(who)?.x || "" : r.x)}</div>${fr ? (p => `<div class="ar-avg"><b>★ ${sc10(p.s)}</b><small>${esc(nm(p.a))}</small></div>`)(r.ppl.find(who)) : (a => `<div class="ar-avg"><b>★ ${sc10(a)}</b><small>${r.ppl.length > 1 ? "club" : esc(nm(r.ppl[0].a))}</small></div>`)(r.ppl.reduce((t, p) => t + p.s, 0) / r.ppl.length)}</div>`).join("");
 }
@@ -2539,13 +2555,15 @@ function ratingsCard(s) {
   const nOf = id => all.filter(g => g.ppl.some(r => r.a === id)).length, frs = [...s.members.keys()].filter(id => id !== me.id && nOf(id)).sort((a, b) => nOf(b) - nOf(a));
   if (!frs.length && rtScope === "fr") rtScope = "all";
   if (rtScope === "fr" && !frs.includes(rtPick)) rtPick = frs[0];
-  if (rtScope === "mine") rtWho = new Set([me.id]); else if (rtScope === "fr") rtWho = new Set([rtPick]); else if (rtWho.size === 1 && (rtWho.has(me.id) || rtWho.has(rtPick)) && !rtWhoOpen) rtWho = new Set();
+  if (rtScope === "mine") rtWho = new Set([me.id]); else if (rtScope === "fr") rtWho = new Set([rtPick]); else if (rtWho.size === 1 && rtWho.has(me.id)) rtWho = new Set();
   const frRow = rtScope === "fr" ? `<div class="rt-frs">${frs.map(id => `<button class="rt-fr${id === rtPick ? " on" : ""}" data-rtfr="${esc(id)}" style="--c:${frCol(s, id)}"><span class="rt-fa">${esc((s.members.get(id)?.name || "?")[0].toUpperCase())}</span><b>${esc(s.members.get(id)?.name || "?")}</b><small>${nOf(id)}</small></button>`).join("")}</div>` : "";
   const nTv = all.filter(g => isTv(g.m)).length, mixed = nTv && nTv < all.length; if (!mixed) rtType = "all";
   return `<div id="rtCard">${scopeToggle("data-rtsc", rtScope, [["mine", "🙋", "Mine", mine.length], ...(frs.length ? [["fr", "👤", "Friends", frs.length]] : []), ["all", "👥", "Everyone", all.length]])}${frRow}
-    ${all.length ? libTools({ qid: "rtQ", q: rtQ, fattr: "data-rtfo", nf: rtMin ? 1 : 0, open: rtFiltOpen,
-      sort: libSeg("data-rtso", [["new", "Newest"], ["avg", "★ Rating"], ["az", "A–Z"]], rtSort), type: mixed ? libSeg("data-rtty", [["all", "All"], ["movie", "Films"], ["tv", "Series"]], rtType) : "",
-      fold: arMinFold("data-rtmin", rtMin), extra: arWhoRow(s, id => all.filter(g => g.ppl.some(r => r.a === id)).length, rtWho, rtWhoOpen, rtScope === "fr" ? "mine" : rtScope, "data-rtwho") }) : ""}
+    ${all.length ? (() => { if (rtFiltOpen && all.some(g => !genreCache[key(g.m)])) setTimeout(() => fillGenres(all), 0);
+      const chips = [...(rtType !== "all" ? [[typeLbl[rtType], "data-rtty", "all"]] : []), ...[...rtGen].map(g => [g, "data-rtgen", g]), ...(rtMin ? [[minLbl(rtMin), "data-rtmin", 0]] : []), ...(rtScope === "all" ? [...rtWho].map(id => [whoNm(s, id), "data-rtwho", id]) : [])];
+      return libTools({ qid: "rtQ", q: rtQ, fattr: "data-rtfo", nf: chips.length, open: rtFiltOpen, chips,
+      sortSel: ["data-rtso", [["new", "Newest"], ["avg", "★ Rating"], ["div", "Most divided"], ["az", "A–Z"]], rtSort], type: mixed ? libSeg("data-rtty", [["all", "All"], ["movie", "Films"], ["tv", "Series"]], rtType) : "",
+      gen: { attr: "data-rtgen", sel: rtGen, list: genreCounts(all.map(g => g.m)) }, fold: arMinFold("data-rtmin", rtMin), extra: arWhoRow(s, id => all.filter(g => g.ppl.some(r => r.a === id)).length, rtWho, true, rtScope === "fr" ? "mine" : rtScope, "data-rtwho") }); })() : ""}
     <div class="mw-list" id="rtList">${ratingRows(s)}</div></div>`;
 }
 const arMinFold = (attr = "data-armin", cur = arMin) => `<div class="wl-frow">${libSeg(attr, [[0, "Any score"], [.1, "Rated"], [4, "★ 4+"], [4.5, "★ 4.5+"]], cur)}</div>`;
@@ -2563,11 +2581,13 @@ function arWhoRow(s, nOf, W = arWho, open = arWhoOpen, scope = arScope, attr = "
 function archiveCard(s) {
   const all = archiveView(s), nTv = all.filter(it => isTv(it.m)).length, mixed = nTv && nTv < all.length; if (!mixed) arType = "all";
   const nOf = id => all.filter(it => it.ppl.has(id)).length, frs = libFriends(s, nOf); if (arScope === "fr" && !frs.length) arScope = "all";
-  if (arScope === "mine") arWho = new Set([me.id]); else if (arScope === "fr") arWho = new Set([libPick]); else if (arWho.size === 1 && (arWho.has(me.id) || arWho.has(libPick)) && !arWhoOpen) arWho = new Set();
+  if (arScope === "mine") arWho = new Set([me.id]); else if (arScope === "fr") arWho = new Set([libPick]); else if (arWho.size === 1 && arWho.has(me.id)) arWho = new Set();
   const nMine = all.filter(it => it.ppl.has(me.id)).length;
-  return `<div id="arCard">${scopeToggle("data-arsc", arScope, [["mine", "🙋", "Mine", nMine], ...(frs.length ? [["fr", "👤", "Friends", frs.length]] : []), ["all", "👥", "Everyone", all.length]])}${arScope === "fr" ? libFrRow(s, frs, nOf) : ""}${location.hash === "#demo" && !hasDemo(active().id) ? `<button class="fy-demo" data-demo="1">Add test friends</button>` : ""}${all.length ? libTools({ qid: "arQ", q: arQ, fattr: "data-arfo", nf: arMin ? 1 : 0, open: arFiltOpen,
-      sort: libSeg("data-arso", [["new", "Newest"], ["avg", "★ Rating"], ["most", "Most seen"], ["az", "A–Z"]], arSort), type: mixed ? libSeg("data-arty", [["all", "All"], ["movie", "Films"], ["tv", "Series"]], arType) : "",
-      fold: arMinFold(), extra: arWhoRow(s, nOf, arWho, arWhoOpen, arScope === "fr" ? "mine" : arScope) }) : ""}
+  return `<div id="arCard">${scopeToggle("data-arsc", arScope, [["mine", "🙋", "Mine", nMine], ...(frs.length ? [["fr", "👤", "Friends", frs.length]] : []), ["all", "👥", "Everyone", all.length]])}${arScope === "fr" ? libFrRow(s, frs, nOf) : ""}${location.hash === "#demo" && !hasDemo(active().id) ? `<button class="fy-demo" data-demo="1">Add test friends</button>` : ""}${all.length ? (() => { if (arFiltOpen && all.some(it => !genreCache[key(it.m)])) setTimeout(() => fillGenres(all), 0);
+      const chips = [...(arType !== "all" ? [[typeLbl[arType], "data-arty", "all"]] : []), ...[...arGen].map(g => [g, "data-argen", g]), ...(arMin ? [[minLbl(arMin), "data-armin", 0]] : []), ...(arScope === "all" ? [...arWho].map(id => [whoNm(s, id), "data-arwho", id]) : [])];
+      return libTools({ qid: "arQ", q: arQ, fattr: "data-arfo", nf: chips.length, open: arFiltOpen, chips,
+      sortSel: ["data-arso", [["new", "Newest"], ["avg", "Club favourites"], ["most", "Most seen"], ["az", "A–Z"]], arSort], type: mixed ? libSeg("data-arty", [["all", "All"], ["movie", "Films"], ["tv", "Series"]], arType) : "",
+      gen: { attr: "data-argen", sel: arGen, list: genreCounts(all.map(it => it.m)) }, fold: arMinFold(), extra: arWhoRow(s, nOf, arWho, true, arScope === "fr" ? "mine" : arScope) }); })() : ""}
     <div class="mw-list" id="arList">${archiveRows(s)}</div></div>`;
 }
 // Date labels on long walls: one formatter, cached per date (toLocaleDateString per row was the slowest part of drawing).
