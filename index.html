@@ -1542,7 +1542,11 @@ body[data-view=club] header { display: none; } /* the old "Marquee, Instagram po
 .rt-fr.on { border-color: var(--c); background: color-mix(in srgb, var(--c) 18%, var(--field)); }
 .rt-fa { width: 30px; height: 30px; border-radius: 50%; background: var(--c); color: #111; font-weight: 900; display: grid; place-items: center; font-size: 15px; }
 .rt-fr b { font-size: 14px; } .rt-fr small { font-size: 12px; color: var(--muted); font-weight: 700; }
-@media (max-width: 520px) { .scope:has(> :nth-child(3)) .chapter { display: none; } .scope:has(> :nth-child(3)) .pulp-head.sc { justify-content: center; } }
+/* v319: with three scope tiles the count sits as a small badge on the corner, so the label never gets cut off */
+#clubView .scope:has(> :nth-child(3)) { padding-top: 10px; }
+#clubView .scope:has(> :nth-child(3)) .pulp-head.sc { position: relative; overflow: visible; justify-content: center; padding-left: 6px; padding-right: 6px; }
+#clubView .scope:has(> :nth-child(3)) .pulp-head.sc .bang { overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+#clubView .scope:has(> :nth-child(3)) .pulp-head.sc .chapter { position: absolute; top: -9px; right: -4px; font-size: 10px; padding: 2px 5px; z-index: 2; transform: rotate(3deg); }
 
 /* v312: one-line Library/Ratings toolbar, Filter fold with genres, active chips, summary, wide lists */
 .lib-tools { display: flex; gap: 8px; align-items: stretch; }
@@ -1569,6 +1573,7 @@ body[data-view=club] header { display: none; } /* the old "Marquee, Instagram po
 .mw-i { align-items: flex-start; }
 .mw-i > .body { padding-top: 2px; }
 .mw-i > .ar-avg, .mw-i > .sug-acts { align-self: center; }
+@media (min-width: 900px) { #clubView .scope:has(> :nth-child(3)) .pulp-head.sc .bang { font-size: 15px; letter-spacing: 0; } }
 </style>
 </head>
 <body>

@@ -75,7 +75,7 @@ async function run() { const b = await chromium.launch(); const ctx = await b.ne
   await p.click('.pop-row >> nth=0'); await sheet('e-pop-title');
   await p.click('[data-rtv=soon]'); await p.waitForTimeout(600); await shot('e-soon'); await over('soon'); await p.click('[data-rtv=pop]'); await p.waitForTimeout(300);
   // Wall: older logs link goes to Seen
-  await tab('mine'); if (await cnt('[data-toarch]')) { await p.click('[data-toarch]'); await p.waitForTimeout(500); await ok('older logs open Seen', await cnt('#arCard') === 1 && await cnt('[data-lsv=arch].on') === 1); } else bad.push('no older-logs link');
+  await tab('mine'); if (await cnt('[data-toarch]')) { await p.click('[data-toarch]'); await p.waitForTimeout(500); await ok('older logs open History', await cnt('#arCard') === 1 && await cnt('[data-lsv=arch].on') === 1); } else bad.push('no older-logs link');
   await tab('lists'); await p.click('[data-lsv=mine]'); await p.waitForTimeout(300);
   // What's new feed
   await p.click('#cbAct').catch(() => bad.push('bell')); await sheet('feed');
