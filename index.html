@@ -1570,17 +1570,16 @@ body[data-view=club] header { display: none; } /* the old "Marquee, Instagram po
 .mw-i > .body { padding-top: 2px; }
 .mw-i > .ar-avg, .mw-i > .sug-acts { align-self: center; }
 
-/* v316: wide view on desktop (any column) */
+/* v317: desktop = Club + Library side by side; Explore gets its own page from the left bar */
 @media (min-width: 1100px) {
-  #clubView.ww-on .ccol > .fr-card > :not(.wl-pick) { display: none !important; }
-  #clubView.ww-on > .ww-card { grid-column: 1 / -1; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 20px; display: flex !important; flex-direction: column; gap: 12px; }
-  #clubView.ww-on .ccol:not(.ww-col) .wl-pick .pulp-head.on { background-color: #4b4b4b !important; transform: none; box-shadow: 2px 2px 0 #111; }
-  #clubView.ww-on .ccol:not(.ww-col) .wl-pick .pulp-head.on .bang { color: #d6d6d6; text-shadow: none; }
-  .ww-bar { display: flex; align-items: center; justify-content: space-between; }
-  .ww-bar b { font: 400 28px/1 Anton, Impact, sans-serif; text-transform: uppercase; }
-  #clubView.ww-on .ww-card .mw-list, #clubView.ww-on .ww-card .wl-grid.wl-rows { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 28px; align-items: start; }
-  #clubView.ww-on .ww-card .mw-list > :not(.mw-i):not(.wl-row), #clubView.ww-on .ww-card .wl-grid > :not(.mw-i):not(.wl-row) { grid-column: 1 / -1; }
-  #clubView.ww-on .ww-card .scope, #clubView.ww-on .ww-card .mw-ctl, #clubView.ww-on .ww-card .mw-type-row, #clubView.ww-on .ww-card .wl-tools, #clubView.ww-on .ww-card .wl-filt, #clubView.ww-on .ww-card .rt-frs { max-width: 760px; }
+  #clubView { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #clubView:not([data-tab=weekly]) > .ccol.c2 { display: none !important; }
+  #clubView[data-tab=weekly] > .ccol.c0, #clubView[data-tab=weekly] > .ccol.c1 { display: none !important; }
+  #clubView[data-tab=weekly] > .ccol.c2 { grid-column: 1 / -1; }
+  #clubView[data-tab=weekly] > .ccol.c2 .wl-pick { max-width: 760px; }
+  #clubView[data-tab=weekly] > .ccol.c2 .mw-list, #clubView[data-tab=weekly] > .ccol.c2 .wl-grid.wl-rows { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 28px; align-items: start; }
+  #clubView[data-tab=weekly] > .ccol.c2 .mw-list > :not(.mw-i):not(.wl-row), #clubView[data-tab=weekly] > .ccol.c2 .wl-grid > :not(.mw-i):not(.wl-row) { grid-column: 1 / -1; }
+  #clubView[data-tab=weekly] > .ccol.c2 .scope, #clubView[data-tab=weekly] > .ccol.c2 .wl-frow { max-width: 760px; }
 }
 @media (max-width: 1099px) { .ww-card { display: none; } }
 </style>
@@ -1589,10 +1588,11 @@ body[data-view=club] header { display: none; } /* the old "Marquee, Instagram po
 
   <nav class="sidenav" id="nav" aria-label="Main">
     <a class="brand" href="./" aria-label="Marquee home">M</a>
-    <button data-view="club" class="has-badge nav-pc"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11h16v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M4 11 3.3 7.6a1 1 0 0 1 .8-1.2l14-2.9a1 1 0 0 1 1.2.8L20 7.5"/><path d="m8 5.6 2.5 3.5M13 4.5l2.5 3.6"/></svg><span>Club</span><b class="nbadge club-badge" id="clubBadge" hidden></b></button>
+    <button data-view="club" data-ct="mine" class="has-badge nav-pc"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11h16v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M4 11 3.3 7.6a1 1 0 0 1 .8-1.2l14-2.9a1 1 0 0 1 1.2.8L20 7.5"/><path d="m8 5.6 2.5 3.5M13 4.5l2.5 3.6"/></svg><span>Club</span><b class="nbadge club-badge" id="clubBadge" hidden></b></button>
     <button data-view="club" data-ct="mine" class="has-badge nav-ph"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg><span>Club</span><b class="nbadge fy-badge" hidden></b></button>
     <button data-view="club" data-ct="lists" class="nav-ph"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h12M9 12h12M9 18h12"/><path d="m3 6 1 1 2-2M3 12l1 1 2-2M3 18l1 1 2-2"/></svg><span>Library</span></button>
     <button data-view="club" data-ct="weekly" class="has-badge nav-ph"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11h16v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M4 11 3.3 7.6a1 1 0 0 1 .8-1.2l14-2.9a1 1 0 0 1 1.2.8L20 7.5"/><path d="m8 5.6 2.5 3.5M13 4.5l2.5 3.6"/></svg><span>Explore</span></button>
+    <button data-view="club" data-ct="weekly" class="nav-pc nav-ex"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11h16v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M4 11 3.3 7.6a1 1 0 0 1 .8-1.2l14-2.9a1 1 0 0 1 1.2.8L20 7.5"/><path d="m8 5.6 2.5 3.5M13 4.5l2.5 3.6"/></svg><span>Explore</span></button>
     <button data-view="cine" class="has-badge"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span><span class="nl-long">Cinema Calendar Ghent</span><span class="nl-short">Cinema</span></span><b class="nbadge" id="cineBadge" hidden></b></button>
     <button data-view="leaders"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg><span>Leaders</span></button>
     <button data-view="settings" class="nav-bottom nav-pc"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Settings</span></button>
