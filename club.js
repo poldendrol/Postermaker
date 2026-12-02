@@ -2186,10 +2186,9 @@ function setClubTab(t) { clubTab = t; setTimeout(navTab, 0); try { sessionStorag
 // First visit: four tips that point at the three columns (or the phone tabs) and the Log button. Shown once per device.
 const TOUR = [
   { tab: "mine", a: '[data-mwv="list"]', t: "See what you and your friends watched, and what they recommend you." },
-  { tab: "mine", a: '[data-mwv="rate"]', t: "Every score you and your friends gave." },
+  { tab: "mine", a: '[data-mwv="ch"]', t: "Complete lists of movies." },
   { tab: "lists", a: '[data-lsv="mine"]', t: "Keep track of what you want to watch." },
-  { tab: "lists", a: '[data-lsv="arch"]', t: "Everything you and your friends marked as seen, with or without a score." },
-  { tab: "weekly", a: '[data-rtv="ch"]', t: "Complete lists of movies." },
+  { tab: "lists", a: '[data-lsv="arch"]', t: "Everything you and your friends have seen, with everyone's scores and reviews." },
   { tab: "weekly", a: '[data-rtv="pop"]', t: "See the most popular movies at the moment." },
   { tab: "weekly", a: '[data-rtv="soon"]', t: "See which films are coming to the cinema, by release date." },
   { a: "#cbFind, #cbFab", t: "Add a movie or series to your watchlist here, or log one you just watched." },
@@ -2250,17 +2249,18 @@ function renderClub() {
     <div class="ccol c0"><h2 class="col-title">Club${(n => n ? ` <small>· ${n} watched in 30 days</small>` : "")([...s.members.keys()].reduce((a, id) => a + myWatched(s, id).filter(w => w.d >= isoAdd(iso(new Date()), -30)).length, 0))}</h2>    ${(() => { const nNew = sugForMe(s).filter(g => !accAt(s, g, me.id)).length, nW = myWatched(s, me.id).filter(w => +w.d.slice(0, 4) === new Date().getFullYear()).length;
       // v275: Club = Wall + Checklists, Library = Watchlist + Archive (they share one Mine / Everyone toggle).
       // v285: Club = Wall + Ratings, Library = Watchlist + Seen + Checklists.
-      if (mwPane === "arch") { mwPane = "list"; lsPane = "arch"; } if (mwPane === "ch") { mwPane = "list"; rtPane = "ch"; } if (mwPane !== "list" && mwPane !== "rate") mwPane = "list";
-      return `<div class="fr-card" data-tab="mine">${loginNudge() || installNudge()}${pulpPick([["list", nNew ? `👍 ${nNew} new` : `${nW} in ${new Date().getFullYear()}`, "Wall", nNew], ["rate", `${ratingGroups(s, "all").length} titles`, "Ratings"]], mwPane, "data-mwv")}
-      ${mwPane === "rate" ? ratingsCard(s) : `${chalBar(s)}${forYouCard(s, "tips")}${myWatchedCard(s)}`}</div>`; })()}
+      // v315: Club = Wall + Checklists; Ratings merged into Seen (Library).
+      if (mwPane === "arch" || mwPane === "rate") { mwPane = "list"; lsPane = "arch"; } if (rtPane === "ch") { rtPane = "pop"; mwPane = "ch"; } if (mwPane !== "list" && mwPane !== "ch") mwPane = "list";
+      return `<div class="fr-card" data-tab="mine">${loginNudge() || installNudge()}${pulpPick([["list", nNew ? `👍 ${nNew} new` : `${nW} in ${new Date().getFullYear()}`, "Wall", nNew], ["ch", (nb => nb ? `🏅 ${nb} badge${nb === 1 ? "" : "s"}` : `${allLists(s).length} list${allLists(s).length === 1 ? "" : "s"}`)(allLists(s).filter(l => listProg(s, l).done).length), "Checklists"]], mwPane, "data-mwv")}
+      ${mwPane === "ch" ? `<div id="listsView"></div>` : `${chalBar(s)}${forYouCard(s, "tips")}${myWatchedCard(s)}`}</div>`; })()}
     </div><div class="ccol c1"><h2 class="col-title">Library${(n => n ? ` <small>· ${n} to watch</small>` : "")(myWlCount(s))}</h2>
-    ${(() => { if (lsPane === "rate") { lsPane = "mine"; mwPane = "rate"; } if (lsPane === "ch") { lsPane = "mine"; rtPane = "ch"; } if (lsPane !== "arch") lsPane = "mine"; const na = archiveView(s).length;
-      return `<div class="fr-card" data-tab="lists">${pulpPick([["mine", `${myWlCount(s)} to watch`, "Watchlist"], ["arch", `${na} title${na === 1 ? "" : "s"}`, "Seen Before"]], lsPane, "data-lsv")}
+    ${(() => { if (lsPane === "rate") lsPane = "arch"; if (lsPane === "ch") { lsPane = "mine"; mwPane = "ch"; } if (lsPane !== "arch") lsPane = "mine"; const na = archiveView(s).length;
+      return `<div class="fr-card" data-tab="lists">${pulpPick([["mine", `${myWlCount(s)} to watch`, "Watchlist"], ["arch", `${na} title${na === 1 ? "" : "s"}`, "Seen"]], lsPane, "data-lsv")}
       <input type="file" id="wlFile" accept=".csv,.zip,text/csv,application/zip" hidden>
       ${lsPane === "arch" ? archiveCard(s) : wlCard(s, cands, lsPane)}</div>`; })()}
     </div><div class="ccol c2"><h2 class="col-title">Explore${(n => n ? ` <small>· ${n} new to you</small>` : "")((popList || []).filter(m => !sawIt(s, m)).length)}</h2>
-    <div class="fr-card" data-tab="weekly">${(() => { if (rtPane !== "soon" && rtPane !== "ch") rtPane = "pop"; return ""; })()}${pulpPick([["pop", "This week", "Popular"], ["soon", "Belgium", "Coming soon"], ["ch", (nb => nb ? `🏅 ${nb} badge${nb === 1 ? "" : "s"}` : `${allLists(s).length} list${allLists(s).length === 1 ? "" : "s"}`)(allLists(s).filter(l => listProg(s, l).done).length), "Checklists"]], rtPane, "data-rtv", true)}
-      ${rtPane === "ch" ? `<div id="listsView"></div>` : rtPane === "soon" ? soonHtml(s) : popHtml(s)}</div>
+    <div class="fr-card" data-tab="weekly">${(() => { if (rtPane !== "soon") rtPane = "pop"; return ""; })()}${pulpPick([["pop", "This week", "Popular"], ["soon", "Belgium", "Coming soon"]], rtPane, "data-rtv")}
+      ${rtPane === "soon" ? soonHtml(s) : popHtml(s)}</div>
     </div>
 
 
@@ -2478,12 +2478,12 @@ function archiveView(s) {
 }
 function archiveRows(s) {
   const list = archiveView(s).filter(it => (arType === "all" || (arType === "tv") === isTv(it.m)) && genOk(arGen, it.m) && (!arQ || it.m.n.toLowerCase().includes(arQ)) && (!arWho.size || [...arWho].some(id => it.ppl.has(id))) && (!arMin || [...it.ppl.entries()].some(([id, x]) => (!arWho.size || arWho.has(id)) && (x.s || 0) >= arMin)))
-    .sort(arSort === "az" ? (a, b) => a.m.n.localeCompare(b.m.n) : arSort === "avg" && arWho.size === 1 ? ((id => (a, b) => (b.ppl.get(id)?.s || 0) - (a.ppl.get(id)?.s || 0) || b.avg - a.avg || a.m.n.localeCompare(b.m.n))([...arWho][0])) : arSort === "new" ? (a, b) => b.last - a.last || a.m.n.localeCompare(b.m.n) : arSort === "most" ? (a, b) => b.ppl.size - a.ppl.size || b.avg - a.avg || a.m.n.localeCompare(b.m.n) : (a, b) => b.avg - a.avg || b.nr - a.nr || a.m.n.localeCompare(b.m.n));
-  if (!list.length) return arQ || arWho.size || arMin || arGen.size ? `<p class="hint">Nothing in Seen Before matches${arQ ? ` “${esc(arQ)}”` : ""}${arWho.size ? ` for ${esc([...arWho].map(id => id === me.id ? "you" : s.members.get(id)?.name || "?").join(" or "))}` : ""}${arMin ? ` with ${arMin > .1 ? `${arMin}★ or more` : "a score"}` : ""}.</p>` : empty("🎞️", "Nothing watched yet.", "Everything anyone marks as seen shows up here, with everyone's score.");
+    .sort(arSort === "az" ? (a, b) => a.m.n.localeCompare(b.m.n) : arSort === "avg" && arWho.size === 1 ? ((id => (a, b) => (b.ppl.get(id)?.s || 0) - (a.ppl.get(id)?.s || 0) || b.avg - a.avg || a.m.n.localeCompare(b.m.n))([...arWho][0])) : arSort === "new" ? (a, b) => b.last - a.last || a.m.n.localeCompare(b.m.n) : arSort === "div" ? ((dv => (a, b) => dv(b) - dv(a) || b.ppl.size - a.ppl.size || b.last - a.last)(it => { const xs = [...it.ppl.values()].map(x => x.s).filter(Boolean); return xs.length > 1 ? Math.max(...xs) - Math.min(...xs) : -1; })) : arSort === "most" ? (a, b) => b.ppl.size - a.ppl.size || b.avg - a.avg || a.m.n.localeCompare(b.m.n) : (a, b) => b.avg - a.avg || b.nr - a.nr || a.m.n.localeCompare(b.m.n));
+  if (!list.length) return arQ || arWho.size || arMin || arGen.size ? `<p class="hint">Nothing in Seen matches${arQ ? ` “${esc(arQ)}”` : ""}${arWho.size ? ` for ${esc([...arWho].map(id => id === me.id ? "you" : s.members.get(id)?.name || "?").join(" or "))}` : ""}${arMin ? ` with ${arMin > .1 ? `${arMin}★ or more` : "a score"}` : ""}.</p>` : empty("🎞️", "Nothing watched yet.", "Everything anyone marks as seen shows up here, with everyone's score.");
   const rated = list.filter(it => it.avg); return libSum(list.map(it => it.m), rated.length ? rated.reduce((t, it) => t + it.avg, 0) / rated.length : 0) + list.map(it => { const ppl = [...it.ppl.entries()].sort((a, b) => (b[0] === me.id) - (a[0] === me.id) || (b[1].s || 0) - (a[1].s || 0));
     return `<div class="mw-i ar-i" data-open="${esc(key(it.m))}">${posterB(s, it.m)}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${isTv(it.m) ? ` <span class="tv-tag">Series</span>` : ""}</b>
       <div class="mw-ppl">${ppl.map(([id, x]) => frRing(s, id, x.s)).join("")}</div>
-      ${it.nr < it.ppl.size ? `<small class="hint">${it.ppl.size} watched · ${it.nr ? `${it.nr} rated` : "no scores yet"}</small>` : ""}</div><div class="ar-avg">${it.avg ? `<b>★ ${sc10(it.avg)}</b><small>club</small>` : `<small>no score</small>`}</div></div>`; }).join("");
+      ${(r => r ? `<small class="hint rt-x"><b style="color:${r[0] === me.id ? "var(--me-c)" : frCol(s, r[0])}">${esc(whoNm(s, r[0]))}</b> “${esc(r[1].x.slice(0, 90))}${r[1].x.length > 90 ? "…" : ""}”</small>` : "")(ppl.filter(([id, x]) => x.x && (!arWho.size || arWho.has(id))).sort((a, b) => (b[1].at || 0) - (a[1].at || 0))[0])}</div><div class="ar-avg">${it.avg ? `<b>★ ${sc10(it.avg)}</b><small>club</small>` : `<small>no score</small>`}</div></div>`; }).join("");
 }
 // v282: one toolbar for all three Library tabs: [Search][Filter ▾], then sort + Films/Series on one row, the Filter fold, then extras (friend faces).
 const libSeg = (attr, opts, cur) => `<div class="seg">${opts.map(([k, l]) => `<button class="${k === cur ? "on" : ""}" ${attr}="${k}">${l}</button>`).join("")}</div>`;
@@ -2587,7 +2587,7 @@ function archiveCard(s) {
   return `<div id="arCard">${scopeToggle("data-arsc", arScope, [["mine", "🙋", "Mine", nMine], ...(frs.length ? [["fr", "👤", "Friends", frs.length]] : []), ["all", "👥", "Everyone", all.length]])}${arScope === "fr" ? libFrRow(s, frs, nOf) : ""}${location.hash === "#demo" && !hasDemo(active().id) ? `<button class="fy-demo" data-demo="1">Add test friends</button>` : ""}${all.length ? (() => { if (arFiltOpen && all.some(it => !genreCache[key(it.m)])) setTimeout(() => fillGenres(all), 0);
       const chips = [...(arType !== "all" ? [[typeLbl[arType], "data-arty", "all"]] : []), ...[...arGen].map(g => [g, "data-argen", g]), ...(arMin ? [[minLbl(arMin), "data-armin", 0]] : []), ...(arScope === "all" ? [...arWho].map(id => [whoNm(s, id), "data-arwho", id]) : [])];
       return libTools({ qid: "arQ", q: arQ, fattr: "data-arfo", nf: chips.length, open: arFiltOpen, chips,
-      sortSel: ["data-arso", [["new", "Newest"], ["avg", "Club favourites"], ["most", "Most seen"], ["az", "A–Z"]], arSort], type: mixed ? libSeg("data-arty", [["all", "All"], ["movie", "Films"], ["tv", "Series"]], arType) : "",
+      sortSel: ["data-arso", [["new", "Newest"], ["avg", "Club favourites"], ["div", "Most divided"], ["most", "Most seen"], ["az", "A–Z"]], arSort], type: mixed ? libSeg("data-arty", [["all", "All"], ["movie", "Films"], ["tv", "Series"]], arType) : "",
       gen: { attr: "data-argen", sel: arGen, list: genreCounts(all.map(it => it.m)) }, fold: arMinFold(), extra: arWhoRow(s, nOf, arWho, true, arScope === "fr" ? "mine" : arScope) }); })() : ""}
     <div class="mw-list" id="arList">${archiveRows(s)}</div></div>`;
 }
@@ -2680,7 +2680,7 @@ function myWatchedCard(s) {
     ${items.length ? "" : `${empty("🛋️", "The couch is empty.", "Tap ＋ Add to log what you watched.")}`}
     ${typeSeg ? `<div class="mw-ctl">${typeSeg}</div>` : ""}
     <div class="mw-list">${recent.length ? rowsOf(recent) : items.length ? `${empty("💤", "Quiet couple of months.", "Nothing watched in the last two months. Older logs are below.")}` : ""}</div>
-    ${older.length ? `<button class="link mw-toarch" data-toarch>Older logs (${older.length}) are under Seen Before →</button>` : ""}
+    ${older.length ? `<button class="link mw-toarch" data-toarch>Older logs (${older.length}) are under Seen →</button>` : ""}
     ${whoName ? "" : forYouCard(s, "sentList")}
   </div>`;
 }
