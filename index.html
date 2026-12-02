@@ -1535,14 +1535,14 @@ body[data-view=club] header { display: none; } /* the old "Marquee, Instagram po
 .find-help { text-align: center; margin: 12px 0 4px; }
 
 /* v308: Ratings scope Everyone / Friends / Mine and the friend picker */
-#rtCard > .scope:has(> :nth-child(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-#rtCard > .scope:has(> :nth-child(3)) .pulp-head.sc { padding-left: 8px; padding-right: 8px; }
+.scope:has(> :nth-child(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.scope:has(> :nth-child(3)) .pulp-head.sc { padding-left: 8px; padding-right: 8px; }
 .rt-frs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
 .rt-fr { display: flex; align-items: center; gap: 7px; padding: 5px 12px 5px 5px; border-radius: 999px; background: var(--field); border: 2px solid transparent; font: inherit; cursor: pointer; color: var(--fg); }
 .rt-fr.on { border-color: var(--c); background: color-mix(in srgb, var(--c) 18%, var(--field)); }
 .rt-fa { width: 30px; height: 30px; border-radius: 50%; background: var(--c); color: #111; font-weight: 900; display: grid; place-items: center; font-size: 15px; }
 .rt-fr b { font-size: 14px; } .rt-fr small { font-size: 12px; color: var(--muted); font-weight: 700; }
-@media (max-width: 520px) { #rtCard > .scope:has(> :nth-child(3)) .chapter { display: none; } #rtCard > .scope:has(> :nth-child(3)) .pulp-head.sc { justify-content: center; } }
+@media (max-width: 520px) { .scope:has(> :nth-child(3)) .chapter { display: none; } .scope:has(> :nth-child(3)) .pulp-head.sc { justify-content: center; } }
 </style>
 </head>
 <body>
