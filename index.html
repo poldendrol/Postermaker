@@ -1569,6 +1569,20 @@ body[data-view=club] header { display: none; } /* the old "Marquee, Instagram po
 .mw-i { align-items: flex-start; }
 .mw-i > .body { padding-top: 2px; }
 .mw-i > .ar-avg, .mw-i > .sug-acts { align-self: center; }
+
+/* v316: wide view on desktop (any column) */
+@media (min-width: 1100px) {
+  #clubView.ww-on .ccol > .fr-card > :not(.wl-pick) { display: none !important; }
+  #clubView.ww-on > .ww-card { grid-column: 1 / -1; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 20px; display: flex !important; flex-direction: column; gap: 12px; }
+  #clubView.ww-on .ccol:not(.ww-col) .wl-pick .pulp-head.on { background-color: #4b4b4b !important; transform: none; box-shadow: 2px 2px 0 #111; }
+  #clubView.ww-on .ccol:not(.ww-col) .wl-pick .pulp-head.on .bang { color: #d6d6d6; text-shadow: none; }
+  .ww-bar { display: flex; align-items: center; justify-content: space-between; }
+  .ww-bar b { font: 400 28px/1 Anton, Impact, sans-serif; text-transform: uppercase; }
+  #clubView.ww-on .ww-card .mw-list, #clubView.ww-on .ww-card .wl-grid.wl-rows { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 28px; align-items: start; }
+  #clubView.ww-on .ww-card .mw-list > :not(.mw-i):not(.wl-row), #clubView.ww-on .ww-card .wl-grid > :not(.mw-i):not(.wl-row) { grid-column: 1 / -1; }
+  #clubView.ww-on .ww-card .scope, #clubView.ww-on .ww-card .mw-ctl, #clubView.ww-on .ww-card .mw-type-row, #clubView.ww-on .ww-card .wl-tools, #clubView.ww-on .ww-card .wl-filt, #clubView.ww-on .ww-card .rt-frs { max-width: 760px; }
+}
+@media (max-width: 1099px) { .ww-card { display: none; } }
 </style>
 </head>
 <body>

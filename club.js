@@ -2219,6 +2219,24 @@ function maybeTour() {
   tip.querySelector("[data-tnext]").onclick = next; veil.onclick = next;
   window.addEventListener("resize", show); show();
 }
+// v316: on desktop, tapping a tile spreads that view across all three columns; tapping it again (or "Back to three columns") restores them.
+let wideCol = (v => ["c0", "c1", "c2"].includes(v) ? v : "c0")(LS.get("marqueeWideCol", "c0")); // v316: the desktop always shows one view across the full width (no 3-column mode)
+const isWide = () => matchMedia("(min-width: 1100px)").matches;
+function wideWallApply() {
+  const on = !!wideCol && isWide() && clubTab !== "set" && !LS.get("marqueeNoWide", false); /* marqueeNoWide: test switch for the old 3-column checks */ view.classList.toggle("ww-on", on); view.dataset.ww = on ? wideCol : ""; if (!on) return;
+  const card = view.querySelector(`.ccol.${wideCol} > .fr-card`); if (!card) return;
+  card.parentElement.classList.add("ww-col");
+  const pick = card.querySelector(":scope > .wl-pick"); if (!pick) return;
+  const ww = document.createElement("div"); ww.className = "fr-card ww-card"; ww.dataset.tab = card.dataset.tab || "";
+  let n = pick.nextSibling; while (n) { const nx = n.nextSibling; ww.appendChild(n); n = nx; }
+  view.appendChild(ww);
+}
+document.addEventListener("click", e => { if (!e.target.closest("#clubView") || !isWide()) return;
+  const set = v => { wideCol = v; LS.set("marqueeWideCol", v); };
+  if (e.target.closest("[data-toarch]")) { if (wideCol) set("c1"); return; }
+  const t = e.target.closest(".wl-pick [data-mwv], .wl-pick [data-lsv], .wl-pick [data-rtv]"); if (!t) return;
+  const col = t.closest(".ccol")?.classList.contains("c0") ? "c0" : t.closest(".ccol")?.classList.contains("c1") ? "c1" : "c2";
+  set(col); }, true);
 function renderClub() {
   const c = active(), s = derive(c.id); lastState = s;
   if (s.name !== c.name || s.day !== c.day) { const l = clubs(); const x = l.find(y => y.id === c.id); x.name = s.name || x.name; x.day = s.day; LS.set("marqueeClubs", l); }
@@ -2266,6 +2284,7 @@ function renderClub() {
 
 
     </div>`;
+  wideWallApply();
 
   { const sc = $("setClub"); if (sc) sc.innerHTML = `    <div class="set-club">
       <details class="more" open><summary>Club settings: ${esc(s.name || c.name)}</summary>
