@@ -1564,6 +1564,11 @@ body[data-view=club] header { display: none; } /* the old "Marquee, Instagram po
 #arList, #rtList, #wlCard > .mw-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); column-gap: 18px; align-items: start; }
 #arList > .lib-sum, #rtList > .lib-sum, #arList > .hint, #rtList > .hint, #arList > .empty, #rtList > .empty { grid-column: 1 / -1; }
 @media (max-width: 520px) { #clubView .scope:has(> :nth-child(3)) .pulp-head.sc .bang { font-size: clamp(13px, 3.9vw, 17px); letter-spacing: 0; } }
+
+/* v314: rows align to the top of the poster, so a long review never pushes the title down */
+.mw-i { align-items: flex-start; }
+.mw-i > .body { padding-top: 2px; }
+.mw-i > .ar-avg, .mw-i > .sug-acts { align-self: center; }
 </style>
 </head>
 <body>
