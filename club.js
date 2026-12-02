@@ -2219,7 +2219,6 @@ function maybeTour() {
   tip.querySelector("[data-tnext]").onclick = next; veil.onclick = next;
   window.addEventListener("resize", show); show();
 }
-// v317: desktop = two columns (Club, Library); Explore is its own page from the left bar (data-ct="weekly").
 function renderClub() {
   const c = active(), s = derive(c.id); lastState = s;
   if (s.name !== c.name || s.day !== c.day) { const l = clubs(); const x = l.find(y => y.id === c.id); x.name = s.name || x.name; x.day = s.day; LS.set("marqueeClubs", l); }
