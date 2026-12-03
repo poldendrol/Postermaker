@@ -2584,6 +2584,8 @@ function myWatchedCard(s) {
   if (mwTips) { if (whoName || !recBy.size) mwTips = false; else { const keep = items.filter(it => recBy.has(key(it.m)) && !sawAt(s, it.m, me.id)) /* v293: a tip you watched is done */; items.length = 0; items.push(...keep); } }
   const rated = yearList.filter(w => w.s), avg = rated.length ? rated.reduce((a, w) => a + w.s, 0) / rated.length : 0;
   if (items.some(it => !genreCache[key(it.m)])) setTimeout(() => fillGenres(items.map(it => ({ m: it.m }))), 0);
+  { const cutP = isoAdd(iso(new Date()), -61); setTimeout(() => fillProv(items.filter(it => it.d >= cutP).map(it => ({ m: it.m }))), 0); } // v322: streaming mark on wall cards
+  const svcW = myServices(), provMark = m => { const l = provCache[key(m)]?.l || [], mp = l.filter(p => svcW.has(p.id)), pv = (mp.length ? mp : l)[0]; return pv ? `<span class="mw-prov${mp.length ? " mine" : ""}" title="Streaming on ${esc(pv.n)}"><img src="${M.IMG}w92${esc(pv.logo)}" alt="">${esc(pv.n)}</span>` : ""; };
   const gc = {}, gSeen = new Set(); for (const w of yearList) { if (gSeen.has(w.sk)) continue; gSeen.add(w.sk); const g = genreOf(w.m); if (g && g !== "Other") gc[g] = (gc[g] || 0) + 1; } // this year's titles, for whoever is shown (Everyone or Me)
   const topG = Object.entries(gc).sort((a, b) => b[1] - a[1])[0]?.[0], rwN = yearList.filter(w => w.rw).length;
   const nm = id => id === me.id ? "You" : s.members.get(id)?.name || "?";
@@ -2603,7 +2605,7 @@ function myWatchedCard(s) {
     // All reactions always show (the user didn't like them hidden behind ＋).
     const used = e => cnt(e) || myRx === e;
     // v298: no emoji row (too busy). Two buttons: log it (Just watched / Seen it before) and comment. Reactions people already gave show as a small tally.
-    const bar = `<div class="mw-acts"><button class="mw-act" data-rxtalk="${esc(key(it.m))}" aria-label="Comment"><span>💬</span>${talkN ? talkN : "Comment"}</button></div>`;
+    const bar = provMark(it.m); // v322: no Comment button on the Wall (user); comments live in the title sheet. Small "where to stream" mark instead.
     const gs = recBy.get(key(it.m)) || [], g0 = gs[0], onList = g0 && (gs.some(g => accAt(s, g, me.id)) || s.wl.get(key(it.m))?.adders.has(me.id));
     const recLine = g0 && it.only ? `<small class="hint">Not logged as watched yet</small>` : ""; // v305: the tip itself is the bar on top of the poster
     const recAct = !g0 || sawAt(s, it.m, me.id) ? "" : onList ? `<div class="fd-act"><i class="row-ok">✓ On your list</i></div>` : `<div class="fd-act"><button class="acc-btn" data-acc="${esc(g0.id)}">＋ Watchlist</button></div>`;
