@@ -2585,7 +2585,7 @@ function myWatchedCard(s) {
   const rated = yearList.filter(w => w.s), avg = rated.length ? rated.reduce((a, w) => a + w.s, 0) / rated.length : 0;
   if (items.some(it => !genreCache[key(it.m)])) setTimeout(() => fillGenres(items.map(it => ({ m: it.m }))), 0);
   { const cutP = isoAdd(iso(new Date()), -61); setTimeout(() => fillProv(items.filter(it => it.d >= cutP).map(it => ({ m: it.m }))), 0); } // v322: streaming mark on wall cards
-  const svcW = myServices(), provMark = m => { const l = provCache[key(m)]?.l || [], mp = l.filter(p => svcW.has(p.id)), pv = (mp.length ? mp : l)[0]; return pv ? `<span class="mw-prov${mp.length ? " mine" : ""}" title="Streaming on ${esc(pv.n)}"><img src="${M.IMG}w92${esc(pv.logo)}" alt="">${esc(pv.n)}</span>` : ""; };
+  const svcW = myServices(), provMark = m => { const l = provCache[key(m)]?.l || [], all = [...l.filter(p => svcW.has(p.id)), ...l.filter(p => !svcW.has(p.id))]; return all.length ? `<div class="mw-provs">${all.map(pv => `<span class="mw-prov${svcW.has(pv.id) ? " mine" : ""}" title="Streaming on ${esc(pv.n)}"><img src="${M.IMG}w92${esc(pv.logo)}" alt="">${esc(pv.n)}</span>`).join("")}</div>` : ""; }; // v323: every service, yours first
   const gc = {}, gSeen = new Set(); for (const w of yearList) { if (gSeen.has(w.sk)) continue; gSeen.add(w.sk); const g = genreOf(w.m); if (g && g !== "Other") gc[g] = (gc[g] || 0) + 1; } // this year's titles, for whoever is shown (Everyone or Me)
   const topG = Object.entries(gc).sort((a, b) => b[1] - a[1])[0]?.[0], rwN = yearList.filter(w => w.rw).length;
   const nm = id => id === me.id ? "You" : s.members.get(id)?.name || "?";
