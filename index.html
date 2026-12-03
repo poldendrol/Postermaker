@@ -1574,6 +1574,14 @@ body[data-view=club] header { display: none; } /* the old "Marquee, Instagram po
 .mw-i > .body { padding-top: 2px; }
 .mw-i > .ar-avg, .mw-i > .sug-acts { align-self: center; }
 @media (min-width: 900px) { #clubView .scope:has(> :nth-child(3)) .pulp-head.sc .bang { font-size: 15px; letter-spacing: 0; } }
+
+/* v320: phone header: one ☰ menu (What's new, Invite, Settings) */
+.cb-menu { display: none; position: relative; padding: 8px 12px; font-size: 18px; line-height: 1; }
+.cb-menu .nbadge { position: absolute; top: -5px; right: -5px; left: auto; }
+@media (max-width: 820px) { .club-acts #cbAct, .club-acts #cbSet, .club-acts #cbInvite { display: none !important; } .cb-menu { display: inline-flex; } }
+.cb-menu-sheet { gap: 8px; }
+.cb-menu-sheet [data-mn] { text-align: left; font-size: 17px; font-weight: 700; padding: 14px 16px; border-radius: 12px; display: flex; align-items: center; gap: 8px; position: relative; }
+.cb-menu-sheet [data-mn] .nbadge { position: static; margin-left: auto; }
 </style>
 </head>
 <body>
