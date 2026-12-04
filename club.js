@@ -1262,6 +1262,9 @@ async function titleInfo(m) {
 // ---------- where to stream (Belgium) ----------
 const PROV_TTL = 3 * 864e5;
 let provCache = LS.get("marqueeProv", {});
+// v324: the Wall only shows these services (user's pick), under a short name. Ad tiers and channel add-ons fold into the main one.
+const PROV_OK = [[/^netflix/i, "Netflix"], [/^disney/i, "Disney+"], [/^amazon prime video/i, "Prime Video"], [/^(hbo )?max\b|^hbo max/i, "HBO Max"], [/^apple tv(\+| plus)/i, "Apple TV+"], [/^vrt ?max/i, "VRT MAX"], [/^goplay/i, "GoPlay"], [/^vtm ?go/i, "VTM GO"]];
+const provShort = n => (PROV_OK.find(([r]) => r.test(n || "")) || [])[1] || "";
 const myServices = () => new Set(LS.get("marqueeMyServices", []));
 async function getProv(m) {
   const k = key(m), c = provCache[k];
@@ -2585,7 +2588,7 @@ function myWatchedCard(s) {
   const rated = yearList.filter(w => w.s), avg = rated.length ? rated.reduce((a, w) => a + w.s, 0) / rated.length : 0;
   if (items.some(it => !genreCache[key(it.m)])) setTimeout(() => fillGenres(items.map(it => ({ m: it.m }))), 0);
   { const cutP = isoAdd(iso(new Date()), -61); setTimeout(() => fillProv(items.filter(it => it.d >= cutP).map(it => ({ m: it.m }))), 0); } // v322: streaming mark on wall cards
-  const svcW = myServices(), provMark = m => { const l = provCache[key(m)]?.l || [], all = [...l.filter(p => svcW.has(p.id)), ...l.filter(p => !svcW.has(p.id))]; return all.length ? `<div class="mw-provs">${all.map(pv => `<span class="mw-prov${svcW.has(pv.id) ? " mine" : ""}" title="Streaming on ${esc(pv.n)}"><img src="${M.IMG}w92${esc(pv.logo)}" alt="">${esc(pv.n)}</span>`).join("")}</div>` : ""; }; // v323: every service, yours first
+  const svcW = myServices(), provMark = m => { const seen = new Set(), l = (provCache[key(m)]?.l || []).map(p => { const n = provShort(p.n); return n && !seen.has(n) && seen.add(n) ? { ...p, n } : null; }).filter(Boolean), all = [...l.filter(p => svcW.has(p.id)), ...l.filter(p => !svcW.has(p.id))]; return all.length ? `<div class="mw-provs">${all.map(pv => `<span class="mw-prov${svcW.has(pv.id) ? " mine" : ""}" title="Streaming on ${esc(pv.n)}"><img src="${M.IMG}w92${esc(pv.logo)}" alt="">${esc(pv.n)}</span>`).join("")}</div>` : ""; }; // v323: every service, yours first
   const gc = {}, gSeen = new Set(); for (const w of yearList) { if (gSeen.has(w.sk)) continue; gSeen.add(w.sk); const g = genreOf(w.m); if (g && g !== "Other") gc[g] = (gc[g] || 0) + 1; } // this year's titles, for whoever is shown (Everyone or Me)
   const topG = Object.entries(gc).sort((a, b) => b[1] - a[1])[0]?.[0], rwN = yearList.filter(w => w.rw).length;
   const nm = id => id === me.id ? "You" : s.members.get(id)?.name || "?";
