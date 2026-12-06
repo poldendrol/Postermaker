@@ -484,6 +484,8 @@ let online = true;
 function setOnline(v) { if (online === v) return; online = v; const n = $("clubOffline"); if (n) n.hidden = v; }
 
 async function act(kind, fields = {}, news) {
+  // v329: a fresh log always lands where you can see it: Wall filters that would hide it are cleared.
+  if (kind === "saw" && fields.v && !fields.old && fields.m) { try { if (arScope === "fr") arScope = "all"; arQ = ""; arGen.clear(); arMin = 0; arSent = false; mwTips = false; if (!kindOk(mwType, fields.m)) mwType = "all"; } catch {} }
   const c = active(); if (!c || !me) return;
   const s = derive(c.id);
   const e = { i: rand(10), k: kind, a: me.id, n: me.name, t: now(), r: s.cur, ...fields };
@@ -1621,7 +1623,7 @@ function openTitle(s, m, focusSuggest) {
     const fx = bg.querySelector(".ts-facts"); if (fx) fx.textContent = [i.genres, i.len].filter(Boolean).map(x => " · " + x).join("");
     const by = bg.querySelector(".ts-by"); if (by && i.by) by.innerHTML = `${K(m).by} <b>${esc(i.by)}</b>`;
     const sc = bg.querySelector(".ts-score:not(.club)");
-    const src = i.src || "TMDB";
+    const src = i.src || "TMDB"; if (!i.rate && !isTm(m)) { sc?.remove(); } // v329: no empty outside score for games/books/comics without one
     if (sc) sc.innerHTML = i.rate ? `${rateRing(+i.rate, 1)}<div><b class="ts-lbl">${esc(src)} <span class="ts-stars" style="--c:${rateCol(+i.rate)}">${starStr(+i.rate / 2)}</span></b><small class="hint">${i.votes ? `${fmtN(i.votes)} vote${i.votes === 1 ? "" : "s"}` : m.t === "game" ? "critics" : "readers"}</small></div>`
       : `<span class="rring big" style="--p:0;--c:#3d3747"><b>–</b></span><div><b class="ts-lbl">${esc(src)}</b><small class="hint">No rating yet</small></div>`;
     box.innerHTML = `
@@ -1695,7 +1697,7 @@ const posterB = (s, m, size = "w154", noList, rateSk) => { const seen = !!m && s
   return seen || mine || tip ? `<span class="pb">${poster(m.p, size)}${tip}${seen || mine ? `<em class="cn-b ${seen ? "ok" : "list"}"${seen && rateSk ? ` data-mwrate="${esc(rateSk)}" title="Change your score" role="button"` : ""}>${seen ? seenLbl(s, m) + (rateSk ? " ✎" : "") : "Watchlist"}</em>` : ""}</span>` : poster(m?.p, size); };
 // v296: the green bar shows your own score when you rated it ("✓ ★ 4.1").
 const myScore = (s, m) => { const x = sawMap(s, m)?.get(me.id); if (!x?.v) return 0; const srs = x.sr ? Object.values(x.sr).map(Number).filter(v => v > 0) : []; return +x.s || (srs.length ? srs.reduce((a, b) => a + b, 0) / srs.length : 0); };
-const seenLbl = () => "Seen"; // v301: the bar only says Seen; your score is your own ring next to your friends'
+const seenLbl = (s, m) => ({ game: "Played", book: "Read", comic: "Read" })[kindOf(m)] || "Seen"; // v329: Played for games, Read for books and comics // v301: the bar only says Seen; your score is your own ring next to your friends'
 const sawIt = (s, m) => { const x = sawMap(s, m)?.get(me.id); return !!x?.v && (!x.m || key(x.m) === key(m)); };
 const listProg = (s, l) => { const n = l.items.filter(m => sawIt(s, m)).length; return { n, total: l.items.length, done: l.items.length > 0 && n === l.items.length }; };
 // Only the club's list maker (whoever started the club, or already has lists) sees the tools; everyone else gets the lists they published.
@@ -2673,7 +2675,7 @@ function monthRecap(s) {
   recapData = { yr: pm.getFullYear(), big: mon.slice(0, 3).toUpperCase(), tag: "RECAP", name: s.name || "Movie club", posters: [...new Set([...titles.values()].map(t => t.m.p).filter(Boolean))].slice(0, 10),
     lines: [["The club watched", `${titles.size} title${titles.size === 1 ? "" : "s"}`], top && ["Top rated", `${top.m.n} · ★ ${sc10(avg(top.sc))}`], busy && ["Most watched", `${busy[0] === me.id ? me.name : nm(busy[0])} · ${busy[1]}`], ["You", `${mine} watched`]].filter(Boolean) };
   return `<div class="recap"><button class="recap-x" data-recapoff="${ym}" aria-label="Hide">✕</button><small class="recap-k">${esc(mon)} recap</small>
-    <div class="recap-row"><div><b>${titles.size}</b><small>watched by the club</small></div>${top ? `<div><b>★ ${sc10(avg(top.sc))}</b><small>${esc(top.m.n)}</small></div>` : ""}${busy ? `<div><b>${busy[1]}</b><small>${esc(nm(busy[0]))}${busy[0] === me.id ? "" : ""} watched most</small></div>` : ""}</div>
+    <div class="recap-row"><div><b>${titles.size}</b><small>logged by the club</small></div>${top ? `<div><b>★ ${sc10(avg(top.sc))}</b><small>${esc(top.m.n)}</small></div>` : ""}${busy ? `<div><b>${busy[1]}</b><small>${esc(nm(busy[0]))}${busy[0] === me.id ? "" : ""} logged most</small></div>` : ""}</div>
     <div class="recap-ps">${recapData.posters.slice(0, 6).map(p => poster(p, "w92")).join("")}</div>
     <button class="primary" data-recapshare>Share as an Instagram post</button></div>`;
 }
