@@ -21,7 +21,9 @@ const b64 = o => btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/
 const unb64 = s => JSON.parse(decodeURIComponent(escape(atob(s.replace(/-/g, "+").replace(/_/g, "/")))));
 const now = () => Date.now();
 const when = ms => { const m = (now() - ms) / 6e4; return m < 1 ? "just now" : m < 60 ? Math.round(m) + "m ago" : m < 1440 ? Math.round(m / 60) + "h ago" : Math.round(m / 1440) + "d ago"; };
-const poster = (p, size = "w154") => p ? `<img src="${M.IMG}${size}${esc(p)}" alt="" loading="lazy" decoding="async">` : `<i class="ph"></i>`;
+// v327: covers of games, books and comics are full https URLs; films and series keep TMDB paths.
+const imgUrl = (p, size = "w154") => /^https:\/\//.test(p || "") ? p : M.IMG + size + p;
+const poster = (p, size = "w154") => p ? `<img src="${esc(imgUrl(p, size))}" alt="" loading="lazy" decoding="async">` : `<i class="ph"></i>`;
 const avatar = (name, on, col) => `<span class="avatar${on ? " on" : ""}${col ? " tint" : ""}" title="${esc(name)}"${col ? ` style="--c:${col}"` : ""}>${esc((name || "?")[0].toUpperCase())}</span>`;
 const key = m => m ? m.t + ":" + m.i : "";
 // A friendlier empty state: a big emoji, a pulp one-liner and what to do next.
@@ -29,6 +31,19 @@ const empty = (e, t, sub = "") => `<div class="empty-st"><span>${e}</span><b>${t
 // "film" { from: key, v: 1|0 } marks a title the movie database only lists as a series as a film (for everyone).
 let asFilm = new Set();
 const isTv = m => !!m && m.t === "tv" && !asFilm.has(key(m));
+// v327: five kinds of titles. Films and series come from TMDB, games from RAWG, books and comics from Open Library (Google Books as backup).
+const KW = { v: "Watched", now: "I just watched this", old: "I've seen this before", again: "I watched it again", jn: "Just watched", sb: "Seen it before", on: "Watched on", vb: "watch" };
+const KR = { v: "Read", now: "I just read this", old: "I've read this before", again: "I read it again", jn: "Just read", sb: "Read it before", on: "Read on", vb: "read" };
+const TK = { movie: { l: "Film", pl: "Films", ic: "🎬", by: "Directed by", ...KW }, tv: { l: "Series", pl: "Series", ic: "📺", by: "Created by", ...KW },
+  game: { l: "Game", pl: "Games", ic: "🎮", by: "Made by", v: "Played", now: "I just played this", old: "I've played this before", again: "I played it again", jn: "Just played", sb: "Played it before", on: "Played on", vb: "play" },
+  book: { l: "Book", pl: "Books", ic: "📖", by: "Written by", ...KR }, comic: { l: "Comic", pl: "Comics", ic: "💥", by: "By", ...KR } };
+const KIND_ORDER = ["movie", "tv", "game", "book", "comic"];
+const isTm = m => !!m && (m.t === "movie" || m.t === "tv"); // only these have TMDB info, streaming, seasons, posts
+const kindOf = m => isTv(m) ? "tv" : m && m.t !== "tv" && TK[m.t] ? m.t : "movie";
+const K = m => TK[kindOf(m)];
+const kindOk = (sel, m) => !sel || sel === "all" || kindOf(m) === sel;
+const kindTag = m => kindOf(m) === "movie" ? "" : ` <span class="tv-tag k-${kindOf(m)}">${K(m).l}</span>`;
+const kindOpts = ms => { const has = new Set(ms.map(kindOf)); return has.size > 1 ? [["all", "All"], ...KIND_ORDER.filter(k => has.has(k)).map(k => [k, TK[k].pl])] : [["all", "All"]]; };
 const ckey = x => x ? key(x.m) + "@" + (x.sc ? `${x.sc.c}|${x.sc.d}|${x.sc.h}` : "") : "";
 const seenKey = t => "t:" + String(t || "").toLowerCase().replace(/\s*\(\d{4}\)\s*$/, "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 // A title's own key for "saw" and "say": its name plus its id, so two titles with the same name (Resident Evil 2002 and 2026) never share ratings, comments or sheets.
@@ -138,9 +153,12 @@ const KINDS = new Set(["meta", "join", "nom", "drop", "vote", "pick", "unpick", 
 // { c: cinema, d: "YYYY-MM-DD", h: "HH:MM", u: link }. "go" { v: 1|0 } is an RSVP for that month's outing.
 // "rx" { sk, e: emoji or "" } = your reaction to a watched title on the wall (one per person, the latest wins).
 const RX = ["🔥", "😂", "🧐", "👎"];
+// v327: games (RAWG, numeric id), books and comics (Open Library "OL…W" or Google Books "gb_…" id) are titles too.
+const okM = m => !!m && typeof m === "object" && ((m.t === "movie" || m.t === "tv" || m.t === "game") ? Number.isFinite(+m.i) : (m.t === "book" || m.t === "comic") && /^[\w-]{1,40}$/.test(String(m.i)));
+const okP = p => /^\/[\w.-]{1,60}$/.test(p || "") || /^https:\/\/[\w./%-]{1,300}(\?[\w=&.%-]{0,200})?$/.test(p || "") ? p : "";
 function valid(e) {
   return e && typeof e.i === "string" && e.i.length <= 16 && KINDS.has(e.k) && typeof e.a === "string" && typeof e.t === "number" && typeof e.r === "number"
-    && (!e.m || (typeof e.m === "object" && (e.m.t === "movie" || e.m.t === "tv") && Number.isFinite(+e.m.i)));
+    && (!e.m || okM(e.m));
 }
 function merge(clubId, list) {
   const map = evs(clubId); let fresh = [];
@@ -160,7 +178,7 @@ function merge(clubId, list) {
       if (e.ss) { const o = {}; if (typeof e.ss === "object") for (const [n, d] of Object.entries(e.ss).slice(0, 60)) if (+n > 0 && +n < 100 && (d === "" || /^\d{4}-\d\d-\d\d$/.test(d))) o[+n] = d; e.ss = o; }
     }
     if (e.k === "list" || e.k === "unlist") { e.lid = String(e.lid || "").slice(0, 16); e.pv = String(e.pv || "").slice(0, 16); e.name = String(e.name || "").slice(0, 60); e.pt = Math.max(0, Math.min(99, +e.pt || 0)); e.np = Math.max(1, Math.min(100, +e.np || 1));
-      e.items = Array.isArray(e.items) ? e.items.slice(0, 40).filter(m => m && (m.t === "movie" || m.t === "tv") && Number.isFinite(+m.i)).map(m => ({ t: m.t, i: +m.i, n: String(m.n || "").slice(0, 120), y: String(m.y || "").slice(0, 4), p: /^\/[\w.-]{1,60}$/.test(m.p) ? m.p : "" })) : []; }
+      e.items = Array.isArray(e.items) ? e.items.slice(0, 40).filter(okM).map(m => ({ t: m.t, i: isNaN(+m.i) ? String(m.i) : +m.i, n: String(m.n || "").slice(0, 120), y: String(m.y || "").slice(0, 4), p: okP(m.p) })) : []; }
     if (e.k === "sugdrop") e.sg = String(e.sg || "").slice(0, 16);
     if (e.k === "pin") { e.lid = String(e.lid || "").slice(0, 16); e.v = e.v ? 1 : 0; }
     if (e.k === "acc") { e.sg = String(e.sg || "").slice(0, 16); e.v = e.v ? 1 : 0; }
@@ -570,6 +588,46 @@ async function tmSearch(text) {
   return raw.filter(x => x.media_type === "movie" || x.media_type === "tv").slice(0, 16)
     .map(x => ({ t: x.media_type, i: x.id, n: x.title || x.name, y: (x.release_date || x.first_air_date || "").slice(0, 4), p: x.poster_path || "" }));
 }
+// ---------- v328/v329: games (RAWG) and books & comics (Open Library, Google Books as backup) ----------
+const RAWG_KEY = "c46c47332bd746b8a0e711f464512d02"; // free key; visible in the app like the TMDB key, data shown with a "from RAWG" link
+const jget = async u => { const r = await fetch(u); if (!r.ok) throw new Error(r.status); return r.json(); };
+const comicish = xs => (xs || []).some(x => /comic|graphic novel|bande dessin|stripverhaal|manga|strips/i.test(x));
+const https = u => String(u || "").replace(/^http:/, "https:").replace(/&edge=curl/, "");
+async function gameSearch(text) {
+  const j = await jget(`https://api.rawg.io/api/games?key=${RAWG_KEY}&search=${encodeURIComponent(text)}&page_size=12`);
+  return (j.results || []).map(x => ({ t: "game", i: x.id, n: x.name, y: (x.released || "").slice(0, 4), p: https(x.background_image || "").replace("/media/games/", "/media/crop/600/400/games/"), a: (x.parent_platforms || []).map(p => p.platform?.name).filter(Boolean).slice(0, 3).join(", "), r: x.metacritic ? x.metacritic / 10 : 0 }));
+}
+async function bookSearch(text, kind) {
+  // kind "book" or "comic" = what the user picked; "" (All) guesses comic from the subjects.
+  const [ol, gb] = await Promise.all([
+    jget(`https://openlibrary.org/search.json?q=${encodeURIComponent(text)}&limit=12&fields=key,title,author_name,first_publish_year,cover_i,subject,ratings_average`).catch(() => ({})),
+    jget(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(text)}&maxResults=12&printType=books`).catch(() => ({}))]);
+  const out = [], seen = new Set(), add = m => { const k = seenKey(m.n) + "|" + seenKey(m.a); if (!m.n || seen.has(k)) return; seen.add(k); out.push(m); };
+  for (const x of ol.docs || []) add({ t: kind || (comicish(x.subject) ? "comic" : "book"), i: String(x.key || "").replace("/works/", ""), n: x.title, y: x.first_publish_year ? String(x.first_publish_year) : "", p: x.cover_i ? `https://covers.openlibrary.org/b/id/${x.cover_i}-M.jpg` : "", a: (x.author_name || [])[0] || "", r: x.ratings_average ? Math.round(x.ratings_average * 20) / 10 : 0 });
+  for (const x of gb.items || []) { const v = x.volumeInfo || {}; add({ t: kind || (comicish(v.categories) ? "comic" : "book"), i: "gb_" + x.id, n: v.title + (v.subtitle && v.subtitle.length < 30 ? ": " + v.subtitle : ""), y: (v.publishedDate || "").slice(0, 4), p: https(v.imageLinks?.thumbnail || ""), a: (v.authors || [])[0] || "", r: v.averageRating ? v.averageRating * 2 : 0 }); }
+  return out.filter(m => /^[\w-]{1,40}$/.test(m.i)).sort((a, b) => !!b.p - !!a.p).slice(0, 16);
+}
+// One search for every kind: All mixes films/series with a few games and books.
+async function anySearch(text, kind = "all") {
+  if (kind === "game") return gameSearch(text);
+  if (kind === "book" || kind === "comic") return bookSearch(text, kind);
+  if (kind === "movie" || kind === "tv") return tmSearch(text);
+  const [t, g, b] = await Promise.all([tmSearch(text).catch(() => []), gameSearch(text).catch(() => []), bookSearch(text, "").catch(() => [])]);
+  return [...t.slice(0, 10), ...g.slice(0, 4), ...b.slice(0, 4)];
+}
+const linkOf = m => m.t === "game" ? [`https://rawg.io/games/${encodeURIComponent(m.i)}`, "RAWG"] : (m.t === "book" || m.t === "comic") ? (String(m.i).startsWith("gb_") ? [`https://books.google.com/books?id=${encodeURIComponent(String(m.i).slice(3))}`, "Google Books"] : [`https://openlibrary.org/works/${encodeURIComponent(m.i)}`, "Open Library"]) : [imdbUrl(m), "IMDb"];
+async function otherInfo(m) {
+  const strip = h => String(h || "").replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
+  if (m.t === "game") { const j = await jget(`https://api.rawg.io/api/games/${encodeURIComponent(m.i)}?key=${RAWG_KEY}`);
+    return { genres: (j.genres || []).map(g => g.name).slice(0, 3).join(", "), len: j.playtime ? `about ${j.playtime}h to play` : "", rate: j.metacritic ? (j.metacritic / 10).toFixed(1) : "", votes: 0, src: "Metacritic",
+      by: (j.developers || []).map(d => d.name).slice(0, 2).join(" & "), cast: (j.platforms || []).map(p => p.platform?.name).filter(Boolean).slice(0, 5).join(", "), castL: "On", plot: strip(j.description_raw || j.description).slice(0, 1200), trailer: "", bd: https(j.background_image_additional || j.background_image || ""), gl: (j.genres || []).map(g => g.name) }; }
+  if (String(m.i).startsWith("gb_")) { const v = (await jget(`https://www.googleapis.com/books/v1/volumes/${encodeURIComponent(String(m.i).slice(3))}`)).volumeInfo || {};
+    const cats = [...new Set((v.categories || []).flatMap(c => c.split(" / ")).filter(c => c !== "Fiction" && c !== "General"))];
+    return { genres: cats.slice(0, 3).join(", "), len: v.pageCount ? `${v.pageCount} pages` : "", rate: v.averageRating ? (v.averageRating * 2).toFixed(1) : "", votes: v.ratingsCount || 0, src: "Google Books", by: (v.authors || []).slice(0, 2).join(" & "), cast: v.publisher || "", castL: "Published by", plot: strip(v.description).slice(0, 1200), trailer: "", bd: "", gl: cats }; }
+  const j = await jget(`https://openlibrary.org/works/${encodeURIComponent(m.i)}.json`), d = typeof j.description === "string" ? j.description : j.description?.value || "";
+  const subs = (j.subjects || []).filter(x => x.length < 24 && !/^(fiction|general|accessible book|protected daisy|in library|large type)/i.test(x));
+  return { genres: subs.slice(0, 3).join(", "), len: "", rate: m.r ? (+m.r).toFixed(1) : "", votes: 0, src: "Open Library", by: m.a || "", cast: "", plot: strip(d).replace(/\s*\(\[source\][^)]*\)/g, "").slice(0, 1200), trailer: "", bd: "", gl: subs };
+}
 // Tap a face in the club header: that person's ratings, next to yours.
 let psSort = "top";
 function openPerson(id) {
@@ -668,8 +726,8 @@ function openActivity() {
 // One search for everything: what the club knows about a title (your list, your log, friends) plus anything on TMDB.
 let findType = "all"; // v306: All / Films / Series filter in the Add sheet
 function openFind() {
-  const bg = el(`<div class="sheet-bg"><div class="sheet find-sheet" role="dialog" aria-label="Add a film or series">
-    <div class="find-top"><div class="find-head"><h3>Add a film or series</h3><button class="find-x" data-x aria-label="Close">✕</button></div>
+  const bg = el(`<div class="sheet-bg"><div class="sheet find-sheet" role="dialog" aria-label="Add a title">
+    <div class="find-top"><div class="find-head"><h3>Add a title</h3><button class="find-x" data-x aria-label="Close">✕</button></div>
     <div class="find-mode"></div>
     <input type="search" id="findQ" placeholder="Search a film or series…" autocomplete="off" enterkeyhint="search"></div>
     <div id="findRes"></div></div></div>`);
@@ -677,9 +735,10 @@ function openFind() {
   const close = () => bg.remove(), q = bg.querySelector("#findQ"), res = bg.querySelector("#findRes"), modeEl = bg.querySelector(".find-mode");
   bg.addEventListener("click", e => { if (e.target === bg || e.target.closest("[data-x]")) close(); });
   let timer = 0, seq = 0, items = [];
-  const drawMode = () => { modeEl.innerHTML = comicSeg("data-ftype", [["all", "All"], ["movie", "Films"], ["tv", "Series"]], findType); };
-  modeEl.addEventListener("click", e => { const b = e.target.closest("[data-ftype]"); if (!b) return; findType = b.dataset.ftype; drawMode(); redraw(); });
-  const typeOk = m => findType === "all" || (findType === "tv") === isTv(m);
+  const drawMode = () => { modeEl.innerHTML = comicSeg("data-ftype", [["all", "All"], ...KIND_ORDER.map(k => [k, TK[k].pl])], findType); q.placeholder = findType === "all" ? "Search a film, series, game or book…" : `Search a ${TK[findType].l.toLowerCase()}…`; }; // v327: six tiles, two rows
+  modeEl.addEventListener("click", e => { const b = e.target.closest("[data-ftype]"); if (!b) return; const was = findType; findType = b.dataset.ftype; drawMode(); if (!(isTmK(was) && isTmK(findType)) && q.value.trim().length >= 2) q.dispatchEvent(new Event("input")); else redraw(); });
+  const isTmK = k => k === "movie" || k === "tv";
+  const typeOk = m => kindOk(findType, m);
   const known = s => { const out = new Map(), add = m => { if (m?.n && !out.has(key(m))) out.set(key(m), m); };
     for (const w of s.wl.values()) add(w.m); for (const sk of Object.keys(s.saw)) add(titleBySk(s, sk)); for (const g of s.sugs) add(g.m); for (const l of allLists(s)) l.items.forEach(add); return [...out.values()]; };
   const status = (s, m) => {
@@ -692,18 +751,18 @@ function openFind() {
   };
   // Two clear buttons per title: save it for later, or log it (the next step asks "Just watched or seen before?").
   const btn = (st, i) => `<div class="find-btns">${st.seen ? `<button class="find-go done" data-flog="${i}">✎ Edit my log</button><button class="find-go" data-fnow="${i}">↻ Again</button>`
-    : `${st.onMine ? `<button class="find-go on" data-fdrop="${i}">✓ Watchlist</button>` : `<button class="find-go" data-fadd="${i}">＋ Watchlist</button>`}<button class="find-go primary" data-fnow="${i}">🎬 Log</button>`}</div>`;
+    : `${st.onMine ? `<button class="find-go on" data-fdrop="${i}">✓ Watchlist</button>` : `<button class="find-go" data-fadd="${i}">＋ Watchlist</button>`}<button class="find-go primary" data-fnow="${i}">${K(items[i] || {}).ic} Log</button>`}</div>`;
   const row = (s, m, i) => { const st = status(s, m);
-    return `<div class="find-i" data-fi="${i}">${lastState ? posterB(lastState, m) : poster(m.p, "w154")}<div class="body"><b>${esc(m.n)}</b><small class="hint">${[m.y, isTv(m) ? "Series" : "Film"].filter(Boolean).map(esc).join(" · ")}</small>${st.rings ? `<div class="mw-ppl">${st.rings}</div>` : ""}${btn(st, i)}</div>${(r => r ? `<div class="ar-avg">${rateRing(r)}<small>TMDB</small></div>` : "")(rateOf(m))}</div>`; };
+    return `<div class="find-i" data-fi="${i}">${lastState ? posterB(lastState, m) : poster(m.p, "w154")}<div class="body"><b>${esc(m.n)}</b><small class="hint">${[m.y, K(m).l, m.a].filter(Boolean).map(esc).join(" · ")}</small>${st.rings ? `<div class="mw-ppl">${st.rings}</div>` : ""}${btn(st, i)}</div>${(r => r ? `<div class="ar-avg">${rateRing(r)}<small>${esc(rateSrc(m))}</small></div>` : "")(rateOf(m))}</div>`; };
   let redraw = () => {};
   const draw = (local0, remote0) => { const s = lastState, local = local0.filter(typeOk), remote = remote0 && remote0.filter(typeOk); items = [...local, ...(remote || [])]; redraw = () => draw(local0, remote0);
     res.innerHTML = (local.length ? `<h4 class="wl-sec">In your club <i>${local.length}</i></h4>${local.map((m, i) => row(s, m, i)).join("")}` : "")
-      + (remote === null ? `<p class="hint">Searching…</p>` : remote.length ? `<h4 class="wl-sec">${local.length ? "More results" : "Results"}</h4>${remote.map((m, i) => row(s, m, local.length + i)).join("")}` : local.length ? "" : `<p class="hint">Nothing found. Check the spelling, or paste an IMDb link.</p>`); };
+      + (remote === null ? `<p class="hint">Searching…</p>` : remote.length ? `<h4 class="wl-sec">${local.length ? "More results" : "Results"}</h4>${remote.map((m, i) => row(s, m, local.length + i)).join("")}` : local.length ? "" : `<p class="hint">Nothing found. Check the spelling${findType === "movie" || findType === "tv" || findType === "all" ? ", or paste an IMDb link" : ""}.</p>`) + ((remote || []).some(m => !isTm(m)) ? `<p class="hint find-help">Games from <a class="link" href="https://rawg.io" target="_blank" rel="noopener">RAWG</a> · books and comics from Open Library and Google Books</p>` : ""); };
   q.addEventListener("input", () => { clearTimeout(timer); const text = q.value.trim(), my = ++seq;
     if (text.length < 2) { drawStart(); return; }
     const lq = text.toLowerCase(), local = known(lastState).filter(m => m.n.toLowerCase().includes(lq)).sort((a, b) => a.n.toLowerCase().indexOf(lq) - b.n.toLowerCase().indexOf(lq) || a.n.localeCompare(b.n)).slice(0, 12);
     draw(local, null);
-    timer = setTimeout(async () => { try { const r = await tmSearch(text); if (my !== seq) return; const lk = new Set(local.map(key)); draw(local, r.filter(m => !lk.has(key(m)))); } catch { if (my === seq) draw(local, []); } }, 300); });
+    timer = setTimeout(async () => { try { const r = await anySearch(text, findType); if (my !== seq) return; const lk = new Set(local.map(key)); draw(local, r.filter(m => !lk.has(key(m)))); } catch { if (my === seq) draw(local, []); } }, 300); });
   res.addEventListener("click", e => {
     const dr = e.target.closest("[data-fdrop]"); if (dr) { const m = items[+dr.dataset.fdrop]; act("wldrop", { m }); M.toast(`${m.n} removed from your watchlist.`); dr.outerHTML = `<button class="find-go" data-fadd="${dr.dataset.fdrop}">＋ Watchlist</button>`; return; }
     const a = e.target.closest("[data-fadd]"); if (a) { const m = items[+a.dataset.fadd]; act("wl", { m }); M.toast(`${m.n} saved to your watchlist.`); a.outerHTML = `<button class="find-go on" data-fdrop="${a.dataset.fadd}">✓ Watchlist</button>`; return; }
@@ -722,13 +781,13 @@ function openFind() {
       + (rec.length ? `<h4 class="wl-sec">Recent</h4>${rec.map((m, i) => row(s, m, tips.length + i)).join("")}` : "")
       + (pop.length ? `<h4 class="wl-sec">Popular this week</h4>${pop.map((m, i) => row(s, m, tips.length + rec.length + i)).join("")}` : "")
       + `<p class="hint find-help">Tap a title itself to see more about it.</p>`; };
-  const remember = m => { const l = LS.get("marqueeFindRecent", []).filter(x => key(x) !== key(m)); l.unshift({ t: m.t, i: m.i, n: m.n, y: m.y, p: m.p }); LS.set("marqueeFindRecent", l.slice(0, 8)); };
+  const remember = m => { const l = LS.get("marqueeFindRecent", []).filter(x => key(x) !== key(m)); l.unshift({ t: m.t, i: m.i, n: m.n, y: m.y, p: m.p, ...(m.a ? { a: m.a } : {}), ...(m.r ? { r: m.r } : {}) }); LS.set("marqueeFindRecent", l.slice(0, 8)); };
   res.addEventListener("click", e => { const b = e.target.closest("[data-flog], [data-fadd], [data-fi], [data-fnow], [data-fold]"); if (!b) return; const m = items[+(b.dataset.flog ?? b.dataset.fadd ?? b.dataset.fi ?? b.dataset.fnow ?? b.dataset.fold)]; if (m) remember(m); }, true);
   drawMode(); drawStart(); if (!popList && !popBusy) loadPop().then(() => { if (q.value.trim().length < 2 && document.body.contains(bg)) drawStart(); });
   setTimeout(() => q.focus(), 50);
 }
 document.addEventListener("keydown", e => { if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || "") && !document.querySelector(".sheet-bg") && lastState) { e.preventDefault(); openFind(); } });
-function openSearch(title, onPick, initial = "", foot = null) {
+function openSearch(title, onPick, initial = "", foot = null, kind = "") {
   const bg = el(`<div class="sheet-bg"><div class="sheet" role="dialog" aria-label="${esc(title)}">
     <h3>${esc(title)}</h3>
     <input type="search" id="clubQ" placeholder="Search, or paste an IMDb link" autocomplete="off">
@@ -747,10 +806,10 @@ function openSearch(title, onPick, initial = "", foot = null) {
       const text = q.value.trim(), my = ++seq;
       if (text.length < 2) { res.innerHTML = `<p class="hint">Start typing a title.</p>`; return; }
       try {
-        const found = await tmSearch(text);
+        const found = kind && kind !== "movie" && kind !== "tv" ? await anySearch(text, kind) : await tmSearch(text);
         if (my !== seq) return;
         items = found;
-        res.innerHTML = items.length ? items.map((m, i) => `<button data-i="${i}">${poster(m.p, "w92")}<span><b>${esc(m.n)}</b><br><small class="hint">${m.t === "tv" ? "📺 Series" : "🎬 Film"}${m.y ? ` · ${esc(m.y)}` : ""}</small></span></button>`).join("") : `<p class="hint">Nothing found.</p>`;
+        res.innerHTML = items.length ? items.map((m, i) => `<button data-i="${i}">${poster(m.p, "w92")}<span><b>${esc(m.n)}</b><br><small class="hint">${K(m).ic} ${K(m).l}${m.y ? ` · ${esc(m.y)}` : ""}${m.a ? ` · ${esc(m.a)}` : ""}</small></span></button>`).join("") : `<p class="hint">Nothing found.</p>`;
       } catch { res.innerHTML = `<p class="hint">Search isn't working right now. Check your connection.</p>`; }
     }, 300);
   });
@@ -1108,7 +1167,7 @@ function wlCard(s, cands, wlMode) {
   let items = wlScope === "fr" && wlMode === "mine" ? frList : comb ? combAll : wlMode === "mine" ? mineAll : base.filter(w => !iSaw(w) && sel.some(id => w.adders.has(id)));
   // Date added: when you put it on your list (Club list: the newest add by a friend you picked).
   const addedAt = w => comb ? Math.max(0, ...[...(w.addT?.values() || [])]) || w.at || 0 : wlMode === "mine" ? w.addT?.get(wlScope === "fr" ? libPick : me.id) || w.at || 0 : Math.max(0, ...sel.map(id => w.addT?.get(id) || 0)) || w.at || 0;
-  const nTv = items.filter(w => isTv(w.m)).length, mixed = nTv && nTv < items.length;
+  const wlKinds = kindOpts(items.map(w => w.m)), mixed = wlKinds.length > 1; // v327: every kind on the list gets a type button
   const svc = myServices(), onMine = w => (provCache[key(w.m)]?.l || []).some(p => svc.has(p.id));
   const preStream = items;
   const nobodySaw = m => ![...(sawMap(s, m)?.values() || [])].some(x => x.v);
@@ -1116,7 +1175,7 @@ function wlCard(s, cands, wlMode) {
   const arBy = new Map(archiveItems(s).map(it => [it.k, it])), frOf = w => { const it = arBy.get(key(w.m)); return it ? [...it.ppl.entries()].filter(([id]) => id !== me.id) : []; };
   const frAvg = w => { const sc = frOf(w).map(([, x]) => x.s).filter(Boolean); return sc.length ? sc.reduce((a, b) => a + b, 0) / sc.length : 0; };
   if (wlMode === "mine" && !["added", "club", "rate", "az", "year", ...(comb ? ["want"] : [])].includes(wlSort)) wlSort = comb ? "want" : "added";
-  const preGen = items; items = items.filter(w => genOk(wlGen, w.m) && (!wlQ || w.m.n.toLowerCase().includes(wlQ)) && (!mixed || wlType === "all" || (wlType === "tv") === isTv(w.m)) && (wlMode === "club" || !wlStream || onMine(w)) && (!wlNobody || nobodySaw(w.m)) && (!wlFr4 || frOf(w).some(([, x]) => (x.s || 0) >= 4)))
+  const preGen = items; items = items.filter(w => genOk(wlGen, w.m) && (!wlQ || w.m.n.toLowerCase().includes(wlQ)) && (!mixed || wlType === "all" || kindOk(wlType, w.m)) && (wlMode === "club" || !wlStream || onMine(w)) && (!wlNobody || nobodySaw(w.m)) && (!wlFr4 || frOf(w).some(([, x]) => (x.s || 0) >= 4)))
     .sort(wlSort === "club" ? (a, b) => frAvg(b) - frAvg(a) || frOf(b).length - frOf(a).length || a.m.n.localeCompare(b.m.n)
       : wlSort === "az" ? (a, b) => a.m.n.localeCompare(b.m.n)
       : wlSort === "year" ? (a, b) => (+b.m.y || 0) - (+a.m.y || 0) || a.m.n.localeCompare(b.m.n)
@@ -1124,7 +1183,7 @@ function wlCard(s, cands, wlMode) {
       : wlSort === "added" ? (a, b) => addedAt(b) - addedAt(a) || a.m.n.localeCompare(b.m.n)
       : wlSort === "want" ? (a, b) => b.adders.size - a.adders.size || addedAt(b) - addedAt(a) || a.m.n.localeCompare(b.m.n)
       : (a, b) => b.adders.size - a.adders.size || b.at - a.at);
-  const done = mineDone.filter(w => (!wlQ || w.m.n.toLowerCase().includes(wlQ)) && (!mixed || wlType === "all" || (wlType === "tv") === isTv(w.m)) && !wlNobody);
+  const done = mineDone.filter(w => (!wlQ || w.m.n.toLowerCase().includes(wlQ)) && (!mixed || wlType === "all" || kindOk(wlType, w.m)) && !wlNobody);
   const grouped = wlMode !== "mine" && wlSort === "genre" && items.length >= 8 && !wlQ;
   const shown = items;
   if ([...items, ...done].some(w => !(key(w.m) in rateCache))) setTimeout(() => fillGenres([...items, ...done]), 0);
@@ -1135,7 +1194,7 @@ function wlCard(s, cands, wlMode) {
     const l = provCache[key(w.m)]?.l || [], mp = l.filter(p => svc.has(p.id)), pv = (mp.length ? mp : l)[0];
     const mx = sawMap(s, w.m)?.get(me.id), mineSaw = !!mx?.v && (!mx.m || key(mx.m) === key(w.m)), n = w.adders.size;
     if (wlMode === "mine") { const r = rateOf(w.m), g = genreOf(w.m), fr = frOf(w).sort((a, b) => (b[1].s || 0) - (a[1].s || 0)), av = frAvg(w);
-      return `<div class="mw-i ar-i wl-ar" data-open="${esc(key(w.m))}">${posterB(s, w.m)}<div class="body"><b>${esc(w.m.n)}${w.m.y ? ` <small>${esc(w.m.y)}</small>` : ""}${isTv(w.m) ? ` <span class="tv-tag">Series</span>` : ""}</b>
+      return `<div class="mw-i ar-i wl-ar" data-open="${esc(key(w.m))}">${posterB(s, w.m)}<div class="body"><b>${esc(w.m.n)}${w.m.y ? ` <small>${esc(w.m.y)}</small>` : ""}${kindTag(w.m)}</b>
         ${g && g !== "Other" ? `<small class="hint">${esc(g)}</small>` : ""}
         ${(wants => fr.length || wants.length ? `<div class="mw-ppl">${fr.map(([id, x]) => frRing(s, id, x.s)).join("")}${wants.map(id => frRing(s, id, 0, "want")).join("")}</div>` : `<small class="hint">No friend has seen it yet</small>`)(comb ? [...w.adders.keys()].filter(id => id !== me.id && s.members.has(id) && !fr.some(([f]) => f === id)) : [])}</div>
         <div class="ar-avg">${av ? `<b>★ ${sc10(av)}</b><small>club</small>` : r ? `${rateRing(r)}<small>TMDB</small>` : `<small>no score</small>`}${pv ? `<img class="row-prov${mp.length ? " mine" : ""}" src="${M.IMG}w92${esc(pv.logo)}" alt="${esc(pv.n)}" title="${esc(pv.n)}">` : ""}</div></div>`; }
@@ -1160,7 +1219,7 @@ function wlCard(s, cands, wlMode) {
     ${wlMode === "mine" && (preStream.length > 1 || wlQ) ? libTools({ qid: "wlQ_" + wlMode, q: wlQ, fattr: "data-wlfo", nf: (wlFr4 ? 1 : 0) + (wlNobody ? 1 : 0) + (wlStream ? 1 : 0) + wlGen.size + (mixed && wlType !== "all" ? 1 : 0), open: wlFiltOpen, foldT: "Show",
       chips: [...(mixed && wlType !== "all" ? [[typeLbl[wlType], "data-ty", "all"]] : []), ...[...wlGen].map(g => [g, "data-wlgen", g]), ...(wlFr4 ? [["★ Friends 4+", "data-f4", 0]] : []), ...(wlNobody ? [["Nobody's seen", "data-nb", 0]] : []), ...(wlStream ? [["My services", "data-st", 0]] : [])],
       gen: { attr: "data-wlgen", sel: wlGen, list: genreCounts(preGen.map(w => w.m)) },
-      sortSel: ["data-so", [["added", "Added"], ["club", "Friends loved it"], ["rate", "TMDB score"], ["az", "A–Z"], ["year", "Year"], ...(comb ? [["want", "Most wanted"]] : [])], wlSort], type: mixed ? libSeg("data-ty", [["all", "All"], ["movie", "Films"], ["tv", "Series"]], wlType) : "",
+      sortSel: ["data-so", [["added", "Added"], ["club", "Friends loved it"], ["rate", "TMDB score"], ["az", "A–Z"], ["year", "Year"], ...(comb ? [["want", "Most wanted"]] : [])], wlSort], type: mixed ? libSeg("data-ty", wlKinds, wlType) : "",
       fold: (chip => `<div class="ar-who ar-min">${allLists(s).length || listMaker(s) ? chip("data-wlchk", false, "📋 Checklists") : ""}${chip("data-f4", wlFr4, "★ Friends 4+")}${chip("data-nb", wlNobody, "👀 Nobody's seen")}${chip("data-st", wlStream, "📺 My services" + (wlStream && provBusy ? "…" : ""))}</div>`)((attr, on, l) => `<button class="chip${on ? " on" : ""}" ${attr}="${on ? 0 : 1}" aria-pressed="${on}">${l}</button>`) }) : ""}
     ${wlMode === "mine" ? libSum(shown.map(w => w.m), (xs => xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0)(shown.map(frAvg).filter(Boolean))).replace("club average", "friends' average") : ""}${tiles(shown)}${done.length ? `<details class="g-sec wl-done" data-g="__watched"${genreShut.has("__watched") ? "" : " open"}><summary>✓ Watched <i>${done.length}</i></summary><div class="wl-grid">${done.map(tile).join("")}</div></details>` : ""}${items.length || done.length ? "" : `${!base.length ? empty("🍿", "Nothing to watch? Impossible.", "Tap ＋ Add to put titles here, or import a list in Settings.") : `<p class="hint">${wlMode === "mine" ? "Nothing left to watch on your list. Tap + Add to add more." : "Nothing here that you haven't watched yet."}</p>`}`}
 `}
@@ -1222,7 +1281,7 @@ function popHtml(s) {
   // Same readable rows as the watchlist: rank, poster, title, score, and whether you've seen it or listed it.
   const tile = (w, rank) => { const r = rateOf(w.m), g = genreOf(w.m), saw = sawIt(s, w.m), mine = w.adders.has(me.id), ch = cnChips(s, w.m);
     // v294: same row as Seen Before / Watchlist (no rank column).
-    return `<div class="mw-i ar-i pop-row" data-open="${esc(key(w.m))}" role="button" aria-label="${esc(w.m.n)}">${posterB(s, w.m)}<div class="body"><b>${esc(w.m.n)}${w.m.y ? ` <small>${esc(w.m.y)}</small>` : ""}${isTv(w.m) ? ` <span class="tv-tag">Series</span>` : ""}</b>
+    return `<div class="mw-i ar-i pop-row" data-open="${esc(key(w.m))}" role="button" aria-label="${esc(w.m.n)}">${posterB(s, w.m)}<div class="body"><b>${esc(w.m.n)}${w.m.y ? ` <small>${esc(w.m.y)}</small>` : ""}${kindTag(w.m)}</b>
       ${g && g !== "Other" ? `<small class="hint">${esc(g)}</small>` : ""}
       ${(c => c.html ? `<div class="mw-ppl">${c.html}</div>` : "")(ch)}</div>${cnScore(ch.avg, r)}</div>`; };
   if (!popList) { loadPop(); return `<p class="hint">Loading what's popular this week…</p>`; }
@@ -1237,7 +1296,8 @@ function popHtml(s) {
 // ---------- genres for the watchlist rows (cached on this device) ----------
 const genreCache = LS.get("marqueeGenres", {});
 const rateCache = LS.get("marqueeRates", {}); // TMDB score per title, for the Rating sort and badges
-const rateOf = m => rateCache[key(m)] || 0;
+const rateOf = m => isTm(m) ? rateCache[key(m)] || 0 : +m?.r || rateCache[key(m)] || 0; // v327: games/books carry their own score (out of 10)
+const rateSrc = m => isTm(m) ? "TMDB" : m.t === "game" ? "Metacritic" : "Google";
 // Score badge: a comic stamp with a ring that fills to the score, green / yellow / grey by how good it is.
 const rateCol = r => r >= 7.5 ? "#2fbf5b" : r >= 6 ? "#ffd400" : "#9a94a6";
 const rateRing = (r, big) => `<span class="rring${big ? " big" : ""}" style="--p:${Math.round(r * 10)};--c:${rateCol(r)}" aria-label="Rated ${r.toFixed(1)} out of 10"><b>${r.toFixed(1)}</b></span>`;
@@ -1247,7 +1307,7 @@ async function fillGenres(items) {
   if (genreBusy) return;
   const work = items.filter(w => !genreCache[key(w.m)] || !(key(w.m) in rateCache)).slice(0, 400); if (!work.length) return;
   genreBusy = true;
-  await Promise.all([1, 2, 3, 4].map(async () => { while (work.length) { const w = work.shift(); try { const j = await M.tm(`/${w.m.t}/${w.m.i}`); genreCache[key(w.m)] = (j.genres || []).map(g => g.name).slice(0, 3); rateCache[key(w.m)] = j.vote_count >= 5 ? +(+j.vote_average || 0).toFixed(1) : 0; if (!genreCache[key(w.m)].length) genreCache[key(w.m)] = ["Other"]; } catch {} } }));
+  await Promise.all([1, 2, 3, 4].map(async () => { while (work.length) { const w = work.shift(); if (!isTm(w.m)) { genreCache[key(w.m)] ||= ["Other"]; rateCache[key(w.m)] = +w.m.r || 0; continue; } try { const j = await M.tm(`/${w.m.t}/${w.m.i}`); genreCache[key(w.m)] = (j.genres || []).map(g => g.name).slice(0, 3); rateCache[key(w.m)] = j.vote_count >= 5 ? +(+j.vote_average || 0).toFixed(1) : 0; if (!genreCache[key(w.m)].length) genreCache[key(w.m)] = ["Other"]; } catch {} } }));
   try { LS.set("marqueeGenres", genreCache); LS.set("marqueeRates", rateCache); } catch {}
   genreBusy = false; render();
 }
@@ -1256,6 +1316,7 @@ const genreOf = m => (genreCache[key(m)] || [])[0]?.replace(/^Sci-Fi & Fantasy$/
 const infoCache = {};
 async function titleInfo(m) {
   const k = key(m); if (infoCache[k]) return infoCache[k];
+  if (!isTm(m)) { try { const i = await otherInfo(m); if (i.gl?.length) genreCache[k] = i.gl.slice(0, 3); return (infoCache[k] = i); } catch { return null; } }
   try {
     const j = await M.tm(`/${m.t}/${m.i}`, { append_to_response: "credits,videos" });
     const crew = j.credits?.crew || [];
@@ -1276,6 +1337,7 @@ const provShort = n => (PROV_OK.find(([r]) => r.test(n || "")) || [])[1] || "";
 const myServices = () => new Set(LS.get("marqueeMyServices", []));
 async function getProv(m) {
   const k = key(m), c = provCache[k];
+  if (!isTm(m)) return (provCache[k] = { t: now(), l: [], u: "" }); // games and books: no streaming (cached, so nothing keeps asking)
   if (c && now() - c.t < PROV_TTL) return c;
   const j = await M.tm(`/${m.t}/${m.i}/watch/providers`), be = j.results?.BE || {};
   const l = [...(be.flatrate || []), ...(be.free || []), ...(be.ads || [])].filter((x, i, a) => a.findIndex(y => y.provider_id === x.provider_id) === i).map(x => ({ id: x.provider_id, n: x.provider_name, logo: x.logo_path }));
@@ -1370,7 +1432,7 @@ function forYouCard(s, part) {
       : g.pv ? `<small class="hint">Just for you</small>` : ""; // v305: who it's from is the bar on top of the poster
     const status = [out ? (done ? "Everyone watched it" : "") : done ? "You watched it" : by ? "✓ On your watchlist" : "", talkN ? `💬 ${talkN}` : "", !out && (done || by) ? `<button class="link" data-sugdrop="${esc((g.ids || [g.id]).join(","))}">remove</button>` : ""].filter(Boolean).join(" · ");
     const said = talkOf(s, g.m).slice(-2).filter(e => e.x).map(e => `<small class="hint mw-rev"><b style="color:${e.a === me.id ? "var(--me-c)" : frCol(s, e.a)}">${esc(e.a === me.id ? "You" : s.members.get(e.a)?.name || e.n || "?")}</b> “${esc(String(e.x).slice(0, 140))}”</small>`).join(""); // v308: show the comments, not just a count
-    return `<div class="mw-i sug-row${done ? " done" : ""}" data-open="${esc(key(g.m))}">${posterB(s, g.m)}<div class="body"><b>${esc(g.m.n)}${g.m.y ? ` <small>${esc(g.m.y)}</small>` : ""}${isTv(g.m) ? ` <span class="tv-tag">Series</span>` : ""}</b><div class="mw-ppl">${ppl}</div>${status ? `<small class="hint">${status}</small>` : ""}${said}</div>${out ? `<span class="sug-acts"><button class="sug-x" data-sugdrop="${esc((g.ids || [g.id]).join(","))}" aria-label="Take back" title="Take back this recommendation">✕</button></span>` : !done && !by ? `<span class="sug-acts"><button class="acc-btn" data-acc="${esc(g.id)}">＋ Watchlist</button><button class="sug-x" data-sugdrop="${esc((g.ids || [g.id]).join(","))}" aria-label="Dismiss" title="Not for me">✕</button></span>` : ""}</div>`;
+    return `<div class="mw-i sug-row${done ? " done" : ""}" data-open="${esc(key(g.m))}">${posterB(s, g.m)}<div class="body"><b>${esc(g.m.n)}${g.m.y ? ` <small>${esc(g.m.y)}</small>` : ""}${kindTag(g.m)}</b><div class="mw-ppl">${ppl}</div>${status ? `<small class="hint">${status}</small>` : ""}${said}</div>${out ? `<span class="sug-acts"><button class="sug-x" data-sugdrop="${esc((g.ids || [g.id]).join(","))}" aria-label="Take back" title="Take back this recommendation">✕</button></span>` : !done && !by ? `<span class="sug-acts"><button class="acc-btn" data-acc="${esc(g.id)}">＋ Watchlist</button><button class="sug-x" data-sugdrop="${esc((g.ids || [g.id]).join(","))}" aria-label="Dismiss" title="Not for me">✕</button></span>` : ""}</div>`;
   };
   if (part === "tips") { // v241: short strip on top of the Watched wall, only recommendations you haven't saved or dismissed yet
     const nr = newReviews(s);
@@ -1407,7 +1469,7 @@ function openSeason(s0, sk, m, q, redraw) {
   let score = prev?.sr?.[q.n] || 0, old = had && !d0;
   const bg = el(`<div class="sheet-bg"><div class="sheet" role="dialog" aria-label="Season ${q.n}">
     <h3>${esc(m.n)} · Season ${q.n}</h3>${q.eps || q.y ? `<small class="hint">${[q.y, q.eps ? `${q.eps} episodes` : ""].filter(Boolean).join(" · ")}</small>` : ""}
-    ${(o => `<div class="rev-btns rev-pick"${had ? " hidden" : ""}>${o ? `<button class="primary" data-when="old">Seen it before</button><button data-when="now">Just watched</button>` : `<button class="primary" data-when="now">Just watched</button><button data-when="old">Seen it before</button>`}<small class="hint rev-why">"Just watched" puts it on today's wall. Rating something from a while ago? Pick "Seen it before".</small></div>`)(+(q.y || 0) && +q.y < new Date().getFullYear())}
+    ${(o => `<div class="rev-btns rev-pick"${had ? " hidden" : ""}>${o ? `<button class="primary" data-when="old">${K(m).sb}</button><button data-when="now">${K(m).jn}</button>` : `<button class="primary" data-when="now">${K(m).jn}</button><button data-when="old">${K(m).sb}</button>`}<small class="hint rev-why">"Just watched" puts it on today's wall. Rating something from a while ago? Pick "Seen it before".</small></div>`)(+(q.y || 0) && +q.y < new Date().getFullYear())}
     <div class="rev-step2"${had ? "" : " hidden"}>
       <p class="rev-mode"><b>${old ? "Seen it before" : "Just watched"}</b> <button class="link" data-sw>change</button></p>
       ${scoreBar()}
@@ -1454,18 +1516,18 @@ function openTitle(s, m, focusSuggest) {
     <div class="ts-hero"></div>
     <div class="ts-head">${poster(m.p, "w154")}<div class="ts-hd">
       <h3>${esc(m.n)}</h3>
-      <small class="ts-meta">${isTv(m) ? "Series" : "Film"}${m.y ? ` · ${esc(m.y)}` : ""}<span class="ts-facts"></span></small>
+      <small class="ts-meta">${K(m).l}${m.y ? ` · ${esc(m.y)}` : ""}<span class="ts-facts"></span></small>
       <small class="ts-by hint"></small>
       <div class="ts-rate">
-        <div class="ts-score"><span class="rring big" style="--p:0;--c:#3d3747"><b>–</b></span><div><b class="ts-lbl">TMDB</b><small class="hint">Loading…</small></div></div>
+        <div class="ts-score"><span class="rring big" style="--p:0;--c:#3d3747"><b>–</b></span><div><b class="ts-lbl">${esc(rateSrc(m))}</b><small class="hint">Loading…</small></div></div>
         ${(() => { const club = [...(s.saw[sk] || new Map()).values()].map(x => x.v && x.s).filter(Boolean), cAvg = club.length ? club.reduce((x, y) => x + y, 0) / club.length : 0;
-          return `<div class="ts-score club">${cAvg ? `<span class="rring big" style="--p:${Math.round(cAvg * 20)};--c:var(--accent)"><b>${sc10(cAvg)}</b></span>` : `<span class="rring big" style="--p:0;--c:var(--accent)"><b>–</b></span>`}<div><b class="ts-lbl">Club${cAvg ? ` <span class="ts-stars" style="--c:var(--accent)">${starStr(cAvg)}</span>` : ""}</b><small class="hint">${cAvg ? `${club.length} rating${club.length === 1 ? "" : "s"}` : "No ratings yet"}${seen.length ? ` · watched by ${esc(seen.join(", "))}` : ""}</small></div></div>`; })()}
+          return `<div class="ts-score club">${cAvg ? `<span class="rring big" style="--p:${Math.round(cAvg * 20)};--c:var(--accent)"><b>${sc10(cAvg)}</b></span>` : `<span class="rring big" style="--p:0;--c:var(--accent)"><b>–</b></span>`}<div><b class="ts-lbl">Club${cAvg ? ` <span class="ts-stars" style="--c:var(--accent)">${starStr(cAvg)}</span>` : ""}</b><small class="hint">${cAvg ? `${club.length} rating${club.length === 1 ? "" : "s"}` : "No ratings yet"}${seen.length ? ` · ${K(m).v.toLowerCase()} by ${esc(seen.join(", "))}` : ""}</small></div></div>`; })()}
       </div></div></div>
     <div class="ts-btns three">
       ${(() => { const x = s.saw[sk]?.get(me.id), seen = !!x?.v && (!x.m || key(x.m) === key(m)), onL = !!wl?.adders.has(me.id);
         return `<button class="ts-btn${onL ? " on" : ""}" data-tslist><span>${onL ? "✓" : "＋"}</span>${onL ? "On my watchlist" : "Add to watchlist"}</button>`
-          + (seen ? `<button class="ts-btn on" data-tsw><span>✓</span>Watched · edit</button><button class="ts-btn" data-tsnow><span>↻</span>I watched it again</button>`
-            : `<button class="ts-btn" data-tsnow><span>🎬</span>I just watched this</button><button class="ts-btn" data-tsold><span>↺</span>I've seen this before</button>`); })()}
+          + (seen ? `<button class="ts-btn on" data-tsw><span>✓</span>${K(m).v} · edit</button><button class="ts-btn" data-tsnow><span>↻</span>${K(m).again}</button>`
+            : `<button class="ts-btn" data-tsnow><span>${K(m).ic}</span>${K(m).now}</button><button class="ts-btn" data-tsold><span>↺</span>${K(m).old}</button>`); })()}
     </div>
     ${(() => { const x = s.saw[sk]?.get(me.id); if (!x?.v || (x.m && key(x.m) !== key(m))) return "";
       return `<div class="ts-my"><small class="hint">Your score</small>${scoreBar()}<small class="hint ts-myv">${x.s ? `${sc10(x.s)}/5` : "tap the stars to score"}</small></div>`; })()}
@@ -1473,8 +1535,8 @@ function openTitle(s, m, focusSuggest) {
       return `<button class="chip ts-restore" data-tsrestore>↺ Bring back your earlier log${pv.m?.y ? ` of ${esc(pv.m.n)} (${esc(pv.m.y)})` : ""}${pv.d ? ` · ${esc(pv.d)}` : ""}${pv.s ? ` · ${starStr(pv.s, true)}` : ""}${pv.x ? ` · “${esc(pv.x.slice(0, 50))}”` : ""}</button>`; })()}
     <div class="ts-acts">
       ${others.length ? `<button class="ts-act${sugs.some(g => g.a === me.id && !g.pv) ? " on" : ""}" id="tsSugOpen"><span>👍</span>${sugs.some(g => g.a === me.id && !g.pv) ? "Recommended ✓" : "Recommend to club"}</button><button class="ts-act" id="tsSendOpen"><span>📨</span>Send to…</button>` : ""}
-      <button class="ts-act" data-tspost><span>📸</span>Post</button>
-      <a class="ts-act" href="${esc(imdbUrl(m))}" target="_blank" rel="noopener"><span>🔗</span>IMDb</a>
+      ${isTm(m) ? `<button class="ts-act" data-tspost><span>📸</span>Post</button>` : ""}
+      ${(([u, l]) => `<a class="ts-act" href="${esc(u)}" target="_blank" rel="noopener"><span>🔗</span>${l}</a>`)(linkOf(m))}
       <button class="ts-act" data-tsmore><span>⋯</span>More</button>
     </div>
     ${others.length ? `<div class="ts-send" hidden><small class="hint">📨 Send ${esc(m.n)} to:</small><div class="wl-views ts-to">${others.map(([id, x]) => `<button class="chip" data-sendto="${esc(id)}" style="--c:${frCol(s, id)}">${esc(x.name)}</button>`).join("")}</div><button class="primary" id="tsSendGo" disabled>Pick who to send it to</button></div>` : ""}
@@ -1486,7 +1548,7 @@ function openTitle(s, m, focusSuggest) {
 
     ${wl && [...wl.adders.keys()].some(a => a !== me.id) ? `<small class="hint">On ${esc([...wl.adders.entries()].filter(([a]) => a !== me.id).map(([, n]) => n).join(", "))}'s list</small>` : ""}
     <div class="ts-info"><small class="hint">Loading info…</small></div>
-    <div class="ts-prov"><small class="hint">Where to stream…</small></div>
+    ${isTm(m) ? `<div class="ts-prov"><small class="hint">Where to stream…</small></div>` : ""}
     ${(() => { // Reviews first (your own on top), each with the replies aimed at it; the rest of the talk as a chat below.
       const rs = [...(s.saw[sk] || new Map()).entries()].filter(([, x]) => x.v && (x.s || x.x)).sort(([a, x], [b, y]) => (b === me.id) - (a === me.id) || (y.at || 0) - (x.at || 0));
       const nm = (id, n) => id === me.id ? "You" : s.members.get(id)?.name || n || "?", col = id => id === me.id ? "var(--me-c)" : frCol(s, id) || "#888";
@@ -1506,22 +1568,23 @@ function openTitle(s, m, focusSuggest) {
     <button id="tsClose">Close</button></div></div>`);
   document.body.appendChild(bg); titleSheet = bg;
   titleInfo(m).then(i => {
-    const hero = bg.querySelector(".ts-hero"); if (hero && i?.bd) { const im = new Image(); im.onload = () => { hero.style.backgroundImage = `url("${M.IMG}w780${i.bd}")`; bg.querySelector(".sheet")?.classList.add("has-hero"); }; im.src = `${M.IMG}w780${i.bd}`; }
+    const hero = bg.querySelector(".ts-hero"); if (hero && i?.bd) { const im = new Image(), u = imgUrl(i.bd, "w780"); im.onload = () => { hero.style.backgroundImage = `url("${u}")`; bg.querySelector(".sheet")?.classList.add("has-hero"); }; im.src = u; }
     const box = bg.querySelector(".ts-info"); if (!box) return;
     if (!i) { box.innerHTML = ""; return; }
     const fmtN = n => n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + "k" : String(n);
     const fx = bg.querySelector(".ts-facts"); if (fx) fx.textContent = [i.genres, i.len].filter(Boolean).map(x => " · " + x).join("");
-    const by = bg.querySelector(".ts-by"); if (by && i.by) by.innerHTML = `${m.t === "tv" ? "Created by" : "Directed by"} <b>${esc(i.by)}</b>`;
+    const by = bg.querySelector(".ts-by"); if (by && i.by) by.innerHTML = `${K(m).by} <b>${esc(i.by)}</b>`;
     const sc = bg.querySelector(".ts-score:not(.club)");
-    if (sc) sc.innerHTML = i.rate ? `${rateRing(+i.rate, 1)}<div><b class="ts-lbl">TMDB <span class="ts-stars" style="--c:${rateCol(+i.rate)}">${starStr(+i.rate / 2)}</span></b><small class="hint">${fmtN(i.votes)} vote${i.votes === 1 ? "" : "s"}</small></div>`
-      : `<span class="rring big" style="--p:0;--c:#3d3747"><b>–</b></span><div><b class="ts-lbl">TMDB</b><small class="hint">No rating yet</small></div>`;
+    const src = i.src || "TMDB";
+    if (sc) sc.innerHTML = i.rate ? `${rateRing(+i.rate, 1)}<div><b class="ts-lbl">${esc(src)} <span class="ts-stars" style="--c:${rateCol(+i.rate)}">${starStr(+i.rate / 2)}</span></b><small class="hint">${i.votes ? `${fmtN(i.votes)} vote${i.votes === 1 ? "" : "s"}` : m.t === "game" ? "critics" : "readers"}</small></div>`
+      : `<span class="rring big" style="--p:0;--c:#3d3747"><b>–</b></span><div><b class="ts-lbl">${esc(src)}</b><small class="hint">No rating yet</small></div>`;
     box.innerHTML = `
-      ${i.cast ? `<small class="hint">With ${esc(i.cast)}</small>` : ""}
+      ${i.cast ? `<small class="hint">${i.castL || "With"} ${esc(i.cast)}</small>` : ""}
       ${i.plot ? `<p class="ts-plot">${esc(i.plot)}</p>` : ""}
       ${i.trailer ? `<a class="link" href="https://www.youtube.com/watch?v=${esc(i.trailer)}" target="_blank" rel="noopener">▶ Watch the trailer</a>` : ""}`;
     box.querySelector(".ts-plot")?.addEventListener("click", e => e.currentTarget.classList.toggle("open"));
   });
-  getProv(m).then(pv => {
+  if (isTm(m)) getProv(m).then(pv => {
     const box = bg.querySelector(".ts-prov"); if (!box) return; const mine = myServices();
     box.innerHTML = pv.l.length ? `<span class="provs">${provLogos(pv.l, mine)}</span><small class="hint">${pv.l.some(p => mine.has(p.id)) ? "On your services" : "Streaming in Belgium"}${pv.u ? ` · <a class="link" href="${esc(pv.u)}" target="_blank" rel="noopener">all options ↗</a>` : ""}</small>`
       : `<small class="hint">Not streaming in Belgium right now${pv.u ? ` · <a class="link" href="${esc(pv.u)}" target="_blank" rel="noopener">rent or buy ↗</a>` : ""}</small>`;
@@ -1534,7 +1597,7 @@ function openTitle(s, m, focusSuggest) {
   const close = () => { bg.remove(); if (titleSheet === bg) titleSheet = null; };
   if (isTv(m)) seasonsRow(bg, s, sk, m);
   bg.addEventListener("click", e => { if (e.target === bg || e.target.id === "tsClose") close(); });
-  bg.querySelector("[data-tsfix]")?.addEventListener("click", () => { bg.remove(); openSearch("Pick the right one", m2 => { if (key(m2) === key(m)) return; act("fix", { from: key(m), m: m2 }); M.toast(`Changed to ${m2.n}${m2.y ? ` (${m2.y})` : ""} for everyone.`); }, m.n); });
+  bg.querySelector("[data-tsfix]")?.addEventListener("click", () => { bg.remove(); openSearch("Pick the right one", m2 => { if (key(m2) === key(m)) return; act("fix", { from: key(m), m: m2 }); M.toast(`Changed to ${m2.n}${m2.y ? ` (${m2.y})` : ""} for everyone.`); }, m.n, null, isTm(m) ? "" : m.t); });
   bg.querySelector("[data-tsmore]")?.addEventListener("click", e => { const f = bg.querySelector(".ts-fix"); f.hidden = !f.hidden; e.currentTarget.classList.toggle("on", !f.hidden); if (!f.hidden) f.scrollIntoView({ block: "nearest" }); });
   { let cur = s.saw[sk]?.get(me.id)?.s || 0; const box = bg.querySelector(".ts-my");
     if (box) { paintStars(box, cur); wireScore(box, () => cur, v => {
@@ -2032,7 +2095,7 @@ async function shareWrap(kind) {
   const w = kind === "recap" ? recapData : kind === "me" ? myWrapData : wrapData; if (!w) return;
   const c = document.createElement("canvas"); c.width = 1080; c.height = 1350; const g = c.getContext("2d");
   g.fillStyle = "#ffd400"; g.fillRect(0, 0, 1080, 1350);
-  const load = p => new Promise(ok => { const i = new Image(); i.crossOrigin = "anonymous"; i.onload = () => ok(i); i.onerror = () => ok(null); i.src = M.IMG + "w342" + p; });
+  const load = p => new Promise(ok => { const i = new Image(); i.crossOrigin = "anonymous"; i.onload = () => ok(i); i.onerror = () => ok(null); i.src = imgUrl(p, "w342"); });
   const imgs = await Promise.all(w.posters.slice(0, 10).map(load));
   // Posters fit a fixed band (y 300–860) so they never run into the stats below.
   const n = imgs.length, rowsN = n > 4 ? 2 : 1, cols = Math.max(1, Math.ceil(n / rowsN)), gap = 18, y0 = 300, H = 560;
@@ -2084,8 +2147,12 @@ function leadersHtml(s) {
   const bestWeek = id => { const ds = L[id].map(w => Date.parse(w.d + "T12:00Z") / 864e5).sort((x, y) => x - y); let best = 0; for (let i = 0, j = 0; i < ds.length; i++) { while (ds[i] - ds[j] > 6) j++; best = Math.max(best, i - j + 1); } return best; };
   const cats = [
     { e: "🏆", t: "Most logged", d: "Everything posted on the Wall", v: id => L[id].length, u: "logged" },
-    { e: "🎬", t: "Film buff", d: "Most films", v: id => L[id].filter(w => !isTv(w.m)).length, u: "films" },
+    { e: "🎬", t: "Film buff", d: "Most films", v: id => L[id].filter(w => kindOf(w.m) === "movie").length, u: "films" },
     { e: "📺", t: "Binge king", d: "Most series seasons", v: id => L[id].filter(w => isTv(w.m)).reduce((n, w) => n + (w.ss?.length || 1), 0), u: "seasons" },
+    // v327: games, books and comics get their own category (only shows once someone logged one)
+    { e: "🎮", t: "Gamer", d: "Most games played", v: id => L[id].filter(w => w.m.t === "game").length, u: "games" },
+    { e: "📖", t: "Bookworm", d: "Most books read", v: id => L[id].filter(w => w.m.t === "book").length, u: "books" },
+    { e: "💥", t: "Comic fan", d: "Most comics read", v: id => L[id].filter(w => w.m.t === "comic").length, u: "comics" },
     { e: "✍️", t: "Critic", d: "Most reviews written", v: revs, u: "reviews" },
     { e: "⭐", t: "Star giver", d: "Most scores given", v: id => rated(id).length, u: "scores" },
     { e: "😇", t: "Softie", d: "Highest average score (3+ scores)", v: id => rated(id).length >= 3 ? +avg(rated(id).map(w => w.s)).toFixed(2) : 0, fmt: v => starStr(v) },
@@ -2101,7 +2168,7 @@ function leadersHtml(s) {
   const wins = {}, done = [], open = [];
   for (const c of cats) {
     const rows = ids.map(id => ({ id, v: c.v(id) })).filter(r => r.v > 0).sort((x, y) => c.low ? x.v - y.v : y.v - x.v);
-    if (!rows.length) { open.push(c); continue; }
+    if (!rows.length) { if (!["games", "books", "comics"].includes(c.u)) open.push(c); continue; }
     let rank = 0, prev = null; const rk = rows.map((r, i) => { if (r.v !== prev) { rank = i + 1; prev = r.v; } return { ...r, rank }; });
     rk.filter(r => r.rank === 1).forEach(r => (wins[r.id] ||= []).push(c.e));
     done.push(`<div class="ld-cat${rk.some(r => r.rank === 1 && r.id === me.id) ? " lead-me" : ""}"><div class="ld-ch"><span class="ld-e">${c.e}</span><span><b>${esc(c.t)}</b><small>${esc(c.d)}</small></span></div>
@@ -2121,7 +2188,7 @@ function leadersHtml(s) {
   const recap = (who) => {
     const Ls = who ? L[who] || [] : ids.flatMap(id => L[id].map(w => ({ ...w, id })));
     if (!Ls.length) return `<p class="hint">Nothing logged on the Wall ${R.per === "all" ? "yet" : `in ${R.lbl}`}.</p>`;
-    const films = Ls.filter(w => !isTv(w.m)).length, series = Ls.length - films, titles = new Set(Ls.map(w => key(w.m))).size;
+    const kc = {}; for (const w of Ls) kc[kindOf(w.m)] = (kc[kindOf(w.m)] || 0) + 1; const kLine = KIND_ORDER.filter(k => kc[k]).map(k => `${kc[k]} ${(kc[k] === 1 ? TK[k].l : TK[k].pl).toLowerCase()}`).join(" · "); const films = kc.movie || 0, series = kc.tv || 0, titles = new Set(Ls.map(w => key(w.m))).size;
     const byT = {}; for (const w of Ls) { const k = key(w.m), o = byT[k] ||= { m: w.m, ppl: new Set(), sc: [] }; if (w.id) o.ppl.add(w.id); if (w.s) o.sc.push(w.s); }
     const T = Object.values(byT), most = who ? null : T.filter(o => o.ppl.size > 1).sort((x, y) => y.ppl.size - x.ppl.size)[0];
     const best = T.filter(o => o.sc.length).map(o => ({ ...o, av: avg(o.sc) })).sort((x, y) => y.av - x.av || y.sc.length - x.sc.length)[0];
@@ -2129,7 +2196,7 @@ function leadersHtml(s) {
     if (Ls.some(w => !genreCache[key(w.m)])) setTimeout(() => fillGenres(Ls.map(w => ({ m: w.m }))), 0);
     const topRev = who ? null : ids.map(id => [id, revs(id)]).filter(x => x[1]).sort((x, y) => y[1] - x[1])[0];
     const tips = tipsP.filter(g => !who || g.a === who).length, land = who ? landed[who] || 0 : Object.values(landed).reduce((x, y) => x + y, 0);
-    const tiles = [["Logged", String(Ls.length), films && series ? `${films} films · ${series} series` : titles !== Ls.length ? `${titles} titles` : ""],
+    const tiles = [["Logged", String(Ls.length), Object.keys(kc).length > 1 ? kLine : titles !== Ls.length ? `${titles} titles` : ""],
       most && ["Watched by most", most.m.n, `${most.ppl.size} of you`], best && [who ? "Favourite" : "Best rated", best.m.n, starStr(best.av)], genre && ["Top genre", genre, ""],
       topRev && ["Top reviewer", nm(topRev[0]), `${topRev[1]} review${topRev[1] === 1 ? "" : "s"}`], who && revs(who) && ["Reviews", String(revs(who)), ""],
       who && streak(who) > 1 && ["Longest streak", `${streak(who)} weeks`, "in a row"], tips && ["Tips", String(tips), land ? `${land} got watched` : ""]].filter(Boolean);
@@ -2459,14 +2526,14 @@ function archiveView(s) {
 const sentMap = s => { if (!arSent) return null; const sentK = new Map(); for (const g of s.sugs) if (g.a === me.id) { const k = key(g.m), o = sentK.get(k) || { to: new Set(), pv: true }; sugTo(s, g).forEach(id => o.to.add(id)); o.pv = o.pv && !!g.pv; sentK.set(k, o); } return sentK; };
 function archiveList(s, excl) {
   const sentK = sentMap(s);
-  return archiveView(s).filter(it => !(excl && excl.has(key(it.m)))).filter(it => (arType === "all" || (arType === "tv") === isTv(it.m)) && genOk(arGen, it.m) && (!sentK || sentK.has(key(it.m))) && (!arQ || it.m.n.toLowerCase().includes(arQ)) && (!arWho.size || [...arWho].some(id => it.ppl.has(id))) && (!arMin || [...it.ppl.entries()].some(([id, x]) => (!arWho.size || arWho.has(id)) && (x.s || 0) >= arMin)))
+  return archiveView(s).filter(it => !(excl && excl.has(key(it.m)))).filter(it => (arType === "all" || kindOk(arType, it.m)) && genOk(arGen, it.m) && (!sentK || sentK.has(key(it.m))) && (!arQ || it.m.n.toLowerCase().includes(arQ)) && (!arWho.size || [...arWho].some(id => it.ppl.has(id))) && (!arMin || [...it.ppl.entries()].some(([id, x]) => (!arWho.size || arWho.has(id)) && (x.s || 0) >= arMin)))
     .sort(arSort === "az" ? (a, b) => a.m.n.localeCompare(b.m.n) : arSort === "avg" && arWho.size === 1 ? ((id => (a, b) => (b.ppl.get(id)?.s || 0) - (a.ppl.get(id)?.s || 0) || b.avg - a.avg || a.m.n.localeCompare(b.m.n))([...arWho][0])) : arSort === "new" ? (a, b) => b.last - a.last || a.m.n.localeCompare(b.m.n) : arSort === "div" ? ((dv => (a, b) => dv(b) - dv(a) || b.ppl.size - a.ppl.size || b.last - a.last)(it => { const xs = [...it.ppl.values()].map(x => x.s).filter(Boolean); return xs.length > 1 ? Math.max(...xs) - Math.min(...xs) : -1; })) : arSort === "most" ? (a, b) => b.ppl.size - a.ppl.size || b.avg - a.avg || a.m.n.localeCompare(b.m.n) : (a, b) => b.avg - a.avg || b.nr - a.nr || a.m.n.localeCompare(b.m.n));
 }
 function archiveRows(s, excl, list = archiveList(s, excl)) {
   const sentK = sentMap(s);
   if (!list.length) return excl ? "" : arQ || arWho.size || arMin || arGen.size || arSent ? `<p class="hint">Nothing in History matches${arQ ? ` “${esc(arQ)}”` : ""}${arWho.size ? ` for ${esc([...arWho].map(id => id === me.id ? "you" : s.members.get(id)?.name || "?").join(" or "))}` : ""}${arMin ? ` with ${arMin > .1 ? `${arMin}★ or more` : "a score"}` : ""}.</p>` : empty("🎞️", "Nothing watched yet.", "Everything anyone marks as seen shows up here, with everyone's score.");
   const rated = list.filter(it => it.avg); return libSum(list.map(it => it.m), rated.length ? rated.reduce((t, it) => t + it.avg, 0) / rated.length : 0) + list.map(it => { const ppl = [...it.ppl.entries()].sort((a, b) => (b[0] === me.id) - (a[0] === me.id) || (b[1].s || 0) - (a[1].s || 0));
-    return `<div class="mw-i ar-i" data-open="${esc(key(it.m))}">${posterB(s, it.m)}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${isTv(it.m) ? ` <span class="tv-tag">Series</span>` : ""}</b>
+    return `<div class="mw-i ar-i" data-open="${esc(key(it.m))}">${posterB(s, it.m)}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${kindTag(it.m)}</b>
       <div class="mw-ppl">${ppl.map(([id, x]) => frRing(s, id, x.s)).join("")}</div>
       ${(o => o ? `<small class="hint">👍 You recommended it · ${[...o.to].filter(id => it.ppl.has(id)).length} of ${o.to.size} watched it</small>` : "")(sentK?.get(key(it.m)))}
       ${(r => r ? `<small class="hint rt-x"><b style="color:${r[0] === me.id ? "var(--me-c)" : frCol(s, r[0])}">${esc(whoNm(s, r[0]))}</b> “${esc(r[1].x.slice(0, 90))}${r[1].x.length > 90 ? "…" : ""}”</small>` : "")(ppl.filter(([id, x]) => x.x && (!arWho.size || arWho.has(id))).sort((a, b) => (b[1].at || 0) - (a[1].at || 0))[0])}${talkLine(s, it.m)}</div><div class="ar-avg">${it.avg ? `<b>★ ${sc10(it.avg)}</b><small>club</small>` : `<small>no score</small>`}</div></div>`; }).join("");
@@ -2488,11 +2555,11 @@ const libTools = o => { const [sa, so, sc] = o.sortSel || [], chips = o.chips ||
   return `<div class="wl-tools lib-tools"><input type="search" id="${o.qid}" class="wlQ" placeholder="Search" value="${esc(o.q)}" autocomplete="off">${sa ? `<label class="lib-sortw"><span class="sr">Sort</span><select class="lib-sort" data-sortfor="${sa}" aria-label="Sort">${so.map(([k, l]) => `<option value="${k}"${k === sc ? " selected" : ""}>${l.replace(/<[^>]+>/g, "")}</option>`).join("")}</select></label>` : ""}${o.fattr ? `<button class="tog wl-fbtn${o.nf ? " on" : ""}" ${o.fattr} aria-expanded="${o.open}">Filter${o.nf ? ` · ${o.nf}` : ""} ${o.open ? "▴" : "▾"}</button>` : ""}</div>
   <div class="wl-filt">${sa ? `<div class="lib-hid" hidden>${libSeg(sa, so, sc)}</div>` : ""}${chips.length ? `<div class="lib-chips">${chips.map(([l, a, v]) => `<button class="lib-chip" ${a}="${esc(String(v))}">${esc(l)} <i>✕</i></button>`).join("")}</div>` : ""}
   ${o.open ? `<div class="lib-fold">${o.type ? `<h5>Type</h5><div class="wl-frow">${o.type}</div>` : ""}${o.gen ? `<h5>Genre</h5>${gens.length ? `<div class="lib-gens">${gens.map(([g, n]) => `<button class="chip${o.gen.sel.has(g) ? " on" : ""}" ${o.gen.attr}="${esc(g)}" aria-pressed="${o.gen.sel.has(g)}">${esc(g)} <i>${n}</i></button>`).join("")}</div>` : `<p class="hint">Loading genres…</p>`}` : ""}${o.fold ? `<h5>${o.foldT || "Score"}</h5>${o.fold}` : ""}${o.extra ? `<h5>Friends</h5>${o.extra}` : ""}</div>` : ""}</div>`; };
-const typeLbl = { movie: "Films", tv: "Series" }, minLbl = v => v > .1 ? `★ ${v}+` : "Rated";
+const typeLbl = { movie: "Films", tv: "Series", game: "Games", book: "Books", comic: "Comics" }, minLbl = v => v > .1 ? `★ ${v}+` : "Rated";
 // v271: the big Mine / Everyone toggle on the Watchlist and the Club archive.
 // v275: styled like the comic tiles above it (dotted yellow when on, grey when off), and shared by both Library tabs.
 // v294: comic tile group (Wall type filter, Popular Films / Series).
-const comicSeg = (attr, opts, cur) => `<div class="scope mw-type${opts.length < 3 ? " n2" : ""}" role="tablist" style="grid-template-columns:repeat(${opts.length},1fr)">${opts.map(([k, l], i) => `<button class="pulp-head sc${i % 2 ? " alt" : ""}${k === cur ? " on" : ""}" ${attr}="${k}" role="tab" aria-selected="${k === cur}"><span class="bang">${l}</span></button>`).join("")}</div>`;
+const comicSeg = (attr, opts, cur) => `<div class="scope mw-type${opts.length < 3 ? " n2" : ""}" role="tablist" style="grid-template-columns:repeat(${opts.length > 4 ? Math.ceil(opts.length / 2) : opts.length},1fr)">${opts.map(([k, l], i) => `<button class="pulp-head sc${i % 2 ? " alt" : ""}${k === cur ? " on" : ""}" ${attr}="${k}" role="tab" aria-selected="${k === cur}"><span class="bang">${l}</span></button>`).join("")}</div>`;
 // v292: Everyone on the left, Mine on the right.
 const scopeToggle = (attr, cur, opts) => `<div class="scope" role="tablist">${[...opts].reverse().map(([k, ic, l, n], i) => `<button class="pulp-head sc${i ? " alt" : ""}${k === cur ? " on" : ""}" ${attr}="${k}" role="tab" aria-selected="${k === cur}"><span class="bang">${l}</span><span class="chapter">${n}</span></button>`).join("")}</div>`;
 // v278: Ratings (Library): every score given in Marquee, newest first, with "was 3.5" when someone changed their score.
@@ -2577,9 +2644,9 @@ function myWatchedCard(s) {
   const who = !wall && mwWho && mwWho !== "*" ? mwWho : me.id, whoName = who !== me.id ? s.members.get(who)?.name || "" : "";
   const all = wall ? [...s.members.keys()].filter(id => !scopeIds || scopeIds.has(id)).flatMap(id => myWatched(s, id).map(w => ({ ...w, who: id }))).sort((a, b) => b.d.localeCompare(a.d) || (b.at || 0) - (a.at || 0)) : myWatched(s, who), years = [...new Set([new Date().getFullYear(), ...all.map(w => +w.d.slice(0, 4))])].sort((a, b) => b - a);
   mwYear = new Date().getFullYear(); // stats are for this year; the list shows everything, with older logs folded away
-  const nTv = all.filter(w => isTv(w.m)).length, mixed = nTv > 0 && nTv < all.length;
+  const wallKinds = kindOpts(all.map(w => w.m)), mixed = wallKinds.length > 1; if (!wallKinds.some(([k]) => k === mwType)) mwType = "all";
   if (!mixed) mwType = "all";
-  const list = all.filter(w => mwType === "all" || (mwType === "tv") === isTv(w.m)), yearList = list.filter(w => +w.d.slice(0, 4) === mwYear);
+  const list = all.filter(w => mwType === "all" || kindOk(mwType, w.m)), yearList = list.filter(w => +w.d.slice(0, 4) === mwYear);
   const diaryN = Object.values(s.saw).map(mp => mp.get(who)).filter(x => x?.v && x.imp && x.wd && +x.wd.slice(0, 4) === mwYear).length;
   const films = list.filter(w => !isTv(w.m)).length, series = list.length - films;
   // One row per title: everyone who watched it this year, with their own score (newest log per person).
@@ -2587,7 +2654,7 @@ function myWatchedCard(s) {
   // v241: recommendations live on the wall. A friend's tip puts a 👍 badge (and ＋ Watchlist) on that title's card; a tip nobody logged yet gets its own card.
   const recBy = new Map(); for (const g of s.sugs) if (g.a !== me.id && sugTo(s, g).includes(me.id)) { const k = key(g.m); if (!recBy.has(k)) recBy.set(k, []); if (!recBy.get(k).some(x => x.a === g.a)) recBy.get(k).push(g); }
   if (!whoName && !scopeIds) { const have = new Set(items.map(it => key(it.m)));
-    for (const [k, gs] of recBy) { const g = gs[0]; if (have.has(k) || !sugOpen(s, g, me.id) || !(mwType === "all" || (mwType === "tv") === isTv(g.m))) continue; items.push({ sk: skOf(g.m), m: g.m, d: g.d || iso(new Date()), at: g.at || 0, ppl: new Map(), only: 1 }); }
+    for (const [k, gs] of recBy) { const g = gs[0]; if (have.has(k) || !sugOpen(s, g, me.id) || !(mwType === "all" || kindOk(mwType, g.m))) continue; items.push({ sk: skOf(g.m), m: g.m, d: g.d || iso(new Date()), at: g.at || 0, ppl: new Map(), only: 1 }); }
     items.sort((a, b) => b.d.localeCompare(a.d) || (b.at || 0) - (a.at || 0)); }
   // v260: "👍 Tips" filter shows only titles a friend recommended to you.
   if (mwTips) { if (whoName || !recBy.size || arSort !== "new" || scopeIds) mwTips = false; else { const keep = items.filter(it => recBy.has(key(it.m)) && !sawAt(s, it.m, me.id)) /* v293: a tip you watched is done */; items.length = 0; items.push(...keep); } }
@@ -2620,11 +2687,11 @@ function myWatchedCard(s) {
     const gs = recBy.get(key(it.m)) || [], g0 = gs[0], onList = g0 && (gs.some(g => accAt(s, g, me.id)) || s.wl.get(key(it.m))?.adders.has(me.id));
     const recLine = g0 && it.only ? `<small class="hint">Not logged as watched yet</small>` : ""; // v305: the tip itself is the bar on top of the poster
     const recAct = !g0 || sawAt(s, it.m, me.id) ? "" : onList ? `<div class="fd-act"><i class="row-ok">✓ On your list</i></div>` : `<div class="fd-act"><button class="acc-btn" data-acc="${esc(g0.id)}">＋ Watchlist</button></div>`;
-    if (it.only) return `${head}<div class="mw-i fd-rec" data-open="${esc(key(it.m))}">${posterB(s, it.m)}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${isTv(it.m) ? ` <span class="tv-tag">Series</span>` : ""}</b>${recLine}${recAct}${talkLine(s, it.m)}${bar}</div></div>`;
-    return `${head}<div class="mw-i${g0 ? " fd-rec" : ""}" data-open="${esc(key(it.m))}">${posterB(s, it.m)}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${isTv(it.m) ? ` <span class="tv-tag">${it.ss ? esc(ssLabel(it.ss)) : "Series"}</span>` : ""}${it.rw ? ` <span class="rw-tag">↻ ${it.rw === 1 ? "rewatch" : `${it.rw + 1}th watch`}</span>` : ""}</b>${chips ? `<div class="mw-ppl">${chips}</div>` : ""}${recLine}${recAct}${revs}${talkLine(s, it.m)}${bar}</div></div>`;
+    if (it.only) return `${head}<div class="mw-i fd-rec" data-open="${esc(key(it.m))}">${posterB(s, it.m)}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${kindTag(it.m)}</b>${recLine}${recAct}${talkLine(s, it.m)}${bar}</div></div>`;
+    return `${head}<div class="mw-i${g0 ? " fd-rec" : ""}" data-open="${esc(key(it.m))}">${posterB(s, it.m)}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${isTv(it.m) ? ` <span class="tv-tag">${it.ss ? esc(ssLabel(it.ss)) : "Series"}</span>` : kindTag(it.m)}${it.rw ? ` <span class="rw-tag">↻ ${it.rw === 1 ? "rewatch" : `${it.rw + 1}th watch`}</span>` : ""}</b>${chips ? `<div class="mw-ppl">${chips}</div>` : ""}${recLine}${recAct}${revs}${talkLine(s, it.m)}${bar}</div></div>`;
   }).join(""); };
   // v291: All / Films / Series is one group; 👍 Tips is a separate on/off switch next to it, styled differently.
-  const segOpts = [["all", "All"], ...(mixed ? [["movie", "Films"], ["tv", "Series"]] : [])], tipsOk = !whoName && recBy.size > 0 && arSort === "new" && !scopeIds;
+  const segOpts = wallKinds, tipsOk = !whoName && recBy.size > 0 && arSort === "new" && !scopeIds;
   const typeSeg = segOpts.length > 1 || tipsOk ? `<div class="mw-type-row">${segOpts.length > 1 ? comicSeg("data-mwt", segOpts, mwType) : ""}${tipsOk ? `<button class="mw-tipsw${mwTips ? " on" : ""}" data-mwt="tips" role="switch" aria-checked="${mwTips}" title="Only show tips friends sent you"><span class="tw-ic">👍</span><span class="tw-l">Tips</span><span class="tw-k" aria-hidden="true"></span></button>` : ""}</div>` : "";
   arType = mwType;
   const oldL = arSort === "new" && !mwTips ? archiveList(s, new Set(items.map(it => key(it.m)))) : [], oldN = oldL.length;
@@ -2652,17 +2719,17 @@ function openReview(s, sk, m0, opts = {}) {
   let score = prev?.s || 0; const picked = new Set(ssList(prev?.ss));
   let bg = el(`<div class="sheet-bg"><div class="sheet" role="dialog" aria-label="Rate it">
     <h3>${prev && !opts.log ? `Update ${esc(name)}` : esc(name)}</h3>
-    ${(o => `<div class="rev-btns rev-pick">${o ? `<button class="primary" data-when="old">Seen it before</button><button data-when="now">Just watched</button>` : `<button class="primary" data-when="now">Just watched</button><button data-when="old">Seen it before</button>`}<small class="hint rev-why">"Just watched" puts it on today's wall. Rating something from a while ago? Pick "Seen it before".</small></div>`)(tvish && !opts.now)}
+    ${(o => `<div class="rev-btns rev-pick">${o ? `<button class="primary" data-when="old">${K(m).sb}</button><button data-when="now">${K(m).jn}</button>` : `<button class="primary" data-when="now">${K(m).jn}</button><button data-when="old">${K(m).sb}</button>`}<small class="hint rev-why">"Just watched" puts it on today's wall. Rating something from a while ago? Pick "Seen it before".</small></div>`)(tvish && !opts.now)}
     <p class="rev-mode" hidden><b></b> <button class="link" id="revMode">change</button></p>
     <div class="rev-step2" hidden>
     ${scoreBar()}
     
     <input type="text" id="revX" maxlength="300" placeholder="Quick review (optional)" enterkeyhint="done" value="${esc(prev?.x || "")}">
     ${tvish ? `<div class="rev-ss"><small class="hint">Seasons you've watched</small><div class="ss-grid"><small class="hint">Loading seasons…</small></div></div>` : ""}
-    <label class="rev-d">Watched on <input type="date" id="revD" value="${opts.log ? today : prev?.d || today}" max="${today}"></label>
+    <label class="rev-d">${K(m).on} <input type="date" id="revD" value="${opts.log ? today : prev?.d || today}" max="${today}"></label>
     ${prev && !tvish ? `<small class="hint rev-rw"${opts.log || prev.old ? "" : " hidden"}>↻ You've logged this before, so this counts as a rewatch. Your earlier watch stays on your wall.</small>` : ""}
     ${m && s.members.size > 1 && !prev ? `<div class="rev-rec"><small class="hint">👍 Recommend it to the club?</small><div class="wl-views rec-to"><button class="chip${opts.rec ? "" : " on"}" data-rec="">No</button><button class="chip${opts.rec ? " on" : ""}" data-rec="*">Yes, recommend</button></div><small class="hint">📨 Or send it to just one friend:</small><div class="wl-views rec-to">${[...s.members.entries()].filter(([id]) => id !== me.id).map(([id, x]) => `<button class="chip" data-recsend="${esc(id)}">${esc(x.name)}</button>`).join("")}</div></div>` : ""}
-    <button class="primary" id="revSave">Save</button></div>${prev && !opts.log && !tvish ? `<button class="link" id="revAgain">↻ I watched it again</button>` : ""}${prev ? `<button class="link" id="revUn">Mark as not watched</button>` : ""}</div></div>`);
+    <button class="primary" id="revSave">Save</button></div>${prev && !opts.log && !tvish ? `<button class="link" id="revAgain">↻ ${K(m).again}</button>` : ""}${prev ? `<button class="link" id="revUn">Mark as not ${K(m).v.toLowerCase()}</button>` : ""}</div></div>`);
   // Opened from a title sheet: it takes that window's place, so there is no second window popping up.
   if (opts.host?.isConnected) { const sh = bg.querySelector(".sheet"); sh.classList.add("swap-in"); opts.host.querySelector(".sheet").replaceWith(sh); bg = opts.host; } else document.body.appendChild(bg);
   if (tvish) M.tm(`/tv/${m.i}`).then(j => {
@@ -2681,7 +2748,7 @@ function openReview(s, sk, m0, opts = {}) {
     bg.querySelectorAll("[data-rec]").forEach(c => c.classList.toggle("on", c.dataset.rec === "" ? !recTo.size : recTo.has(c.dataset.rec))); });
   const step = o => {
     old = o; bg.querySelector(".rev-pick").hidden = true; bg.querySelector(".rev-step2").hidden = false;
-    const md = bg.querySelector(".rev-mode"); md.hidden = false; md.querySelector("b").textContent = old ? "Seen it before" : "Just watched";
+    const md = bg.querySelector(".rev-mode"); md.hidden = false; md.querySelector("b").textContent = old ? K(m).sb : K(m).jn;
     bg.querySelector(".rev-d").hidden = old; const rwl = bg.querySelector(".rev-rw"); if (rwl) rwl.hidden = old || !(again || prev?.old);
     
   };
@@ -2697,7 +2764,7 @@ function openReview(s, sk, m0, opts = {}) {
     bg.remove();
     const from = prev || old ? [] : s.sugs.filter(g => skOf(g.m) === sk && g.a !== me.id && sugTo(s, g).includes(me.id));
     const ss = {}; for (const k of picked) ss[k] = prev?.ss && k in prev.ss ? prev.ss[k] : old ? "" : d;
-    const news = from.length ? { to: [...new Set(from.map(g => g.a))], title: `${me.name} watched ${name}${sc ? " " + starStr(sc, true) : ""}`, body: x || `Your recommendation${from.length > 1 ? "s" : ""} worked.` } : null;
+    const news = from.length ? { to: [...new Set(from.map(g => g.a))], title: `${me.name} ${K(m || {}).v.toLowerCase()} ${name}${sc ? " " + starStr(sc, true) : ""}`, body: x || `Your recommendation${from.length > 1 ? "s" : ""} worked.` } : null;
     const sr = {}; for (const k of picked) if (prev?.sr?.[k]) sr[k] = prev.sr[k];
     const keepUndated = prev && !again && !old && !prev.d && !prev.old && d === today;
     act("saw", { sk, v: 1, ...(Object.keys(sr).length ? { sr } : {}), ...(rw ? { rw: 1 } : {}), ...(old ? { old: 1 } : keepUndated ? (prev.imp ? { imp: 1 } : {}) : { d }), ...(picked.size ? { ss } : {}), ...(sc ? { s: sc } : {}), ...(x ? { x } : {}), ...(m ? { m: { t: m.t, i: m.i, n: m.n, y: m.y, p: m.p } } : {}) }, news);
@@ -2763,14 +2830,14 @@ function undoOffer(text, undo) {
     const row = e.target.closest?.(".mw-i[data-open], .wl-row[data-open]"); if (row === cur) return; hide(); if (!row || !lastState) return; cur = row;
     timer = setTimeout(() => {
       const m = findTitle(lastState, row.dataset.open); if (!m || cur !== row) return;
-      card = el(`<div class="hov-card" role="tooltip">${m.p ? `<img src="${M.IMG}w342${esc(m.p)}" alt="">` : ""}<div class="hov-b"><b>${esc(m.n)}${m.y ? ` <small>${esc(m.y)}</small>` : ""}</b><small class="hint hov-f">${isTv(m) ? "Series" : "Film"}</small><small class="hint">Loading…</small></div></div>`);
+      card = el(`<div class="hov-card" role="tooltip">${m.p ? `<img src="${esc(imgUrl(m.p, "w342"))}" alt="">` : ""}<div class="hov-b"><b>${esc(m.n)}${m.y ? ` <small>${esc(m.y)}</small>` : ""}</b><small class="hint hov-f">${K(m).l}</small><small class="hint">Loading…</small></div></div>`);
       document.body.appendChild(card); place(row);
       titleInfo(m).then(i => { if (!card || cur !== row || !i) return; const b = card.querySelector(".hov-b");
         b.innerHTML = `<b>${esc(m.n)}${m.y ? ` <small>${esc(m.y)}</small>` : ""}</b>
-          <small class="hint hov-f">${[isTv(m) ? "Series" : "Film", i.genres, i.len].filter(Boolean).map(esc).join(" · ")}</small>
-          ${i.rate ? `<span class="hov-r">${rateRing(+i.rate)} <small class="hint">on TMDB</small></span>` : ""}
-          ${i.by ? `<small>${m.t === "tv" ? "Created by" : "Directed by"} <b>${esc(i.by)}</b></small>` : ""}
-          ${i.cast ? `<small class="hint">With ${esc(i.cast)}</small>` : ""}
+          <small class="hint hov-f">${[K(m).l, i.genres, i.len].filter(Boolean).map(esc).join(" · ")}</small>
+          ${i.rate ? `<span class="hov-r">${rateRing(+i.rate)} <small class="hint">on ${esc(i.src || "TMDB")}</small></span>` : ""}
+          ${i.by ? `<small>${K(m).by} <b>${esc(i.by)}</b></small>` : ""}
+          ${i.cast ? `<small class="hint">${i.castL || "With"} ${esc(i.cast)}</small>` : ""}
           ${i.plot ? `<p class="hov-p">${esc(i.plot)}</p>` : ""}`; place(row); });
     }, 300);
   });
