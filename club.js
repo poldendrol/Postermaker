@@ -593,19 +593,38 @@ const RAWG_KEY = "c46c47332bd746b8a0e711f464512d02"; // free key; visible in the
 const jget = async u => { const r = await fetch(u); if (!r.ok) throw new Error(r.status); return r.json(); };
 const comicish = xs => (xs || []).some(x => /comic|graphic novel|bande dessin|stripverhaal|manga|strips/i.test(x));
 const https = u => String(u || "").replace(/^http:/, "https:").replace(/&edge=curl/, "");
-async function gameSearch(text) {
-  const j = await jget(`https://api.rawg.io/api/games?key=${RAWG_KEY}&search=${encodeURIComponent(text)}&page_size=12`);
-  return (j.results || []).map(x => ({ t: "game", i: x.id, n: x.name, y: (x.released || "").slice(0, 4), p: https(x.background_image || "").replace("/media/games/", "/media/crop/600/400/games/"), a: (x.parent_platforms || []).map(p => p.platform?.name).filter(Boolean).slice(0, 3).join(", "), r: x.metacritic ? x.metacritic / 10 : 0 }));
+const gameM = x => ({ t: "game", i: x.id, n: x.name, y: (x.released || "").slice(0, 4), p: https(x.background_image || "").replace("/media/games/", "/media/crop/600/400/games/"), a: (x.parent_platforms || []).map(p => p.platform?.name).filter(Boolean).slice(0, 3).join(", "), r: x.metacritic ? x.metacritic / 10 : 0 });
+const olM = (x, kind) => ({ t: kind || (comicish(x.subject) ? "comic" : "book"), i: String(x.key || "").replace("/works/", ""), n: x.title, y: x.first_publish_year ? String(x.first_publish_year) : "", p: x.cover_i ? `https://covers.openlibrary.org/b/id/${x.cover_i}-M.jpg` : "", a: (x.author_name || [])[0] || "", r: x.ratings_average ? Math.round(x.ratings_average * 20) / 10 : 0 });
+const gbM = (x, kind) => { const v = x.volumeInfo || {}; return { t: kind || (comicish(v.categories) ? "comic" : "book"), i: "gb_" + x.id, n: v.title + (v.subtitle && v.subtitle.length < 30 ? ": " + v.subtitle : ""), y: (v.publishedDate || "").slice(0, 4), p: https(v.imageLinks?.thumbnail || ""), a: (v.authors || [])[0] || "", r: v.averageRating ? v.averageRating * 2 : 0 }; };
+const RAWG = (path, q) => jget(`https://api.rawg.io/api/${path}?key=${RAWG_KEY}&${q}`);
+async function gameSearch(text) { return ((await RAWG("games", `search=${encodeURIComponent(text)}&page_size=12`)).results || []).map(gameM); }
+// v328: comic series (Philémon, Kuifje, Suske en Wiske…) come from Wikidata, with a cover from Wikipedia; they can be logged as a whole, like a TV series.
+const WD = "https://www.wikidata.org/w/api.php?format=json&origin=*&";
+const wdFile = f => f ? `https://commons.wikimedia.org/wiki/Special%3AFilePath/${encodeURIComponent(f.replace(/ /g, "_")).replace(/[()'!*]/g, c => "%" + c.charCodeAt(0).toString(16).toUpperCase())}?width=300` : "";
+async function comicSeries(text) {
+  const ls = ["nl", "fr", "en"], hits = (await Promise.all(ls.map(l => jget(`${WD}action=wbsearchentities&type=item&limit=15&language=${l}&uselang=${l}&search=${encodeURIComponent(text)}`).catch(() => ({}))))).flatMap(j => j.search || []);
+  const ids = [...new Set(hits.filter(h => /strip|comic|bande dessin|\bBD\b|manga|album/i.test(h.description || "")).map(h => h.id))].slice(0, 8); if (!ids.length) return [];
+  const ents = (await jget(`${WD}action=wbgetentities&props=labels|descriptions|claims|sitelinks&languages=nl|fr|en&ids=${ids.join("|")}`)).entities || {};
+  const out = [];
+  for (const id of ids) { const e = ents[id]; if (!e) continue; const lab = o => o?.nl?.value || o?.fr?.value || o?.en?.value || "", c = k => e.claims?.[k]?.[0]?.mainsnak?.datavalue?.value;
+    const y = String(c("P571")?.time || c("P580")?.time || c("P577")?.time || "").slice(1, 5);
+    let p = wdFile(c("P18") || c("P154") || c("P3896"));
+    if (!p) { const sl = ["frwiki", "enwiki", "nlwiki"].find(w => e.sitelinks?.[w]); if (sl) try { const t = e.sitelinks[sl].title, j = await jget(`https://${sl.slice(0, 2)}.wikipedia.org/w/api.php?action=query&prop=pageimages&piprop=thumbnail&pithumbsize=300&format=json&origin=*&titles=${encodeURIComponent(t)}`); p = https(Object.values(j.query?.pages || {})[0]?.thumbnail?.source || ""); } catch {} }
+    out.push({ t: "comic", i: "wd_" + id, n: lab(e.labels), y: /^\d{4}$/.test(y) ? y : "", p, a: "Series" }); }
+  return out.filter(m => m.n);
 }
 async function bookSearch(text, kind) {
   // kind "book" or "comic" = what the user picked; "" (All) guesses comic from the subjects.
-  const [ol, gb] = await Promise.all([
-    jget(`https://openlibrary.org/search.json?q=${encodeURIComponent(text)}&limit=12&fields=key,title,author_name,first_publish_year,cover_i,subject,ratings_average`).catch(() => ({})),
-    jget(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(text)}&maxResults=12&printType=books`).catch(() => ({}))]);
+  // v328: Comics search = Wikidata comic series first, then Google Books limited to comics, then Open Library.
+  const comic = kind === "comic", q = encodeURIComponent(text);
+  const [ser, gb, ol] = await Promise.all([comic ? comicSeries(text).catch(() => []) : [],
+    jget(`https://www.googleapis.com/books/v1/volumes?q=${q}${comic ? "+subject:comics" : ""}&maxResults=20&printType=books`).catch(() => ({})),
+    jget(`https://openlibrary.org/search.json?q=${q}&limit=12&fields=key,title,author_name,first_publish_year,cover_i,subject,ratings_average`).catch(() => ({}))]);
   const out = [], seen = new Set(), add = m => { const k = seenKey(m.n) + "|" + seenKey(m.a); if (!m.n || seen.has(k)) return; seen.add(k); out.push(m); };
-  for (const x of ol.docs || []) add({ t: kind || (comicish(x.subject) ? "comic" : "book"), i: String(x.key || "").replace("/works/", ""), n: x.title, y: x.first_publish_year ? String(x.first_publish_year) : "", p: x.cover_i ? `https://covers.openlibrary.org/b/id/${x.cover_i}-M.jpg` : "", a: (x.author_name || [])[0] || "", r: x.ratings_average ? Math.round(x.ratings_average * 20) / 10 : 0 });
-  for (const x of gb.items || []) { const v = x.volumeInfo || {}; add({ t: kind || (comicish(v.categories) ? "comic" : "book"), i: "gb_" + x.id, n: v.title + (v.subtitle && v.subtitle.length < 30 ? ": " + v.subtitle : ""), y: (v.publishedDate || "").slice(0, 4), p: https(v.imageLinks?.thumbnail || ""), a: (v.authors || [])[0] || "", r: v.averageRating ? v.averageRating * 2 : 0 }); }
-  return out.filter(m => /^[\w-]{1,40}$/.test(m.i)).sort((a, b) => !!b.p - !!a.p).slice(0, 16);
+  const gbl = (gb.items || []).map(x => gbM(x, kind)), oll = (ol.docs || []).map(x => olM(x, kind));
+  for (const m of comic ? [...gbl, ...oll.filter(m => comicish((ol.docs || []).find(x => String(x.key).endsWith(m.i))?.subject))] : [...oll, ...gbl]) add(m);
+  const books = out.filter(m => /^[\w-]{1,40}$/.test(m.i)).sort((a, b) => !!b.p - !!a.p);
+  return [...ser, ...books].slice(0, 20);
 }
 // One search for every kind: All mixes films/series with a few games and books.
 async function anySearch(text, kind = "all") {
@@ -615,12 +634,19 @@ async function anySearch(text, kind = "all") {
   const [t, g, b] = await Promise.all([tmSearch(text).catch(() => []), gameSearch(text).catch(() => []), bookSearch(text, "").catch(() => [])]);
   return [...t.slice(0, 10), ...g.slice(0, 4), ...b.slice(0, 4)];
 }
-const linkOf = m => m.t === "game" ? [`https://rawg.io/games/${encodeURIComponent(m.i)}`, "RAWG"] : (m.t === "book" || m.t === "comic") ? (String(m.i).startsWith("gb_") ? [`https://books.google.com/books?id=${encodeURIComponent(String(m.i).slice(3))}`, "Google Books"] : [`https://openlibrary.org/works/${encodeURIComponent(m.i)}`, "Open Library"]) : [imdbUrl(m), "IMDb"];
+const linkOf = m => m.t === "game" ? [`https://rawg.io/games/${encodeURIComponent(m.i)}`, "RAWG"] : (m.t === "book" || m.t === "comic") ? (String(m.i).startsWith("wd_") ? [`https://www.wikidata.org/wiki/Special:GoToLinkedPage/nlwiki/${encodeURIComponent(String(m.i).slice(3))}`, "Wikipedia"] : String(m.i).startsWith("gb_") ? [`https://books.google.com/books?id=${encodeURIComponent(String(m.i).slice(3))}`, "Google Books"] : [`https://openlibrary.org/works/${encodeURIComponent(m.i)}`, "Open Library"]) : [imdbUrl(m), "IMDb"];
 async function otherInfo(m) {
   const strip = h => String(h || "").replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
   if (m.t === "game") { const j = await jget(`https://api.rawg.io/api/games/${encodeURIComponent(m.i)}?key=${RAWG_KEY}`);
     return { genres: (j.genres || []).map(g => g.name).slice(0, 3).join(", "), len: j.playtime ? `about ${j.playtime}h to play` : "", rate: j.metacritic ? (j.metacritic / 10).toFixed(1) : "", votes: 0, src: "Metacritic",
       by: (j.developers || []).map(d => d.name).slice(0, 2).join(" & "), cast: (j.platforms || []).map(p => p.platform?.name).filter(Boolean).slice(0, 5).join(", "), castL: "On", plot: strip(j.description_raw || j.description).slice(0, 1200), trailer: "", bd: https(j.background_image_additional || j.background_image || ""), gl: (j.genres || []).map(g => g.name) }; }
+  if (String(m.i).startsWith("wd_")) { const id = String(m.i).slice(3), e = ((await jget(`${WD}action=wbgetentities&props=sitelinks|claims&ids=${id}`)).entities || {})[id] || {};
+    const sl = ["nlwiki", "frwiki", "enwiki"].find(w => e.sitelinks?.[w]); let plot = "", bd = "";
+    if (sl) try { const j = await jget(`https://${sl.slice(0, 2)}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(e.sitelinks[sl].title.replace(/ /g, "_"))}`); plot = j.extract || ""; } catch {}
+    const ids = (e.claims?.P50 || e.claims?.P170 || []).map(c => c.mainsnak?.datavalue?.value?.id).filter(Boolean).slice(0, 2); let by = "";
+    if (ids.length) try { const ents = (await jget(`${WD}action=wbgetentities&props=labels&languages=nl|fr|en&ids=${ids.join("|")}`)).entities || {}; by = ids.map(i => (l => l?.nl?.value || l?.fr?.value || l?.en?.value)(ents[i]?.labels)).filter(Boolean).join(" & "); } catch {}
+    const n = (e.claims?.P1113 || [])[0]?.mainsnak?.datavalue?.value?.amount;
+    return { genres: "Comic series", len: n ? `${+n} albums` : "", rate: "", votes: 0, src: "Wikipedia", by, cast: "", plot: plot.slice(0, 1200), trailer: "", bd, gl: ["Comic series"] }; }
   if (String(m.i).startsWith("gb_")) { const v = (await jget(`https://www.googleapis.com/books/v1/volumes/${encodeURIComponent(String(m.i).slice(3))}`)).volumeInfo || {};
     const cats = [...new Set((v.categories || []).flatMap(c => c.split(" / ")).filter(c => c !== "Fiction" && c !== "General"))];
     return { genres: cats.slice(0, 3).join(", "), len: v.pageCount ? `${v.pageCount} pages` : "", rate: v.averageRating ? (v.averageRating * 2).toFixed(1) : "", votes: v.ratingsCount || 0, src: "Google Books", by: (v.authors || []).slice(0, 2).join(" & "), cast: v.publisher || "", castL: "Published by", plot: strip(v.description).slice(0, 1200), trailer: "", bd: "", gl: cats }; }
@@ -1254,23 +1280,43 @@ async function loadSoon() {
   } catch { soonList = soonList || { at: 0, l: [] }; }
   soonBusy = false; render();
 }
+// v328: Coming soon has Films / Games (upcoming games from RAWG, by release date).
+let soonType = LS.get("marqueeSoonType", "movie") === "game" ? "game" : "movie", soonGames = null, soonGBusy = false;
+async function loadSoonGames() {
+  if (soonGBusy) return; soonGBusy = true; const today = iso(new Date());
+  try { const j = await RAWG("games", `dates=${isoAdd(today, 1)},${isoAdd(today, 183)}&ordering=-added&page_size=40`);
+    soonGames = { at: Date.now(), l: (j.results || []).filter(x => x.released && !x.tba).map(x => ({ m: gameM(x), d: x.released, r: 0 })).sort((a, b) => a.d.localeCompare(b.d) || a.m.n.localeCompare(b.m.n)) };
+  } catch { soonGames = { at: 0, l: [] }; }
+  soonGBusy = false; render();
+}
 function soonHtml(s) {
-  if (!soonList) { setTimeout(loadSoon, 0); return `<p class="hint">Looking up what's coming to cinemas…</p>`; }
+  const seg = comicSeg("data-soont", [["movie", "Films"], ["game", "Games"]], soonType);
+  if (soonType === "game") return seg + soonRows(s, soonGames, loadSoonGames, "Games coming out in the next six months, by release date.", "Looking up upcoming games…");
+  return seg + soonRows(s, soonList, loadSoon, "Films coming to Belgian cinemas, by release date.", "Looking up what's coming to cinemas…");
+}
+function soonRows(s, soonList, load, intro, wait) {
+  if (!soonList) { setTimeout(load, 0); return `<p class="hint">${wait}</p>`; }
   const today = iso(new Date()), l = soonList.l.filter(f => f.d > today);
   if (!l.length) return `<p class="hint">Couldn't load upcoming releases. Check your connection.</p>`;
   if (soonGenFor !== soonList && l.some(f => !genreCache[key(f.m)])) { soonGenFor = soonList; setTimeout(() => fillGenres(l.map(f => ({ m: f.m }))), 0); }
   let lastMo = "";
-  return `<p class="hint">Films coming to Belgian cinemas, by release date.</p><div class="wl-grid wl-rows pop-rows">${l.map(f => { const m = f.m, mine = s.wl.get(key(m))?.adders.has(me.id), mo = f.d.slice(0, 7);
+  return `<p class="hint">${intro}</p><div class="wl-grid wl-rows pop-rows">${l.map(f => { const m = f.m, mine = s.wl.get(key(m))?.adders.has(me.id), mo = f.d.slice(0, 7);
     const head = mo !== lastMo ? `<h5 class="mw-mo">${esc(fmtDay(f.d, "mo"))}${f.d.slice(0, 4) !== today.slice(0, 4) ? " " + f.d.slice(0, 4) : ""}</h5>` : ""; lastMo = mo;
     return `${head}<button class="wl-row pop-row" data-open="${esc(key(m))}" aria-label="${esc(m.n)}"><span class="pop-rk soon-d"><b>${+f.d.slice(8)}</b><small>${esc(fmtDay(f.d, "wd"))}</small></span>${posterB(s, m)}<span class="body"><b>${esc(m.n)}</b>
       <small class="hint">${esc([genreOf(m) !== "Other" ? genreOf(m) : "", (n => n ? `${n} want it` : "")(s.wl.get(key(m))?.adders.size || 0)].filter(Boolean).join(" · "))}</small>
       </span></button>`; }).join("")}</div>`;
 }
 // ---------- Popular: this week's most popular films (TMDB trending), with who in the club wants or saw them ----------
-let popGenFor = null, popList = null, popBusy = false, popType = "movie", popSort = "pop"; // v257: Coming soon is its own Explore tab again
+let popGenFor = null, popList = null, popBusy = false, popType = (v => TK[v] ? v : "movie")(LS.get("marqueePopType", "movie")), popSort = "pop"; // v257: Coming soon is its own Explore tab again
 async function loadPop() {
   if (popBusy) return; popBusy = true;
   try {
+    // v328: games, books and comics have their own Popular lists
+    if (popType === "game") popList = ((await RAWG("games", `dates=${isoAdd(iso(new Date()), -90)},${iso(new Date())}&ordering=-added&page_size=40`)).results || []).map(gameM).filter(m => m.p);
+    else if (popType === "book") popList = ((await jget("https://openlibrary.org/trending/weekly.json?limit=40")).works || []).map(x => olM(x, "book")).filter(m => m.p && m.i);
+    else if (popType === "comic") { const g = l => jget(`https://www.googleapis.com/books/v1/volumes?q=subject:comics&orderBy=newest&maxResults=40&printType=books${l ? "&langRestrict=" + l : ""}`).then(j => (j.items || []).map(x => gbM(x, "comic")).filter(m => m.p)).catch(() => []);
+      const nl = await g("nl"); popList = nl.length >= 10 ? nl : [...nl, ...(await g(""))].filter((m, i, a) => a.findIndex(o => o.i === m.i) === i); }
+    if (!isTm({ t: popType })) { popList = popList.filter((m, i, a) => a.findIndex(o => o.i === m.i) === i); popBusy = false; render(); return; }
     const pages = await Promise.all([1, 2].map(page => M.tm(`/trending/${popType}/week`, { page })));
     popList = pages.flatMap(d => d.results || []).filter(x => x.poster_path).map(x => ({ t: popType, i: x.id, n: x.title || x.name, y: (x.release_date || x.first_air_date || "").slice(0, 4), p: x.poster_path || "", _r: x.vote_count >= 5 ? +(+x.vote_average || 0).toFixed(1) : 0 })).filter((m, i, a) => a.findIndex(o => o.i === m.i) === i);
     for (const m of popList) { rateCache[key(m)] = m._r; delete m._r; }
@@ -1285,10 +1331,10 @@ function popHtml(s) {
       ${g && g !== "Other" ? `<small class="hint">${esc(g)}</small>` : ""}
       ${(c => c.html ? `<div class="mw-ppl">${c.html}</div>` : "")(ch)}</div>${cnScore(ch.avg, r)}</div>`; };
   if (!popList) { loadPop(); return `<p class="hint">Loading what's popular this week…</p>`; }
-  if (!popList.length) return `<p class="hint">Couldn't load the popular list. Check your connection.</p>`;
+  if (!popList.length) return `${comicSeg("data-popt", KIND_ORDER.map(k => [k, TK[k].pl]), popType)}<p class="hint">Couldn't load the popular list. Check your connection.</p>`;
   const sg = (attr, opts, cur) => `<div class="seg">${opts.map(([k, l]) => `<button class="${k === cur ? "on" : ""}" ${attr}="${k}">${l}</button>`).join("")}</div>`;
   // v294: same look as the other columns: Films / Series as comic tiles, sort as a pill row underneath.
-  const seg = `${comicSeg("data-popt", [["movie", "Films"], ["tv", "Series"]], popType)}<div class="wl-filt"><div class="wl-frow">${sg("data-pops", [["pop", "Most popular"], ["rate", "★ Rating"]], popSort)}</div></div>`;
+  const seg = `${comicSeg("data-popt", KIND_ORDER.map(k => [k, TK[k].pl]), popType)}${popType === "game" ? `<p class="hint">Most added on <a class="link" href="https://rawg.io" target="_blank" rel="noopener">RAWG</a> in the last 3 months.</p>` : popType === "book" ? `<p class="hint">Trending this week on Open Library.</p>` : popType === "comic" ? `<p class="hint">New comic albums on Google Books.</p>` : ""}<div class="wl-filt"><div class="wl-frow">${sg("data-pops", [["pop", "Most popular"], ["rate", "★ Rating"]], popSort)}</div></div>`;
   const ranked = popList.map((m, i) => ({ m, i })); if (popSort === "rate") ranked.sort((a, b) => rateOf(b.m) - rateOf(a.m));
   if (popGenFor !== popList && ranked.some(({ m }) => !genreCache[key(m)])) { popGenFor = popList; setTimeout(() => fillGenres(ranked.map(({ m }) => ({ m }))), 0); }
   return `${seg}<div class="mw-list pop-rows">${ranked.map(({ m }, i) => { const w = s.wl.get(key(m)) || { m, adders: new Map() }; return tile({ ...w, m: w.m || m }, i + 1); }).join("")}</div>`;
@@ -2053,7 +2099,8 @@ function bindWl(s, cands) {
   cineEl.querySelectorAll("[data-cnv]").forEach(x => x.onclick = () => { cinePane = x.dataset.cnv; render(); });
   view.querySelectorAll("[data-mwv]").forEach(x => x.onclick = () => { mwPane = x.dataset.mwv; wlAll = false; render(); });
   view.querySelectorAll("[data-pops]").forEach(x => x.onclick = () => { popSort = x.dataset.pops; render(); });
-  view.querySelectorAll("[data-popt]").forEach(x => x.onclick = () => { if (popType === x.dataset.popt) return; popType = x.dataset.popt; popList = null; render(); });
+  view.querySelectorAll("[data-soont]").forEach(x => x.onclick = () => { soonType = x.dataset.soont; LS.set("marqueeSoonType", soonType); render(); });
+  view.querySelectorAll("[data-popt]").forEach(x => x.onclick = () => { if (popType === x.dataset.popt) return; popType = x.dataset.popt; LS.set("marqueePopType", popType); popList = null; render(); });
   view.querySelectorAll("[data-rtv]").forEach(x => x.onclick = () => { rtPane = x.dataset.rtv; LS.set("marqueeRtPane", rtPane); render(); });
   view.querySelectorAll("[data-cpv]").forEach(x => x.onclick = () => { clubPane = x.dataset.cpv; LS.set("marqueeClubPane", clubPane); render(); });
   view.querySelectorAll("[data-libfr]").forEach(x => x.onclick = () => { libPick = x.dataset.libfr; LS.set("marqueeLibPick", libPick); render(); });
