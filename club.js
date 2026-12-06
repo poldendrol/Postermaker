@@ -23,6 +23,20 @@ const now = () => Date.now();
 const when = ms => { const m = (now() - ms) / 6e4; return m < 1 ? "just now" : m < 60 ? Math.round(m) + "m ago" : m < 1440 ? Math.round(m / 60) + "h ago" : Math.round(m / 1440) + "d ago"; };
 // v327: covers of games, books and comics are full https URLs; films and series keep TMDB paths.
 const imgUrl = (p, size = "w154") => /^https:\/\//.test(p || "") ? p : M.IMG + size + p;
+// v343: books and comics get a real cover: comic series use their first album's cover (Wikidata images are often photos), titles without a cover look one up by title + author. Cached on this device.
+const coverCache = LS.get("marqueeCovers", {}), coverBusy = new Set(); let coverT = 0;
+const needCover = m => !!m && (m.t === "book" || m.t === "comic") && !String(m.i).startsWith("mn_") && (!m.p || (String(m.i).startsWith("wd_") && /wikimedia|wikipedia/.test(m.p)));
+const coverOf = m => { if (!m) return ""; const k = key(m); if (k in coverCache) return coverCache[k] || m.p; if (needCover(m) && !coverBusy.has(k)) { coverBusy.add(k); setTimeout(() => findCover(m).then(u => { coverCache[k] = u || ""; LS.set("marqueeCovers", coverCache); if (u) { clearTimeout(coverT); coverT = setTimeout(() => { try { render(); } catch {} }, 300); } }).catch(() => {}), 0); } return m.p; };
+const normT = t => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+async function olCover(title, author, comic) { const q = `title=${encodeURIComponent(title)}${author && author !== "Series" ? `&author=${encodeURIComponent(author)}` : ""}`;
+  const d = ((await jget(`https://openlibrary.org/search.json?${q}&limit=10&fields=title,cover_i,subject`)).docs || []).filter(x => x.cover_i && (normT(x.title).includes(normT(title)) || normT(title).includes(normT(x.title))));
+  const best = (comic && d.find(x => comicish(x.subject))) || d[0]; return best ? `https://covers.openlibrary.org/b/id/${best.cover_i}-M.jpg` : ""; }
+async function gbCover(title, author, comic) { try { const v = ((await jget(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(`intitle:${title}${author && author !== "Series" ? ` inauthor:${author}` : ""}${comic ? " subject:comics" : ""}`)}&maxResults=10&printType=books`)).items || []).map(x => x.volumeInfo || {}).filter(v => v.imageLinks?.thumbnail && (normT(v.title).includes(normT(title)) || normT(title).includes(normT(v.title))));
+  return v[0] ? https(v[0].imageLinks.thumbnail) : ""; } catch { return ""; } }
+async function findCover(m) { const comic = m.t === "comic";
+  if (String(m.i).startsWith("wd_")) { let first = ""; try { first = (await albumList(m)).titles.find(Boolean) || ""; } catch {}
+    for (const t of [first, m.n].filter(Boolean)) { const u = await olCover(t, "", true).catch(() => "") || await gbCover(t, "", true); if (u) return u; } return ""; }
+  return await olCover(m.n, m.a, comic).catch(() => "") || await gbCover(m.n, m.a, comic); }
 const poster = (p, size = "w154") => p ? `<img src="${esc(imgUrl(p, size))}" alt="" loading="lazy" decoding="async">` : `<i class="ph"></i>`;
 const avatar = (name, on, col) => `<span class="avatar${on ? " on" : ""}${col ? " tint" : ""}" title="${esc(name)}"${col ? ` style="--c:${col}"` : ""}>${esc((name || "?")[0].toUpperCase())}</span>`;
 const key = m => m ? m.t + ":" + m.i : "";
@@ -707,7 +721,7 @@ function openPerson(id) {
         return `<div class="tm"><div class="tm-top"><b class="tm-pct">${ag.pct}%</b><div><b>${word}</b><small class="hint">You and ${esc(p.name)} on ${ag.n} films you both rated</small></div></div><div class="tm-bar"><i style="width:${ag.pct}%"></i></div>
           ${love ? `<small class="tm-l">💛 You both loved <b>${esc(tn(love.sk))}</b> (you ${starStr(love.a.s)}, ${esc(p.name)} ${starStr(love.b.s)})</small>` : ""}${sp ? `<small class="tm-l">⚡ Biggest split: <b>${esc(tn(sp.sk))}</b> (you ${starStr(sp.a)}, ${esc(p.name)} ${starStr(sp.b)})</small>` : ""}</div>`; })() : !mine ? `<p class="mw-ag hint">🤝 Rate 3 films you've both seen to see how much you agree.</p>` : ""}
       ${rs.length > 1 ? seg([["top", "Top"], ["low", "Lowest"], ["recent", "Recent"], ...(mine ? [] : [["split", "We differ"]])]) : ""}
-      <div class="ps-list">${rs.map(r => `<div class="ps-i" data-psopen="${esc(key(r.m))}">${poster(r.m.p, "w92")}<div class="body"><b>${esc(r.m.n)}${r.m.y ? ` <small>${esc(r.m.y)}</small>` : ""}</b>${r.x.x ? `<small class="hint">“${esc(r.x.x)}”</small>` : ""}${r.my ? `<small class="hint">You: <span class="stars">${starStr(r.my, true)}</span></small>` : ""}</div><div class="cr-avg"><b>★ ${sc10(r.x.s)}</b></div></div>`).join("") || `<p class="hint">${esc(name)} hasn't rated anything yet.</p>`}</div>
+      <div class="ps-list">${rs.map(r => `<div class="ps-i" data-psopen="${esc(key(r.m))}">${poster(coverOf(r.m), "w92")}<div class="body"><b>${esc(r.m.n)}${r.m.y ? ` <small>${esc(r.m.y)}</small>` : ""}</b>${r.x.x ? `<small class="hint">“${esc(r.x.x)}”</small>` : ""}${r.my ? `<small class="hint">You: <span class="stars">${starStr(r.my, true)}</span></small>` : ""}</div><div class="cr-avg"><b>★ ${sc10(r.x.s)}</b></div></div>`).join("") || `<p class="hint">${esc(name)} hasn't rated anything yet.</p>`}</div>
       <button data-x>Close</button>`;
   };
   const bg = el(`<div class="sheet-bg"><div class="sheet ps-sheet" role="dialog" aria-label="Ratings"></div></div>`);
@@ -734,7 +748,7 @@ async function openWelcome(c) {
   const [top, trend] = await Promise.all([tmList("/movie/top_rated", "movie"), tmList("/trending/all/week", "movie")]);
   const seenPool = uniq([...clubSeen, ...top]).slice(0, 24), wantPool = uniq([...clubWant, ...trend, ...top.slice(12)]).slice(0, 24);
   const seen = new Set(), want = new Set(), body = bg.querySelector(".wel-body");
-  const grid = (pool, set, attr) => `<div class="wl-grid wl-rows">${pool.map((m, i) => `<button class="wl-row wel-r${set.has(i) ? " on" : ""}" ${attr}="${i}">${poster(m.p, "w92")}<span class="body"><b>${esc(m.n)}${m.y ? ` <small>${esc(m.y)}</small>` : ""}</b><i class="wel-tick">${set.has(i) ? "✓" : "＋"}</i></span></button>`).join("")}</div>`;
+  const grid = (pool, set, attr) => `<div class="wl-grid wl-rows">${pool.map((m, i) => `<button class="wl-row wel-r${set.has(i) ? " on" : ""}" ${attr}="${i}">${poster(coverOf(m), "w92")}<span class="body"><b>${esc(m.n)}${m.y ? ` <small>${esc(m.y)}</small>` : ""}</b><i class="wel-tick">${set.has(i) ? "✓" : "＋"}</i></span></button>`).join("")}</div>`;
   const step = n => {
     if (n === 2) body.innerHTML = `<small class="wel-step">Step 2 of 3</small><h3>Welcome to ${esc(s.name || c.name)}, ${esc(me.name)}! 🍿</h3><p class="hint">Tap the films you've already seen. It helps the club suggest the right things and shows how much your taste matches.</p>${grid(seenPool, seen, "data-ws")}<div class="wel-nav"><button data-wskip>Skip</button><button class="primary" data-wnext>Next${seen.size ? ` (${seen.size} seen)` : ""}</button></div>`;
     else body.innerHTML = `<small class="wel-step">Step 3 of 3</small><h3>What do you want to watch?</h3><p class="hint">Add a few to Up next. The ones your friends want too are at the top.</p>${grid(wantPool.filter(m => !seenPool.some((o, i) => seen.has(i) && key(o) === key(m))), want, "data-ww")}<div class="wel-nav"><button data-wback>Back</button><button class="primary" data-wdone>Done${want.size ? ` (${want.size} added)` : ""}</button></div>`;
@@ -778,7 +792,7 @@ function openActivity() {
   const since = LS.get(actKey(c.id), 0), list = activity(s, c.id); LS.set(actKey(c.id), now());
   let day = "";
   const rows = list.map((a, i) => { const d = iso(new Date(a.t)), head = d !== day ? `<h4 class="wl-sec">${esc(d === iso(new Date()) ? "Today" : d === isoAdd(iso(new Date()), -1) ? "Yesterday" : new Date(a.t).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }))}</h4>` : ""; day = d;
-    return `${head}<div class="act-i${a.t > since ? " new" : ""}" data-ai="${i}">${a.m ? poster(a.m.p, "w92") : `<span class="act-ic">${a.ic}</span>`}<div class="body"><span><b>${esc(a.who)}</b> ${a.txt}</span>${a.x ? `<small class="hint">“${esc(a.x)}”</small>` : ""}<small class="hint">${a.ic} ${esc(new Date(a.t).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }))}</small></div></div>`; }).join("");
+    return `${head}<div class="act-i${a.t > since ? " new" : ""}" data-ai="${i}">${a.m ? poster(coverOf(a.m), "w92") : `<span class="act-ic">${a.ic}</span>`}<div class="body"><span><b>${esc(a.who)}</b> ${a.txt}</span>${a.x ? `<small class="hint">“${esc(a.x)}”</small>` : ""}<small class="hint">${a.ic} ${esc(new Date(a.t).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }))}</small></div></div>`; }).join("");
   const bg = el(`<div class="sheet-bg"><div class="sheet act-sheet" role="dialog" aria-label="What's new"><h3>What's new</h3>
     ${rows || `${empty("🔔", "All quiet on the couch.", "Recommendations, reactions to your logs, replies and cinema plans show up here.")}`}<button data-x>Close</button></div></div>`);
   document.body.appendChild(bg);
@@ -816,7 +830,7 @@ function openFind() {
   const btn = (st, i) => `<div class="find-btns">${st.seen ? `<button class="find-go done" data-flog="${i}">✎ Edit my log</button><button class="find-go" data-fnow="${i}">↻ Again</button>`
     : `${st.onMine ? `<button class="find-go on" data-fdrop="${i}">✓ Up next</button>` : `<button class="find-go" data-fadd="${i}">＋ Up next</button>`}<button class="find-go primary" data-fnow="${i}">${K(items[i] || {}).ic} Log</button>`}</div>`;
   const row = (s, m, i) => { const st = status(s, m);
-    return `<div class="find-i" data-fi="${i}">${lastState ? posterB(lastState, m) : poster(m.p, "w154")}<div class="body"><b>${esc(m.n)}</b><small class="hint">${[m.y, K(m).l, m.a].filter(Boolean).map(esc).join(" · ")}</small>${st.rings ? `<div class="mw-ppl">${st.rings}</div>` : ""}${btn(st, i)}</div>${(r => r ? `<div class="ar-avg">${rateRing(r)}<small>${esc(rateSrc(m))}</small></div>` : "")(rateOf(m))}</div>`; };
+    return `<div class="find-i" data-fi="${i}">${lastState ? posterB(lastState, m) : poster(coverOf(m), "w154")}<div class="body"><b>${esc(m.n)}</b><small class="hint">${[m.y, K(m).l, m.a].filter(Boolean).map(esc).join(" · ")}</small>${st.rings ? `<div class="mw-ppl">${st.rings}</div>` : ""}${btn(st, i)}</div>${(r => r ? `<div class="ar-avg">${rateRing(r)}<small>${esc(rateSrc(m))}</small></div>` : "")(rateOf(m))}</div>`; };
   let redraw = () => {}, lastDraw = null;
   const manK = () => isTmK(findType) ? [] : findType === "all" ? shelfKinds().filter(k => !isTmK(k)) : [findType];
   const manual = () => { const t = q.value.trim(), ks = manK(); return t.length >= 2 && ks.length ? `<div class="find-manual"><small class="hint">Can't find “${esc(t)}”? Add it by name as:</small><div class="wl-frow">${ks.map(k => `<button class="chip" data-fman="${k}">${TK[k].ic} ${esc(TK[k].l)}</button>`).join("")}</div></div>` : ""; }; // v339
@@ -876,7 +890,7 @@ function openSearch(title, onPick, initial = "", foot = null, kind = "") {
         const found = kind && kind !== "movie" && kind !== "tv" ? await anySearch(text, kind) : await tmSearch(text);
         if (my !== seq) return;
         items = found;
-        res.innerHTML = items.length ? items.map((m, i) => `<button data-i="${i}">${poster(m.p, "w92")}<span><b>${esc(m.n)}</b><br><small class="hint">${K(m).ic} ${K(m).l}${m.y ? ` · ${esc(m.y)}` : ""}${m.a ? ` · ${esc(m.a)}` : ""}</small></span></button>`).join("") : `<p class="hint">Nothing found.</p>`;
+        res.innerHTML = items.length ? items.map((m, i) => `<button data-i="${i}">${poster(coverOf(m), "w92")}<span><b>${esc(m.n)}</b><br><small class="hint">${K(m).ic} ${K(m).l}${m.y ? ` · ${esc(m.y)}` : ""}${m.a ? ` · ${esc(m.a)}` : ""}</small></span></button>`).join("") : `<p class="hint">Nothing found.</p>`;
       } catch { res.innerHTML = `<p class="hint">Search isn't working right now. Check your connection.</p>`; }
     }, 300);
   });
@@ -1098,7 +1112,7 @@ const cnScore = (avg, r) => `<div class="ar-avg">${avg ? `<b>★ ${sc10(avg)}</b
 const cnCard = (m, t, r, c, seen, mine, extra) => {
   const sc = c.avg ? `<span class="cn-sc club">★ ${sc10(c.avg)} club</span>` : r ? `<span class="cn-sc" style="--c:${rateCol(r)}">★ ${r.toFixed(1)}</span>` : "";
   const badge = seen ? `<em class="cn-b ok">${lastState && m ? seenLbl(lastState, m) : "✓ Seen"}</em>` : mine ? `<em class="cn-b list">On your list</em>` : "";
-  return `<div class="cn-card${seen ? " seen" : ""}"${m ? ` data-open="${esc(key(m))}"` : ""}><div class="cn-pic">${poster(m?.p, "w342")}${sc}${badge}</div><b class="cn-n">${esc(m?.n || t)}</b>${c.html ? `<div class="cn-ppl">${c.html}</div>` : ""}${extra}</div>`; };
+  return `<div class="cn-card${seen ? " seen" : ""}"${m ? ` data-open="${esc(key(m))}"` : ""}><div class="cn-pic">${poster(coverOf(m), "w342")}${sc}${badge}</div><b class="cn-n">${esc(m?.n || t)}</b>${c.html ? `<div class="cn-ppl">${c.html}</div>` : ""}${extra}</div>`; };
 function ghentHtml(s) {
   if (!ghentList) { if (cine) setTimeout(loadGhent, 0); return `<p class="hint">Checking what's playing in Ghent…</p>`; }
   if (!ghentList.length) return empty("🎬", "Nothing well-rated playing.", "Check the Schedule tab for everything that's on.");
@@ -1557,7 +1571,7 @@ function forYouCard(s, part) {
   return "";
 }
 function findTitle(s, k) {
-  return s.wl.get(k)?.m || popList?.find(m => key(m) === k) || ghentList?.find(g => key(g.m) === k)?.m || Object.values(ghentCache).find(g => g?.m && key(g.m) === k)?.m || kp.find(f => key(f.m) === k)?.m || soonList?.l.find(f => key(f.m) === k)?.m || s.sugs.find(g => key(g.m) === k)?.m || [...s.outs.values()].find(o => key(o.m) === k)?.m || Object.values(s.saw).length && Object.keys(s.saw).map(sk => titleBySk(s, sk)).find(m => m && key(m) === k) || Object.values(s.picks).find(m => key(m) === k) || null;
+  return s.wl.get(k)?.m || [...(s.busy?.[k]?.values() || [])][0]?.m || [...(s.eps?.[k]?.values() || [])][0]?.m || popList?.find(m => key(m) === k) || ghentList?.find(g => key(g.m) === k)?.m || Object.values(ghentCache).find(g => g?.m && key(g.m) === k)?.m || kp.find(f => key(f.m) === k)?.m || soonList?.l.find(f => key(f.m) === k)?.m || s.sugs.find(g => key(g.m) === k)?.m || [...s.outs.values()].find(o => key(o.m) === k)?.m || Object.values(s.saw).length && Object.keys(s.saw).map(sk => titleBySk(s, sk)).find(m => m && key(m) === k) || Object.values(s.picks).find(m => key(m) === k) || null;
 }
 function openTitleByKey(s, k, focusSuggest) { const m = findTitle(s, k); if (m) openTitle(s, m, focusSuggest); }
 let titleSheet = null;
@@ -1664,7 +1678,7 @@ function openTitle(s, m, focusSuggest) {
   const bg = el(`<div class="sheet-bg"><div class="sheet title-sheet" role="dialog" aria-label="${esc(m.n)}">
     <button class="ts-x" id="tsClose" aria-label="Close">✕</button>
     <div class="ts-hero"></div>
-    <div class="ts-head">${poster(m.p, "w154")}<div class="ts-hd">
+    <div class="ts-head">${poster(coverOf(m), "w154")}<div class="ts-hd">
       <h3>${esc(m.n)}</h3>
       <small class="ts-meta">${K(m).ic} ${K(m).l}${m.y ? ` · ${esc(m.y)}` : ""}<span class="ts-facts"></span></small>
       <small class="ts-by hint"></small>
@@ -1797,8 +1811,8 @@ function dropList(id) { const all = LS.get("marqueeLists", {}); if (all[id]) all
 const tipsTo = (s, m) => { if (!m) return []; if (!s._tipm) { s._tipm = new Map(); for (const g of s.sugs) if (g.a !== me.id && s.members.has(g.a) && sugTo(s, g).includes(me.id)) { const k = key(g.m), a = s._tipm.get(k) || []; if (!a.some(x => x.a === g.a)) a.push(g); s._tipm.set(k, a); } } return s._tipm.get(key(m)) || []; };
 const posterB = (s, m, size = "w154", noList, rateSk) => { const seen = !!m && sawIt(s, m), mine = !seen && !noList && !!m && !!s.wl.get(key(m))?.adders.has(me.id), tips = tipsTo(s, m);
   const tip = tips.length ? `<em class="cn-b tip" style="background:${frCol(s, tips[0].a)}" title="${tips.every(g => g.pv) ? "Sent to you by" : "Tip from"} ${esc(tips.map(g => s.members.get(g.a)?.name || g.by).join(" & "))}">${tips.every(g => g.pv) ? "📨" : "👍"} ${esc(s.members.get(tips[0].a)?.name || tips[0].by || "Tip")}${tips.length > 1 ? ` +${tips.length - 1}` : ""}</em>` : "";
-  const pr = m && epProg(s, m); if (pr && !(seen && pr.done)) return `<span class="pb">${poster(m.p, size)}${tip}<em class="cn-b prog" title="Your progress">▶ ${esc(pr.lbl)}</em></span>`; // v342: episode / album progress
-  return seen || mine || tip ? `<span class="pb">${poster(m.p, size)}${tip}${seen || mine ? `<em class="cn-b ${seen ? "ok" : "list"}"${seen && rateSk ? ` data-mwrate="${esc(rateSk)}" title="Change your score" role="button"` : ""}>${seen ? seenLbl(s, m) + (rateSk ? " ✎" : "") : "Up next"}</em>` : ""}</span>` : poster(m?.p, size); };
+  const pr = m && epProg(s, m); if (pr && !(seen && pr.done)) return `<span class="pb">${poster(coverOf(m), size)}${tip}<em class="cn-b prog" title="Your progress">▶ ${esc(pr.lbl)}</em></span>`; // v342: episode / album progress
+  return seen || mine || tip ? `<span class="pb">${poster(coverOf(m), size)}${tip}${seen || mine ? `<em class="cn-b ${seen ? "ok" : "list"}"${seen && rateSk ? ` data-mwrate="${esc(rateSk)}" title="Change your score" role="button"` : ""}>${seen ? seenLbl(s, m) + (rateSk ? " ✎" : "") : "Up next"}</em>` : ""}</span>` : poster(coverOf(m), size); };
 // v296: the green bar shows your own score when you rated it ("✓ ★ 4.1").
 const myScore = (s, m) => { const x = sawMap(s, m)?.get(me.id); if (!x?.v) return 0; const srs = x.sr ? Object.values(x.sr).map(Number).filter(v => v > 0) : []; return +x.s || (srs.length ? srs.reduce((a, b) => a + b, 0) / srs.length : 0); };
 const seenLbl = (s, m) => ({ game: "Played", board: "Played", book: "Read", comic: "Read" })[kindOf(m)] || "Seen"; // v329: Played for games, Read for books and comics // v301: the bar only says Seen; your score is your own ring next to your friends'
@@ -1917,7 +1931,7 @@ const READY = {
 let justTicked = "";
 function listTiles(s, items, canDrop) {
   const jt = justTicked; justTicked = "";
-  return `<div class="wl-grid wl-rows">${items.map(m => { const r = rateOf(m), ok = sawIt(s, m), fr = [...sawMap(s, m).entries()].filter(([id, x]) => id !== me.id && x.v && (!x.m || key(x.m) === key(m))).map(([id, x]) => [id, s.members.get(id)?.name || x.name]).filter(([, n]) => n); return `<button class="wl-row ls-r${ok ? " seen" : ""}${ok && key(m) === jt ? " stamp" : ""}" data-lsopen="${esc(key(m))}" aria-label="${esc(m.n)}">${poster(m.p, "w92")}<span class="body"><b>${esc(m.n)}${m.y ? ` <small>${esc(m.y)}</small>` : ""}</b><span class="wl-rb">${r ? rateRing(r) : ""}${ok ? `<i class="row-ok tile-ok">✓ seen</i>` : `<i class="row-tick">tap if seen</i>`}</span>${fr.length ? `<span class="ls-fr">${fr.map(([id, n]) => `<i style="--c:${frCol(s, id)}">${esc(n)}</i>`).join("")}</span>` : ""}</span>${canDrop ? `<i class="ls-x" data-lsx="${esc(key(m))}" aria-label="Remove">✕</i>` : ""}</button>`; }).join("")}</div>`;
+  return `<div class="wl-grid wl-rows">${items.map(m => { const r = rateOf(m), ok = sawIt(s, m), fr = [...sawMap(s, m).entries()].filter(([id, x]) => id !== me.id && x.v && (!x.m || key(x.m) === key(m))).map(([id, x]) => [id, s.members.get(id)?.name || x.name]).filter(([, n]) => n); return `<button class="wl-row ls-r${ok ? " seen" : ""}${ok && key(m) === jt ? " stamp" : ""}" data-lsopen="${esc(key(m))}" aria-label="${esc(m.n)}">${poster(coverOf(m), "w92")}<span class="body"><b>${esc(m.n)}${m.y ? ` <small>${esc(m.y)}</small>` : ""}</b><span class="wl-rb">${r ? rateRing(r) : ""}${ok ? `<i class="row-ok tile-ok">✓ seen</i>` : `<i class="row-tick">tap if seen</i>`}</span>${fr.length ? `<span class="ls-fr">${fr.map(([id, n]) => `<i style="--c:${frCol(s, id)}">${esc(n)}</i>`).join("")}</span>` : ""}</span>${canDrop ? `<i class="ls-x" data-lsx="${esc(key(m))}" aria-label="Remove">✕</i>` : ""}</button>`; }).join("")}</div>`;
 }
 function openListSheet(s, l, ready, keepY) {
   const p = listProg(s, l), unseen = l.items.filter(m => !sawIt(s, m));
@@ -2236,7 +2250,7 @@ function bindWl(s, cands) {
 // ---------- face-off ----------
 const vsSeen = new Set();
 function faceoff(a, b, myVote) {
-  const side = (x, cls) => `<div class="fo-side ${cls}">${poster(x.m.p, "w185")}<b>${esc(x.m.n)}</b><small>${x.votes} vote${x.votes === 1 ? "" : "s"}</small>${seenTag(x.m.n)}
+  const side = (x, cls) => `<div class="fo-side ${cls}">${poster(coverOf(x.m), "w185")}<b>${esc(x.m.n)}</b><small>${x.votes} vote${x.votes === 1 ? "" : "s"}</small>${seenTag(x.m.n)}
     <button class="vote${myVote === key(x.m) ? " on" : ""}" data-vote="${esc(key(x.m))}">${myVote === key(x.m) ? "✓ Voted" : "Vote"}</button></div>`;
   return `<div class="faceoff">${side(a, "l")}<div class="fo-vs"><span>VS</span></div>${side(b, "r")}</div>`;
 }
@@ -2985,7 +2999,7 @@ function openSeenClash() {
     const s = derive(active().id), list = seenClash(s);
     if (!list.length) { bg.remove(); M.toast("All sorted. Up next only has titles you haven't seen."); render(); return; }
     bg.querySelector(".clash-list").innerHTML = list.map(w => { const x = sawMap(s, w.m).get(me.id), how = x.imp ? "imported" : x.old ? "marked seen before" : x.d ? `logged ${x.d}` : "marked watched";
-      return `<div class="clash-i">${poster(w.m.p, "w92")}<div class="body"><b>${esc(w.m.n)}${w.m.y ? ` <small>${esc(w.m.y)}</small>` : ""}</b><small class="hint">${esc(how)}${x.s ? ` · ${starStr(x.s, true)}` : ""}${x.x ? ` · “${esc(x.x.slice(0, 40))}”` : ""}</small>
+      return `<div class="clash-i">${poster(coverOf(w.m), "w92")}<div class="body"><b>${esc(w.m.n)}${w.m.y ? ` <small>${esc(w.m.y)}</small>` : ""}</b><small class="hint">${esc(how)}${x.s ? ` · ${starStr(x.s, true)}` : ""}${x.x ? ` · “${esc(x.x.slice(0, 40))}”` : ""}</small>
         <div class="clash-b"><button class="primary" data-cnot="${esc(key(w.m))}">Never seen it</button><button data-cseen="${esc(key(w.m))}">I've seen it</button></div></div></div>`; }).join("");
     bg.querySelector(".clash-n").textContent = `${list.length} to check`;
     bg.querySelectorAll("[data-cnot]").forEach(b => b.onclick = () => { const w = list.find(w => key(w.m) === b.dataset.cnot); act("saw", { sk: skOf(w.m), v: 0, m: w.m }); setTimeout(draw, 60); });
