@@ -159,7 +159,7 @@ const KINDS = new Set(["busy", "meta", "join", "nom", "drop", "vote", "pick", "u
 // "rx" { sk, e: emoji or "" } = your reaction to a watched title on the wall (one per person, the latest wins).
 const RX = ["🔥", "😂", "🧐", "👎"];
 // v327: games (RAWG, numeric id), books and comics (Open Library "OL…W" or Google Books "gb_…" id) are titles too.
-const okM = m => !!m && typeof m === "object" && ((m.t === "movie" || m.t === "tv" || m.t === "game") ? Number.isFinite(+m.i) : (m.t === "book" || m.t === "comic" || m.t === "board") && /^[\w-]{1,40}$/.test(String(m.i)));
+const okM = m => !!m && typeof m === "object" && ((m.t === "movie" || m.t === "tv") ? Number.isFinite(+m.i) : m.t === "game" ? Number.isFinite(+m.i) || /^mn_[\w-]{1,40}$/.test(String(m.i)) : (m.t === "book" || m.t === "comic" || m.t === "board") && /^[\w-]{1,40}$/.test(String(m.i)));
 const okP = p => /^\/[\w.-]{1,60}$/.test(p || "") || /^https:\/\/[\w./%-]{1,300}(\?[\w=&.%-]{0,200})?$/.test(p || "") ? p : "";
 function valid(e) {
   return e && typeof e.i === "string" && e.i.length <= 16 && KINDS.has(e.k) && typeof e.a === "string" && typeof e.t === "number" && typeof e.r === "number"
@@ -609,8 +609,11 @@ const gbM = (x, kind) => { const v = x.volumeInfo || {}; return { t: kind || (co
 // v334: PC and consoles only (user: no mobile games). RAWG parent platforms 1 PC, 2 PlayStation, 3 Xbox, 7 Nintendo, 5 Mac, 6 Linux; 4 iOS and 8 Android are left out.
 const RAWG_PF = [1, 2, 3, 7, 5, 6];
 const pcOrConsole = g => !g?.parent_platforms?.length || !g.parent_platforms.every(p => [4, 8].includes(p.platform?.id)); // mobile-only titles drop out
-const RAWG = async (path, q) => { const j = await jget(`https://api.rawg.io/api/${path}?key=${RAWG_KEY}&${q}${path === "games" ? `&parent_platforms=${RAWG_PF.join(",")}` : ""}`); if (j && Array.isArray(j.results)) j.results = j.results.filter(pcOrConsole); return j; };
-async function gameSearch(text) { return ((await RAWG("games", `search=${encodeURIComponent(text)}&page_size=12`)).results || []).map(gameM); }
+const RAWG = async (path, q) => { const j = await jget(`https://api.rawg.io/api/${path}?key=${RAWG_KEY}&${q}${path === "games" && !/(^|&)search=/.test(q) ? `&parent_platforms=${RAWG_PF.join(",")}` : ""}`); if (j && Array.isArray(j.results)) j.results = j.results.filter(pcOrConsole); return j; };
+// v339: search asks RAWG without a platform filter (brand-new games often have no platforms yet, so they'd vanish); mobile-only titles are still dropped. Nothing found = retry with the exact title.
+async function gameSearch(text) { let r = (await RAWG("games", `search=${encodeURIComponent(text)}&page_size=12`)).results || [];
+  if (!r.length) r = (await RAWG("games", `search=${encodeURIComponent(text)}&search_precise=true&search_exact=true&page_size=12`)).results || [];
+  return r.map(gameM); }
 // v328: comic series (Philémon, Kuifje, Suske en Wiske…) come from Wikidata, with a cover from Wikipedia; they can be logged as a whole, like a TV series.
 const WD = "https://www.wikidata.org/w/api.php?format=json&origin=*&";
 const wdFile = f => f ? `https://commons.wikimedia.org/wiki/Special%3AFilePath/${encodeURIComponent(f.replace(/ /g, "_")).replace(/[()'!*]/g, c => "%" + c.charCodeAt(0).toString(16).toUpperCase())}?width=300` : "";
@@ -651,9 +654,10 @@ async function anySearch(text, kind = "all") {
   const [t, g, b, bg] = await Promise.all([tmSearch(text).catch(() => []), gameSearch(text).catch(() => []), bookSearch(text, "").catch(() => []), boardSearch(text).catch(() => [])]);
   return [...t.slice(0, 10), ...g.slice(0, 4), ...b.slice(0, 4), ...bg.slice(0, 3)];
 }
-const linkOf = m => String(m.i).startsWith("wd_") ? [`https://www.wikidata.org/wiki/Special:GoToLinkedPage/nlwiki/${encodeURIComponent(String(m.i).slice(3))}`, "Wikipedia"] : m.t === "game" ? [`https://rawg.io/games/${encodeURIComponent(m.i)}`, "RAWG"] : (m.t === "book" || m.t === "comic") ? (String(m.i).startsWith("wd_") ? [`https://www.wikidata.org/wiki/Special:GoToLinkedPage/nlwiki/${encodeURIComponent(String(m.i).slice(3))}`, "Wikipedia"] : String(m.i).startsWith("gb_") ? [`https://books.google.com/books?id=${encodeURIComponent(String(m.i).slice(3))}`, "Google Books"] : [`https://openlibrary.org/works/${encodeURIComponent(m.i)}`, "Open Library"]) : [imdbUrl(m), "IMDb"];
+const linkOf = m => String(m.i).startsWith("mn_") ? [`https://duckduckgo.com/?q=${encodeURIComponent(`${m.n} ${TK[kindOf(m)]?.l || ""}`.trim())}`, "Search"] : String(m.i).startsWith("wd_") ? [`https://www.wikidata.org/wiki/Special:GoToLinkedPage/nlwiki/${encodeURIComponent(String(m.i).slice(3))}`, "Wikipedia"] : m.t === "game" ? [`https://rawg.io/games/${encodeURIComponent(m.i)}`, "RAWG"] : (m.t === "book" || m.t === "comic") ? (String(m.i).startsWith("wd_") ? [`https://www.wikidata.org/wiki/Special:GoToLinkedPage/nlwiki/${encodeURIComponent(String(m.i).slice(3))}`, "Wikipedia"] : String(m.i).startsWith("gb_") ? [`https://books.google.com/books?id=${encodeURIComponent(String(m.i).slice(3))}`, "Google Books"] : [`https://openlibrary.org/works/${encodeURIComponent(m.i)}`, "Open Library"]) : [imdbUrl(m), "IMDb"];
 async function otherInfo(m) {
   const strip = h => String(h || "").replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
+  if (String(m.i).startsWith("mn_")) return { genres: "", len: "", rate: "", votes: 0, src: "", by: m.a || "", cast: "", plot: "Added by name.", trailer: "", bd: "" }; // v339: a title added by hand has no online info
   if (m.t === "game") { const j = await jget(`https://api.rawg.io/api/games/${encodeURIComponent(m.i)}?key=${RAWG_KEY}`);
     return { genres: (j.genres || []).map(g => g.name).slice(0, 3).join(", "), len: j.playtime ? `about ${j.playtime}h to play` : "", rate: j.metacritic ? (j.metacritic / 10).toFixed(1) : "", votes: 0, src: "Metacritic",
       by: (j.developers || []).map(d => d.name).slice(0, 2).join(" & "), cast: (j.platforms || []).map(p => p.platform?.name).filter(Boolean).slice(0, 5).join(", "), castL: "On", plot: strip(j.description_raw || j.description).slice(0, 1200), trailer: "", bd: https(j.background_image_additional || j.background_image || ""), gl: (j.genres || []).map(g => g.name) }; }
@@ -800,16 +804,20 @@ function openFind() {
     : `${st.onMine ? `<button class="find-go on" data-fdrop="${i}">✓ Up next</button>` : `<button class="find-go" data-fadd="${i}">＋ Up next</button>`}<button class="find-go primary" data-fnow="${i}">${K(items[i] || {}).ic} Log</button>`}</div>`;
   const row = (s, m, i) => { const st = status(s, m);
     return `<div class="find-i" data-fi="${i}">${lastState ? posterB(lastState, m) : poster(m.p, "w154")}<div class="body"><b>${esc(m.n)}</b><small class="hint">${[m.y, K(m).l, m.a].filter(Boolean).map(esc).join(" · ")}</small>${st.rings ? `<div class="mw-ppl">${st.rings}</div>` : ""}${btn(st, i)}</div>${(r => r ? `<div class="ar-avg">${rateRing(r)}<small>${esc(rateSrc(m))}</small></div>` : "")(rateOf(m))}</div>`; };
-  let redraw = () => {};
-  const draw = (local0, remote0) => { const s = lastState, local = local0.filter(typeOk), remote = remote0 && remote0.filter(typeOk); items = [...local, ...(remote || [])]; redraw = () => draw(local0, remote0);
+  let redraw = () => {}, lastDraw = null;
+  const manK = () => isTmK(findType) ? [] : findType === "all" ? KIND_ORDER.filter(k => !isTmK(k)) : [findType];
+  const manual = () => { const t = q.value.trim(), ks = manK(); return t.length >= 2 && ks.length ? `<div class="find-manual"><small class="hint">Can't find “${esc(t)}”? Add it by name as:</small><div class="wl-frow">${ks.map(k => `<button class="chip" data-fman="${k}">${TK[k].ic} ${esc(TK[k].l)}</button>`).join("")}</div></div>` : ""; }; // v339
+  const draw = (local0, remote0) => { const s = lastState, local = local0.filter(typeOk), remote = remote0 && remote0.filter(typeOk); items = [...local, ...(remote || [])]; redraw = () => draw(local0, remote0); lastDraw = [local0, remote0];
     res.innerHTML = (local.length ? `<h4 class="wl-sec">In your club <i>${local.length}</i></h4>${local.map((m, i) => row(s, m, i)).join("")}` : "")
-      + (remote === null ? `<p class="hint">Searching…</p>` : remote.length ? `<h4 class="wl-sec">${local.length ? "More results" : "Results"}</h4>${remote.map((m, i) => row(s, m, local.length + i)).join("")}` : local.length ? "" : `<p class="hint">Nothing found. Check the spelling${findType === "movie" || findType === "tv" || findType === "all" ? ", or paste an IMDb link" : ""}.</p>`) + ((remote || []).some(m => !isTm(m)) ? `<p class="hint find-help">Games from <a class="link" href="https://rawg.io" target="_blank" rel="noopener">RAWG</a> · books and comics from Open Library and Google Books · series and board games from Wikidata</p>` : ""); };
+      + (remote === null ? `<p class="hint">Searching…</p>` : remote.length ? `<h4 class="wl-sec">${local.length ? "More results" : "Results"}</h4>${remote.map((m, i) => row(s, m, local.length + i)).join("")}` : local.length ? "" : `<p class="hint">Nothing found. Check the spelling${findType === "movie" || findType === "tv" || findType === "all" ? ", or paste an IMDb link" : ""}.</p>`) + ((remote || []).some(m => !isTm(m)) ? `<p class="hint find-help">Games from <a class="link" href="https://rawg.io" target="_blank" rel="noopener">RAWG</a> · books and comics from Open Library and Google Books · series and board games from Wikidata</p>` : "") + (remote ? manual() : ""); };
   q.addEventListener("input", () => { clearTimeout(timer); const text = q.value.trim(), my = ++seq;
     if (text.length < 2) { drawStart(); return; }
     const lq = text.toLowerCase(), local = known(lastState).filter(m => m.n.toLowerCase().includes(lq)).sort((a, b) => a.n.toLowerCase().indexOf(lq) - b.n.toLowerCase().indexOf(lq) || a.n.localeCompare(b.n)).slice(0, 12);
     draw(local, null);
     timer = setTimeout(async () => { try { const r = await anySearch(text, findType); if (my !== seq) return; const lk = new Set(local.map(key)); draw(local, r.filter(m => !lk.has(key(m)))); } catch { if (my === seq) draw(local, []); } }, 300); });
   res.addEventListener("click", e => {
+    const mn = e.target.closest("[data-fman]"); if (mn && lastDraw) { const n = q.value.trim().slice(0, 120), h = [...n].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36), m = { t: mn.dataset.fman, i: `mn_${n.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 24) || "x"}_${h}`, n, y: "", p: "" };
+      draw(lastDraw[0], [m, ...(lastDraw[1] || []).filter(x => key(x) !== key(m))]); return; }
     const dr = e.target.closest("[data-fdrop]"); if (dr) { const m = items[+dr.dataset.fdrop]; act("wldrop", { m }); M.toast(`${m.n} removed from Up next.`); dr.outerHTML = `<button class="find-go" data-fadd="${dr.dataset.fdrop}">＋ Up next</button>`; return; }
     const a = e.target.closest("[data-fadd]"); if (a) { const m = items[+a.dataset.fadd]; act("wl", { m }); M.toast(`${m.n} saved to Up next.`); a.outerHTML = `<button class="find-go on" data-fdrop="${a.dataset.fadd}">✓ Up next</button>`; return; }
     const lg = e.target.closest("[data-flog]"); if (lg) { const m = items[+lg.dataset.flog]; close(); openReview(lastState, skOf(m), m); return; }
