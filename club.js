@@ -2560,7 +2560,7 @@ function renderClub() {
   document.querySelectorAll("#clubView [data-shelf]").forEach(b => b.onclick = () => { setShelf(b.dataset.shelf); renderClub(); });
   document.querySelectorAll("[data-qtog]").forEach(x => x.onclick = () => { const id = x.dataset.qtog, on = !qOpenS.has(id); on ? qOpenS.add(id) : qOpenS.delete(id); renderClub(); if (on) setTimeout(() => document.getElementById(id)?.focus(), 30); });
   document.querySelectorAll("[data-arscsel]").forEach(x => x.onchange = () => { arScope = x.value; LS.set("marqueeWallScope", arScope); arWho = new Set(); renderClub(); });
-  document.querySelectorAll("[data-mwwsel]").forEach(x => x.onchange = () => { mwWhen = x.value; LS.set("marqueeWallWhen", mwWhen); renderClub(); });
+  document.querySelectorAll("[data-mww2]").forEach(x => x.onclick = () => { mwWhen = x.dataset.mww2; LS.set("marqueeWallWhen", mwWhen); renderClub(); });
   document.querySelectorAll("[data-wlssel]").forEach(x => x.onchange = () => { wlScope = x.value; LS.set("marqueeWlScope3", wlScope); renderClub(); });
   document.querySelectorAll("[data-fyline]").forEach(b => b.onclick = () => { mwTips = true; mwWhen = "now"; LS.set("marqueeWallWhen", mwWhen); arSort = "new"; LS.set("marqueeArSort2", arSort); if (arScope !== "all") { arScope = "all"; LS.set("marqueeWallScope", arScope); } mwPane = "list"; renderClub(); document.getElementById("mwCard")?.scrollIntoView({ block: "start" }); });
   document.querySelectorAll("[data-wlchk]").forEach(b => b.onclick = () => { wlChkOnly = b.dataset.wlchk === "1"; if (wlChkOnly) wlFiltOpen = false; renderClub(); });
@@ -2940,8 +2940,8 @@ function myWatchedCard(s) {
   const kw = TK[mwType === "all" ? shelfKinds()[0] : mwType] || TK.movie, whenSeg = !whoName && arSort === "new" ? scopeToggle("data-mww", mwWhen, [["old", "", "History", ""], ["now", "", kw.jn, ""]]).replace('class="scope"', 'class="scope mw-when"') : "";
   const chipsA = [...[...arGen].map(g => [g, "data-argen", g]), ...(arMin ? [[minLbl(arMin), "data-armin", 0]] : []), ...(arSent ? [["👍 Tips I sent", "data-arsent", 0]] : [])], filt = !!(arQ || chipsA.length);
   if (arFiltOpen && arAll.some(it => !genreCache[key(it.m)])) setTimeout(() => fillGenres(arAll), 0);
-  const scopeSel = cmpSel("data-arscsel", [["all", "Everyone"], ...(frsA.length ? [["fr", "Friends"]] : []), ["mine", "Mine"]], arScope, "Whose titles"), whenSel = !whoName && arSort === "new" ? cmpSel("data-mwwsel", [["now", kw.jn], ["old", "History"]], mwWhen, "When") : "";
-  const tools = !whoName && arAll.length ? `${libTools({ compact: { pre: scopeSel + whenSel }, below: arScope === "fr" ? libFrRow(s, frsA, nOfA) : "", qid: "arQ", q: arQ, fattr: "data-arfo", nf: chipsA.length, open: arFiltOpen, chips: chipsA,
+  const scopeSel = cmpSel("data-arscsel", [["all", "Everyone"], ...(frsA.length ? [["fr", "Friends"]] : []), ["mine", "Mine"]], arScope, "Whose titles"), whenTabs = !whoName && arSort === "new" && arAll.length ? `<div class="when-tabs" role="tablist">${[["now", kw.jn], ["old", "History"]].map(([k, l]) => `<button class="shelf${k === mwWhen ? " on" : ""}" data-mww2="${k}" role="tab" aria-selected="${k === mwWhen}">${esc(l)}</button>`).join("")}</div>` : ""; // v345: pill tabs instead of a dropdown
+  const tools = !whoName && arAll.length ? `${libTools({ compact: { pre: scopeSel }, below: arScope === "fr" ? libFrRow(s, frsA, nOfA) : "", qid: "arQ", q: arQ, fattr: "data-arfo", nf: chipsA.length, open: arFiltOpen, chips: chipsA,
       sortSel: ["data-arso", [["new", "Newest"], ["avg", "Club favourites"], ["div", "Most divided"], ["most", "Most seen"], ["az", "A–Z"]], arSort],
       gen: { attr: "data-argen", sel: arGen, list: genreCounts(arAll.map(it => it.m)) }, fold: arMinFold() + `<div class="ar-who ar-min"><button class="chip${arSent ? " on" : ""}" data-arsent="${arSent ? 0 : 1}" aria-pressed="${arSent}">👍 Tips I sent</button></div>` })}` : "";
   return `<div id="mwCard">${monthRecap(s)}${location.hash === "#demo" && !hasDemo(active().id) ? `<button class="fy-demo" data-demo="1">Add test friends</button>` : ""}${tools}
@@ -2949,7 +2949,7 @@ function myWatchedCard(s) {
       const sp = ag.split, sm = sp && titleBySk(s, sp.sk);
       return `<p class="hint mw-ag">🤝 You and ${esc(whoName)} agree <b>${ag.pct}%</b> on ${ag.n} films.${sm ? ` Biggest split: <b>${esc(sm.n)}</b> (you ${starStr(sp.a)}, ${esc(whoName)} ${starStr(sp.b)}).` : ""}</p>`; })()}
     ${filt || items.length || oldN || arSort !== "new" ? "" : mwWhen === "old" ? empty("↺", "Nothing here yet.", "Titles you log as seen before, and imports, show up here.") : `${empty("🛋️", "The couch is empty.", "Tap ＋ Add to log what you watched.")}`}
-    ${typeSeg ? `<div class="mw-ctl">${typeSeg}</div>` : ""}${forYouCard(s, "tips")}${busyLine(s)}
+    ${whenTabs}${typeSeg ? `<div class="mw-ctl">${typeSeg}</div>` : ""}${forYouCard(s, "tips")}${busyLine(s)}
     ${arSort !== "new" ? `<div class="mw-list" id="arList">${archiveRows(s)}</div>` : `<div class="mw-list">${recent.length ? rowsOf(recent) : filt ? `<p class="hint">Nothing on the Wall matches.</p>` : ""}</div>
     ${oldN ? `<h5 class="mw-mo">Imported</h5><div class="mw-list" id="mwOld">${archiveRows(s, null, oldL)}</div>` : ""}`}
   </div>`;
