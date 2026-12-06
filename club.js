@@ -299,6 +299,7 @@ function derive(clubId) {
         // Editing stars or a review of an undated watch (import or quick tap) keeps it where it was: it isn't a new "just watched".
         // Before 26 Nov 2026 the review sheet stamped today's date on such edits; those get repaired here too.
         if (e.v && p0?.v && !e.rw && !e.old && !p0.d && !p0.old && (!e.d || (e.t < 1795698000000 && e.d === iso(new Date(e.t)) && iso(new Date(p0.at0 || p0.at || 0)) !== e.d && (e.x || "") === (p0.x || "")))) { e = { ...e, d: "", at0: p0.at0 || p0.at, imp: e.imp || p0.imp }; }
+        if (e.v && p0?.v && p0.imp && !e.imp && !e.rw && !e.old && e.d && e.d === p0.d) e = { ...e, imp: 1 }; // v338: re-rating an import kept its diary date, it is still an import (History, not Just watched)
         if (!e.v) s.rw[e.sk]?.delete(e.a);
         else if (e.rw && p0?.v) { const r = (s.rw[e.sk] ||= new Map()), o = r.get(e.a) || { n: 0, past: [] }; o.n++; const d0 = p0.old || p0.imp ? "" : p0.d || iso(new Date(p0.at || 0)); if (d0) o.past.push({ d: d0, s: p0.s, x: p0.x }); r.set(e.a, o); } }
       if (e.sk) (s.saw[e.sk] ||= new Map()).set(e.a, { v: !!e.v, name: e.n, at: e.t, s: e.v ? Math.max(0, Math.min(5, Math.round((+e.s || 0) * 10) / 10)) : 0, x: e.v ? e.x || "" : "", d: e.v ? e.d || "" : "", imp: !!e.imp, old: !!e.old, at0: e.at0 || 0, lt: e.v && e._p0?.v && !e.rw && (e.d || "") === (e._p0.d || "") && !!e.old === !!e._p0.old ? e._p0.lt || e._p0.at : e.t, wd: e.v ? (e.wd && e.d ? e.d : e._p0?.wd || "") : "", m: e.m || e._p0?.m || null, ss: e.v ? e.ss || null : null, sr: e.v ? e.sr || null : null }); break;
@@ -1561,7 +1562,7 @@ function openSeason(s0, sk, m, q, redraw) {
   bg.querySelector("[data-sw]").onclick = () => { bg.querySelector(".rev-pick").hidden = false; bg.querySelector(".rev-step2").hidden = true; };
   const close = () => bg.remove();
   bg.addEventListener("click", e => { if (e.target === bg || e.target.closest("[data-x]")) close(); });
-  const base = () => prev ? { ...(prev.s ? { s: prev.s } : {}), ...(prev.x ? { x: prev.x } : {}), ...(prev.old ? { old: 1 } : prev.d ? { d: prev.d } : {}) } : (old ? { old: 1 } : { d: bg.querySelector("#ssD").value || today });
+  const base = () => prev ? { ...(prev.s ? { s: prev.s } : {}), ...(prev.x ? { x: prev.x } : {}), ...(prev.old ? { old: 1 } : prev.d ? { d: prev.d } : {}), ...(prev.imp ? { imp: 1 } : {}), ...(prev.imp && prev.wd ? { wd: 1 } : {}) } : (old ? { old: 1 } : { d: bg.querySelector("#ssD").value || today });
   const mm = { t: m.t, i: m.i, n: m.n, y: m.y, p: m.p };
   bg.querySelector("#ssSave").onclick = () => {
     const ss = { ...(prev?.ss || {}) }, sr = { ...(prev?.sr || {}) };
@@ -2525,7 +2526,7 @@ function titleBySk(s, sk) {
 // My watched list: the date I watched it (picked in the review sheet), else the day I tapped Watched. Bulk imports without a date don't count.
 // Only what you log in Marquee counts per year. Imported titles count only if you switch on "Letterboxd diary dates" (and the diary has a date).
 let mwDiary = LS.get("marqueeMwDiary", false);
-const watchedOn = x => x.old ? "" : x.imp ? (mwDiary && x.wd) || "" : x.d || iso(new Date(x.at0 || x.at || 0));
+const watchedOn = x => x.old || x.imp || x.wd ? "" : x.d || iso(new Date(x.at0 || x.at || 0)); // v338: imports (also Letterboxd diary-dated ones) only live under History, never on Just watched
 // How much two members agree: films both rated, 100% = same stars every time (needs 3+ films in common).
 function agreeOf(s, a, b) {
   const ds = []; for (const [sk, mp] of Object.entries(s.saw)) { const x = mp.get(a), y = mp.get(b); if (x?.v && y?.v && x.s && y.s) ds.push({ sk, d: Math.abs(x.s - y.s), a: x.s, b: y.s }); }
@@ -2818,7 +2819,6 @@ function myWatchedCard(s) {
     ${(() => { if (!whoName) return ""; const ag = agreeOf(s, me.id, mwWho); if (!ag) return `<p class="hint mw-ag">🤝 Rate 3 films you've both seen to see how much you and ${esc(whoName)} agree.</p>`;
       const sp = ag.split, sm = sp && titleBySk(s, sp.sk);
       return `<p class="hint mw-ag">🤝 You and ${esc(whoName)} agree <b>${ag.pct}%</b> on ${ag.n} films.${sm ? ` Biggest split: <b>${esc(sm.n)}</b> (you ${starStr(sp.a)}, ${esc(whoName)} ${starStr(sp.b)}).` : ""}</p>`; })()}
-    ${!whoName && diaryN ? `<button class="chip${mwDiary ? " on" : ""}" id="mwDiary">${mwDiary ? "✓ " : ""}Include ${diaryN} from my Letterboxd diary</button>` : ""}
     ${filt || items.length || oldN || arSort !== "new" ? "" : mwWhen === "old" ? empty("↺", "Nothing here yet.", "Titles you log as seen before, and imports, show up here.") : `${empty("🛋️", "The couch is empty.", "Tap ＋ Add to log what you watched.")}`}
     ${typeSeg ? `<div class="mw-ctl">${typeSeg}</div>` : ""}${forYouCard(s, "tips")}${busyLine(s)}
     ${arSort !== "new" ? `<div class="mw-list" id="arList">${archiveRows(s)}</div>` : `<div class="mw-list">${recent.length ? rowsOf(recent) : filt ? `<p class="hint">Nothing on the Wall matches.</p>` : ""}</div>
@@ -2880,7 +2880,7 @@ function openReview(s, sk, m0, opts = {}) {
     const news = from.length ? { to: [...new Set(from.map(g => g.a))], title: `${me.name} ${K(m || {}).v.toLowerCase()} ${name}${sc ? " " + starStr(sc, true) : ""}`, body: x || `Your recommendation${from.length > 1 ? "s" : ""} worked.` } : null;
     const sr = {}; for (const k of picked) if (prev?.sr?.[k]) sr[k] = prev.sr[k];
     const keepUndated = prev && !again && !old && !prev.d && !prev.old && d === today;
-    act("saw", { sk, v: 1, ...(Object.keys(sr).length ? { sr } : {}), ...(rw ? { rw: 1 } : {}), ...(old ? { old: 1 } : keepUndated ? (prev.imp ? { imp: 1 } : {}) : { d }), ...(picked.size ? { ss } : {}), ...(sc ? { s: sc } : {}), ...(x ? { x } : {}), ...(m ? { m: { t: m.t, i: m.i, n: m.n, y: m.y, p: m.p } } : {}) }, news);
+    act("saw", { sk, v: 1, ...(Object.keys(sr).length ? { sr } : {}), ...(rw ? { rw: 1 } : {}), ...(old ? { old: 1 } : keepUndated ? (prev.imp ? { imp: 1 } : {}) : prev?.imp && !again && d === prev.d ? { d, imp: 1, ...(prev.wd ? { wd: 1 } : {}) } : { d }), ...(picked.size ? { ss } : {}), ...(sc ? { s: sc } : {}), ...(x ? { x } : {}), ...(m ? { m: { t: m.t, i: m.i, n: m.n, y: m.y, p: m.p } } : {}) }, news);
     // Cancel my "Still on for…?" nudges for this title: an empty recipient list makes the sender drop it.
     for (const g of s.sugs.filter(g => skOf(g.m) === sk && accAt(s, g, me.id))) window.MarqueePush?.send({ to: [], id: `acc_${g.id}_${me.id}`.replace(/[^\w]/g, "").slice(0, 60), title: "-", body: "" });
     // Recommend: it goes to the whole club, as a 👍 tip on everyone's wall.
