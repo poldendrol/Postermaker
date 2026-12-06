@@ -1576,44 +1576,48 @@ function openTitle(s, m, focusSuggest) {
   const talk = talkOf(s, m).slice(-30);
   const wl = s.wl.get(key(m));
   const next = iso(nightAfter(now(), s.day));
+  // v335: redesigned title sheet. ✕ on top, score pills, two clear buttons (or your green log card), chip row, Friends, About, Talk.
+  const mineX = s.saw[sk]?.get(me.id), iSaw = !!mineX?.v && (!mineX.m || key(mineX.m) === key(m)), onL = !!wl?.adders.has(me.id);
+  const clubSc = [...(s.saw[sk] || new Map()).values()].map(x => x.v && x.s).filter(Boolean), cAvg = clubSc.length ? clubSc.reduce((x, y) => x + y, 0) / clubSc.length : 0;
+  const frSaw = [...(s.saw[sk] || new Map()).entries()].filter(([id, x]) => id !== me.id && x.v && s.members.has(id) && (!x.m || key(x.m) === key(m))).sort((a, b) => (b[1].s || 0) - (a[1].s || 0));
+  const frWant = wl ? [...wl.adders.keys()].filter(id => id !== me.id && s.members.has(id) && !frSaw.some(([f]) => f === id)) : [];
+  const nmOf = id => s.members.get(id)?.name || "?", andJ = a => a.length > 1 ? `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}` : a[0] || "";
   const bg = el(`<div class="sheet-bg"><div class="sheet title-sheet" role="dialog" aria-label="${esc(m.n)}">
+    <button class="ts-x" id="tsClose" aria-label="Close">✕</button>
     <div class="ts-hero"></div>
     <div class="ts-head">${poster(m.p, "w154")}<div class="ts-hd">
       <h3>${esc(m.n)}</h3>
-      <small class="ts-meta">${K(m).l}${m.y ? ` · ${esc(m.y)}` : ""}<span class="ts-facts"></span></small>
+      <small class="ts-meta">${K(m).ic} ${K(m).l}${m.y ? ` · ${esc(m.y)}` : ""}<span class="ts-facts"></span></small>
       <small class="ts-by hint"></small>
-      <div class="ts-rate">
-        <div class="ts-score"><span class="rring big" style="--p:0;--c:#3d3747"><b>–</b></span><div><b class="ts-lbl">${esc(rateSrc(m))}</b><small class="hint">Loading…</small></div></div>
-        ${(() => { const club = [...(s.saw[sk] || new Map()).values()].map(x => x.v && x.s).filter(Boolean), cAvg = club.length ? club.reduce((x, y) => x + y, 0) / club.length : 0;
-          return `<div class="ts-score club">${cAvg ? `<span class="rring big" style="--p:${Math.round(cAvg * 20)};--c:var(--accent)"><b>${sc10(cAvg)}</b></span>` : `<span class="rring big" style="--p:0;--c:var(--accent)"><b>–</b></span>`}<div><b class="ts-lbl">Club${cAvg ? ` <span class="ts-stars" style="--c:var(--accent)">${starStr(cAvg)}</span>` : ""}</b><small class="hint">${cAvg ? `${club.length} rating${club.length === 1 ? "" : "s"}` : "No ratings yet"}${seen.length ? ` · ${K(m).v.toLowerCase()} by ${esc(seen.join(", "))}` : ""}</small></div></div>`; })()}
-      </div></div></div>
-    <div class="ts-btns three">
-      ${(() => { const x = s.saw[sk]?.get(me.id), seen = !!x?.v && (!x.m || key(x.m) === key(m)), onL = !!wl?.adders.has(me.id);
-        return `<button class="ts-btn${onL ? " on" : ""}" data-tslist><span>${onL ? "✓" : "＋"}</span>${onL ? "On Up next" : "Add to Up next"}</button>`
-          + (seen ? `<button class="ts-btn on" data-tsw><span>✓</span>${K(m).v} · edit</button><button class="ts-btn" data-tsnow><span>↻</span>${K(m).again}</button>`
-            : `<button class="ts-btn" data-tsnow><span>${K(m).ic}</span>${K(m).now}</button><button class="ts-btn" data-tsold><span>↺</span>${K(m).old}</button>`); })()}
-    </div>
-    ${(() => { const x = s.saw[sk]?.get(me.id); if (!x?.v || (x.m && key(x.m) !== key(m))) return "";
-      return `<div class="ts-my"><small class="hint">Your score</small>${scoreBar()}<small class="hint ts-myv">${x.s ? `${sc10(x.s)}/5` : "tap the stars to score"}</small></div>`; })()}
+      <div class="ts-pills"><span class="ts-pill ext skel"><i></i>${esc(rateSrc(m))}</span>${cAvg ? `<span class="ts-pill club" title="Club average of ${clubSc.length}"><i>${sc10(cAvg)}</i>Club · ${clubSc.length}</span>` : ""}</div>
+    </div></div>
+    ${iSaw ? `<div class="ts-log">
+        <div class="tl-top"><span class="tl-ok">✓ ${K(m).v}</span><small class="hint">${mineX.old ? esc(K(m).sb.toLowerCase()) : mineX.d ? esc(new Date(mineX.d + "T12:00").toLocaleDateString(undefined, { day: "numeric", month: "short", year: mineX.d.slice(0, 4) === String(new Date().getFullYear()) ? undefined : "numeric" })) : ""}</small><button class="link tl-ed" data-tsw>✎ Edit</button></div>
+        ${scoreBar()}
+        ${mineX.x ? `<p class="tl-x" data-tsedit>“${esc(mineX.x)}”</p>` : `<button class="link tl-wr" data-tsedit>＋ Write a review</button>`}
+      </div>`
+      : `<div class="ts-btns two"><button class="ts-btn${onL ? " on" : ""}" data-tslist>${onL ? "✓ Up next" : "＋ Up next"}</button><button class="ts-btn pri" data-tsnow>${K(m).ic} I ${K(m).v.toLowerCase()} it</button></div>`}
     ${(() => { const pv = s.sawPrev[sk]?.get(me.id), cur = s.saw[sk]?.get(me.id); if (!pv || (cur?.v && (!pv.x || cur.x === pv.x) && (!pv.d || cur.d === pv.d) && (!pv.s || cur.s === pv.s))) return "";
       return `<button class="chip ts-restore" data-tsrestore>↺ Bring back your earlier log${pv.m?.y ? ` of ${esc(pv.m.n)} (${esc(pv.m.y)})` : ""}${pv.d ? ` · ${esc(pv.d)}` : ""}${pv.s ? ` · ${starStr(pv.s, true)}` : ""}${pv.x ? ` · “${esc(pv.x.slice(0, 50))}”` : ""}</button>`; })()}
     <div class="ts-acts">
-      ${others.length ? `<button class="ts-act${sugs.some(g => g.a === me.id && !g.pv) ? " on" : ""}" id="tsSugOpen"><span>👍</span>${sugs.some(g => g.a === me.id && !g.pv) ? "Recommended ✓" : "Recommend to club"}</button><button class="ts-act" id="tsSendOpen"><span>📨</span>Send to…</button>` : ""}
-      ${isTm(m) ? `<button class="ts-act" data-tspost><span>📸</span>Post</button>` : ""}
-      ${(([u, l]) => `<a class="ts-act" href="${esc(u)}" target="_blank" rel="noopener"><span>🔗</span>${l}</a>`)(linkOf(m))}
-      <button class="ts-act" data-tsmore><span>⋯</span>More</button>
+      ${iSaw ? `<button class="chip ts-act" data-tsagain>↻ ${K(m).v} again</button><button class="chip ts-act${onL ? " on" : ""}" data-tslist>${onL ? "✓ Up next" : "＋ Up next"}</button>` : ""}
+      ${others.length ? `<button class="chip ts-act${sugs.some(g => g.a === me.id && !g.pv) ? " on" : ""}" id="tsSugOpen">👍 ${sugs.some(g => g.a === me.id && !g.pv) ? "Recommended ✓" : "Recommend"}</button><button class="chip ts-act" id="tsSendOpen">📨 Send to…</button>` : ""}
+      ${isTm(m) ? `<button class="chip ts-act" data-tspost>📸 Post</button>` : ""}
+      ${(([u, l]) => `<a class="chip ts-act" href="${esc(u)}" target="_blank" rel="noopener">🔗 ${l}</a>`)(linkOf(m))}
+      <button class="chip ts-act" data-tsmore aria-label="More">⋯</button>
     </div>
     ${others.length ? `<div class="ts-send" hidden><small class="hint">📨 Send ${esc(m.n)} to:</small><div class="wl-views ts-to">${others.map(([id, x]) => `<button class="chip" data-sendto="${esc(id)}" style="--c:${frCol(s, id)}">${esc(x.name)}</button>`).join("")}</div><button class="primary" id="tsSendGo" disabled>Pick who to send it to</button></div>` : ""}
     ${(() => { const mineG = sugs.filter(g => g.a === me.id), by = [...new Map(forMe.map(g => [g.a, g])).values()]; if (!by.length && !mineG.length) return "";
       const st = by.some(g => accAt(s, g, me.id)) || wl?.adders.has(me.id), saw = by.length && !sugOpen(s, by[0], me.id);
       const pvOnly = by.length && by.every(g => g.pv);
-      return `<div class="sug-due"><span class="rec-badge${pvOnly ? " pv" : ""}">${pvOnly ? "📨 Sent to you" : "👍 Tip"}</span> ${by.length ? `${pvOnly ? "by" : "from"} <b>${esc(by.map(g => s.members.get(g.a)?.name || g.by).join(" & "))}</b>${saw ? " · you watched it" : st ? " · ✓ on Up next" : ""}` : ""}${mineG.length ? `${by.length ? "<br>" : ""}${(c => c.length ? `You recommended this to the club · <button class="link" data-sugdrop="${esc(c.map(g => g.id).join(","))}">take back</button>` : "")(mineG.filter(g => !g.pv))}${(p => p.length ? `${mineG.some(g => !g.pv) ? "<br>" : ""}📨 You sent this to ${esc([...new Set(p.flatMap(g => sugTo(s, g)))].map(id => s.members.get(id)?.name || "?").join(", "))} · <button class="link" data-sugdrop="${esc(p.map(g => g.id).join(","))}">take back</button>` : "")(mineG.filter(g => g.pv))}` : ""}</div>`; })()}
+      return `<div class="sug-due"><span class="rec-badge${pvOnly ? " pv" : ""}">${pvOnly ? "📨 Sent to you" : "👍 Tip"}</span> ${by.length ? `${pvOnly ? "by" : "from"} <b>${esc(by.map(g => s.members.get(g.a)?.name || g.by).join(" & "))}</b>${saw ? ` · you ${K(m).v.toLowerCase()} it` : st ? " · ✓ on Up next" : ""}` : ""}${mineG.length ? `${by.length ? "<br>" : ""}${(c => c.length ? `You recommended this to the club · <button class="link" data-sugdrop="${esc(c.map(g => g.id).join(","))}">take back</button>` : "")(mineG.filter(g => !g.pv))}${(p => p.length ? `${mineG.some(g => !g.pv) ? "<br>" : ""}📨 You sent this to ${esc([...new Set(p.flatMap(g => sugTo(s, g)))].map(id => s.members.get(id)?.name || "?").join(", "))} · <button class="link" data-sugdrop="${esc(p.map(g => g.id).join(","))}">take back</button>` : "")(mineG.filter(g => g.pv))}` : ""}</div>`; })()}
     <div class="ts-fix" hidden>${isTv(m) ? `<div class="ts-seasons"><small class="hint">Loading seasons…</small></div>` : ""}<div class="ts-fixrow"><button class="chip" data-tsfix>✎ Wrong match? Pick the right one</button>${m.t === "tv" ? `<button class="chip" data-tsfilm>${isTv(m) ? "🎬 It's a film" : "📺 It's a series"}</button>` : ""}</div></div>
-
-    ${wl && [...wl.adders.keys()].some(a => a !== me.id) ? `<small class="hint">On ${esc([...wl.adders.entries()].filter(([a]) => a !== me.id).map(([, n]) => n).join(", "))}'s list</small>` : ""}
-    <div class="ts-info"><small class="hint">Loading info…</small></div>
-    ${isTm(m) ? `<div class="ts-prov"><small class="hint">Where to stream…</small></div>` : ""}
-    ${(() => { // Reviews first (your own on top), each with the replies aimed at it; the rest of the talk as a chat below.
+    ${others.length ? `<div class="ts-sec ts-friends"><h4 class="ts-h">Friends</h4>${frSaw.length || frWant.length ? `<div class="ts-rings">${[...frSaw.map(([id, x]) => frRing(s, id, x.s)), ...frWant.map(id => frRing(s, id, 0, "want"))].join("")}</div>
+      <small class="hint">${[frSaw.length ? `${K(m).v} by ${esc(andJ(frSaw.map(([id]) => nmOf(id))))}` : "", frWant.length ? `on ${esc(andJ(frWant.map(nmOf)))}'s Up next` : ""].filter(Boolean).join(" · ")}</small>`
+      : `<small class="hint">No friend has ${K(m).v.toLowerCase()} it yet${iSaw ? ". 👍 Recommend it to the club?" : "."}</small>`}</div>` : ""}
+    <div class="ts-sec ts-about"><h4 class="ts-h">About</h4><div class="ts-info"><i class="ts-skel"></i><i class="ts-skel"></i><i class="ts-skel short"></i></div>
+    ${isTm(m) ? `<div class="ts-prov"><small class="hint">Where to stream…</small></div>` : ""}</div>
+    ${(() => { // Friends' reviews (each with the replies aimed at it), then the rest of the talk. Your own review lives in your log card, unless someone replied to it.
       const rs = [...(s.saw[sk] || new Map()).entries()].filter(([, x]) => x.v && (x.s || x.x)).sort(([a, x], [b, y]) => (b === me.id) - (a === me.id) || (y.at || 0) - (x.at || 0));
       const nm = (id, n) => id === me.id ? "You" : s.members.get(id)?.name || n || "?", col = id => id === me.id ? "var(--me-c)" : frCol(s, id) || "#888";
       const when = t => { if (!t) return ""; const d = (Date.now() - t) / 6e4; return d < 1 ? "now" : d < 60 ? `${Math.round(d)}m` : d < 1440 ? `${Math.round(d / 60)}h` : d < 1440 * 7 ? `${Math.round(d / 1440)}d` : new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short" }); };
@@ -1625,27 +1629,28 @@ function openTitle(s, m, focusSuggest) {
       const msg = e => { const id = e.a, t = target(e); let x = esc(e.x); if (t) { const n = t[1].length + 1; x = `<b class="tk-at">${esc(e.x.slice(0, n))}</b>${esc(e.x.slice(n))}`; }
         return `<div class="tk-msg${id === me.id ? " me" : ""}"><span class="tk-av" style="--c:${col(id)}">${esc(((id === me.id ? me.name : nm(id, e.n)) || "?")[0].toUpperCase())}</span><div class="tk-b"><span class="tk-h"><b>${esc(nm(id, e.n))}</b><small>${when(e.t)}</small></span><p>${x}</p></div></div>`; };
       const rev = ([id, x]) => { const mine = id === me.id, reps = replyTo.get(id) || [];
-        return `<div class="tk-rev${mine ? " mine" : ""}"><div class="tk-top"${mine ? " data-tsedit" : ""}><span class="tk-av" style="--c:${col(id)}">${esc(((id === me.id ? me.name : nm(id, x.name)) || "?")[0].toUpperCase())}</span><b>${esc(nm(id, x.name))}</b>${x.s ? `<span class="tk-st">${starStr(x.s)}</span>` : ""}<small>${when(x.at)}</small>${mine ? `<button class="link ts-edit">✎ change</button>` : `<button class="link ts-reply" data-tsreply="${esc(nm(id, x.name))}">↩ Reply</button>`}</div>${x.x ? `<p class="tk-x">“${esc(x.x)}”</p>` : ""}${reps.length ? `<div class="tk-reps">${reps.map(msg).join("")}</div>` : ""}</div>`; };
-      const n = rs.length + talk.length;
-      return `<h4 class="wl-sec">Reviews &amp; talk <i>${n || ""}</i></h4><div class="ts-talk">${rs.map(rev).join("")}${loose.length ? `<div class="tk-chat">${loose.map(msg).join("")}</div>` : ""}${n ? "" : empty("💬", "No reviews yet.", "Be the first to say what you thought.")}</div>`; })()}
-    <div class="say"><input type="text" id="tsSay" maxlength="600" placeholder="Add a comment…" enterkeyhint="send"><button class="primary" id="tsSend">Send</button></div>
-    <button id="tsClose">Close</button></div></div>`);
+        return `<div class="tk-rev${mine ? " mine" : ""}"><div class="tk-top"${mine ? " data-tsedit" : ""}><span class="tk-av" style="--c:${col(id)}">${esc(((id === me.id ? me.name : nm(id, x.name)) || "?")[0].toUpperCase())}</span><b>${esc(nm(id, x.name))}</b>${x.s ? `<span class="tk-st">${starStr(x.s)}</span>` : ""}<small>${when(x.at)}</small>${mine ? "" : `<button class="link ts-reply" data-tsreply="${esc(nm(id, x.name))}">↩ Reply</button>`}</div>${x.x ? `<p class="tk-x">“${esc(x.x)}”</p>` : ""}${reps.length ? `<div class="tk-reps">${reps.map(msg).join("")}</div>` : ""}</div>`; };
+      const shown = rs.filter(([id]) => id !== me.id || (iSaw && replyTo.get(id)?.length)), n = shown.length + talk.length;
+      return `<div class="ts-sec"><h4 class="ts-h">Talk${n ? ` · ${n}` : ""}</h4><div class="ts-talk">${shown.map(rev).join("")}${loose.length ? `<div class="tk-chat">${loose.map(msg).join("")}</div>` : ""}</div>
+        <div class="say"><input type="text" id="tsSay" maxlength="600" placeholder="Say something about it…" enterkeyhint="send"><button class="primary" id="tsSend">Send</button></div></div>`; })()}
+  </div></div>`);
   document.body.appendChild(bg); titleSheet = bg;
-  titleInfo(m).then(i => {
+  // v335: never stuck on "Loading…": the lookup gets 8 seconds, then whatever didn't come is hidden.
+  Promise.race([titleInfo(m), new Promise(r => setTimeout(() => r(null), 8000))]).then(i => {
+    if (!bg.isConnected) return;
     const hero = bg.querySelector(".ts-hero"); if (hero && i?.bd) { const im = new Image(), u = imgUrl(i.bd, "w780"); im.onload = () => { hero.style.backgroundImage = `url("${u}")`; bg.querySelector(".sheet")?.classList.add("has-hero"); }; im.src = u; }
-    const box = bg.querySelector(".ts-info"); if (!box) return;
-    if (!i) { box.innerHTML = ""; return; }
-    const fmtN = n => n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + "k" : String(n);
-    const fx = bg.querySelector(".ts-facts"); if (fx) fx.textContent = [i.genres, i.len].filter(Boolean).map(x => " · " + x).join("");
-    const by = bg.querySelector(".ts-by"); if (by && i.by) by.innerHTML = `${K(m).by} <b>${esc(i.by)}</b>`;
-    const sc = bg.querySelector(".ts-score:not(.club)");
-    const src = i.src || "TMDB"; if (!i.rate && !isTm(m)) { sc?.remove(); } // v329: no empty outside score for games/books/comics without one
-    if (sc) sc.innerHTML = i.rate ? `${rateRing(+i.rate, 1)}<div><b class="ts-lbl">${esc(src)} <span class="ts-stars" style="--c:${rateCol(+i.rate)}">${starStr(+i.rate / 2)}</span></b><small class="hint">${i.votes ? `${fmtN(i.votes)} vote${i.votes === 1 ? "" : "s"}` : m.t === "game" ? "critics" : "readers"}</small></div>`
-      : `<span class="rring big" style="--p:0;--c:#3d3747"><b>–</b></span><div><b class="ts-lbl">${esc(src)}</b><small class="hint">No rating yet</small></div>`;
-    box.innerHTML = `
+    const box = bg.querySelector(".ts-info"), pill = bg.querySelector(".ts-pill.ext");
+    const fx = bg.querySelector(".ts-facts"); if (fx && i) fx.textContent = [(i.genres || "").split(", ").slice(0, 2).join(", "), i.len].filter(Boolean).map(x => " · " + x).join("");
+    const by = bg.querySelector(".ts-by"); if (by && i?.by) by.innerHTML = `${K(m).by} <b>${esc(i.by)}</b>`;
+    if (pill) { if (i?.rate) { const r = +i.rate, src = i.src || "TMDB", fmtN = n => n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + "k" : String(n);
+        pill.classList.remove("skel"); pill.title = i.votes ? `${fmtN(i.votes)} votes` : src; pill.innerHTML = `<i style="--c:${rateCol(r)}">${src === "Metacritic" ? Math.round(r * 10) : r.toFixed(1)}</i>${esc(src)}`; }
+      else pill.remove(); }
+    if (!box) return;
+    const html = i ? `${i.plot ? `<p class="ts-plot">${esc(i.plot)}</p>` : ""}
       ${i.cast ? `<small class="hint">${i.castL || "With"} ${esc(i.cast)}</small>` : ""}
-      ${i.plot ? `<p class="ts-plot">${esc(i.plot)}</p>` : ""}
-      ${i.trailer ? `<a class="link" href="https://www.youtube.com/watch?v=${esc(i.trailer)}" target="_blank" rel="noopener">▶ Watch the trailer</a>` : ""}`;
+      ${i.trailer ? `<a class="link" href="https://www.youtube.com/watch?v=${esc(i.trailer)}" target="_blank" rel="noopener">▶ Watch the trailer</a>` : ""}`.trim() : "";
+    box.innerHTML = html; if (!html) box.remove();
+    if (!html && !bg.querySelector(".ts-prov")) bg.querySelector(".ts-about")?.remove();
     box.querySelector(".ts-plot")?.addEventListener("click", e => e.currentTarget.classList.toggle("open"));
   });
   if (isTm(m)) getProv(m).then(pv => {
@@ -1663,24 +1668,23 @@ function openTitle(s, m, focusSuggest) {
   bg.addEventListener("click", e => { if (e.target === bg || e.target.id === "tsClose") close(); });
   bg.querySelector("[data-tsfix]")?.addEventListener("click", () => { bg.remove(); openSearch("Pick the right one", m2 => { if (key(m2) === key(m)) return; act("fix", { from: key(m), m: m2 }); M.toast(`Changed to ${m2.n}${m2.y ? ` (${m2.y})` : ""} for everyone.`); }, m.n, null, isTm(m) ? "" : m.t); });
   bg.querySelector("[data-tsmore]")?.addEventListener("click", e => { const f = bg.querySelector(".ts-fix"); f.hidden = !f.hidden; e.currentTarget.classList.toggle("on", !f.hidden); if (!f.hidden) f.scrollIntoView({ block: "nearest" }); });
-  { let cur = s.saw[sk]?.get(me.id)?.s || 0; const box = bg.querySelector(".ts-my");
+  { let cur = s.saw[sk]?.get(me.id)?.s || 0; const box = bg.querySelector(".ts-log");
     if (box) { paintStars(box, cur); wireScore(box, () => cur, v => {
-      const x = (lastState || s).saw[sk]?.get(me.id); if (!x?.v) { paintStars(box, cur); return; } cur = v; paintStars(box, cur); box.querySelector(".ts-myv").textContent = `${sc10(cur)}/5`;
-      rescore(sk, m, cur);
-      const r = bg.querySelector(".ts-rev.mine .stars"); if (r) r.textContent = starStr(cur); }); } }
+      const x = (lastState || s).saw[sk]?.get(me.id); if (!x?.v) { paintStars(box, cur); return; } cur = v; paintStars(box, cur);
+      rescore(sk, m, cur); }); } }
   bg.querySelector("[data-tsrestore]")?.addEventListener("click", () => { const pv = s.sawPrev[sk]?.get(me.id); if (!pv) return; close();
     act("saw", { sk, v: 1, ...(pv.old ? { old: 1 } : pv.d ? { d: pv.d } : {}), ...(pv.s ? { s: pv.s } : {}), ...(pv.x ? { x: pv.x } : {}), ...(pv.ss ? { ss: pv.ss } : {}), ...(pv.sr ? { sr: pv.sr } : {}), ...(pv.m ? { m: pv.m } : {}) });
     M.toast(`Your log of ${pv.m?.n || m.n} is back.`); });
   bg.querySelector("[data-tspost]")?.addEventListener("click", () => { const x = s.saw[sk]?.get(me.id); bg.remove(); titleSheet = null; M.open(m.t, m.i, m.n, x?.v ? { rating: x.s ? x.s * 2 : null, take: x.x || "" } : {}); });
   bg.querySelector("[data-tsfilm]")?.addEventListener("click", () => { const f = isTv(m); act("film", { from: key(m), v: f ? 1 : 0 }); M.toast(`${m.n} now shows as a ${f ? "film" : "series"} for everyone.`); bg.remove(); });
   const reopen = () => setTimeout(() => { if (!bg.isConnected) return; close(); openTitle(derive(active().id), m); }, 80);
-  bg.querySelector("[data-tslist]")?.addEventListener("click", () => { const on = !!wl?.adders.has(me.id), tip = !on && forMe.find(g => sugOpen(s, g, me.id) && !accAt(s, g, me.id));
+  bg.querySelectorAll("[data-tslist]").forEach(b => b.addEventListener("click", () => { const on = !!wl?.adders.has(me.id), tip = !on && forMe.find(g => sugOpen(s, g, me.id) && !accAt(s, g, me.id));
     if (tip) { acceptSug(s, tip); reopen(); return; } // adding a friend's tip also tells them you saved it
-    act(on ? "wldrop" : "wl", { m }); M.toast(on ? `${m.n} removed from your list.` : `${m.n} added to your list.`); reopen(); });
+    act(on ? "wldrop" : "wl", { m }); M.toast(on ? `${m.n} removed from Up next.` : `${m.n} added to Up next.`); reopen(); }));
   bg.querySelector("[data-tsw]")?.addEventListener("click", () => { if (titleSheet === bg) titleSheet = null; openReview(s, sk, m, { host: bg }); });
-  bg.querySelector("[data-tsnow]")?.addEventListener("click", () => { if (titleSheet === bg) titleSheet = null; openReview(s, sk, m, { host: bg, log: true, now: true }); });
-  bg.querySelector("[data-tsold]")?.addEventListener("click", () => { if (titleSheet === bg) titleSheet = null; openReview(s, sk, m, { host: bg, old: true }); });
-  bg.querySelector("[data-tsedit]")?.addEventListener("click", () => { if (titleSheet === bg) titleSheet = null; openReview(s, sk, m, { host: bg }); });
+  bg.querySelector("[data-tsnow]")?.addEventListener("click", () => { if (titleSheet === bg) titleSheet = null; openReview(s, sk, m, { host: bg }); }); // asks Just played / Played before
+  bg.querySelector("[data-tsagain]")?.addEventListener("click", () => { if (titleSheet === bg) titleSheet = null; openReview(s, sk, m, { host: bg, log: true, now: true }); });
+  bg.querySelectorAll("[data-tsedit]").forEach(b => b.addEventListener("click", () => { if (titleSheet === bg) titleSheet = null; openReview(s, sk, m, { host: bg }); }));
   // One tap: a recommendation always goes to the whole club (v243).
   bg.querySelector("#tsSugOpen")?.addEventListener("click", () => {
     if (s.sugs.some(g => g.a === me.id && !g.pv && key(g.m) === key(m) && !(s.sugDrop?.get(g.id)?.has(me.id)))) { M.toast(`You already recommended ${m.n} to the club.`); return; }
