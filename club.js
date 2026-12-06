@@ -36,8 +36,9 @@ const KW = { v: "Watched", now: "I just watched this", old: "I've seen this befo
 const KR = { v: "Read", now: "I just read this", old: "I've read this before", again: "I read it again", jn: "Just read", sb: "Read it before", on: "Read on", vb: "read" };
 const TK = { movie: { l: "Film", pl: "Films", ic: "🎬", by: "Directed by", ...KW }, tv: { l: "Series", pl: "Series", ic: "📺", by: "Created by", ...KW },
   game: { l: "Game", pl: "Games", ic: "🎮", by: "Made by", v: "Played", now: "I just played this", old: "I've played this before", again: "I played it again", jn: "Just played", sb: "Played it before", on: "Played on", vb: "play" },
-  book: { l: "Book", pl: "Books", ic: "📖", by: "Written by", ...KR }, comic: { l: "Comic", pl: "Comics", ic: "💥", by: "By", ...KR } };
-const KIND_ORDER = ["movie", "tv", "game", "book", "comic"];
+  book: { l: "Book", pl: "Books", ic: "📖", by: "Written by", ...KR }, comic: { l: "Comic", pl: "Comics", ic: "💥", by: "By", ...KR },
+  board: { l: "Board game", pl: "Board games", ic: "🎲", by: "Designed by", v: "Played", now: "I just played this", old: "I've played this before", again: "I played it again", jn: "Just played", sb: "Played it before", on: "Played on", vb: "play" } }; // v330
+const KIND_ORDER = ["movie", "tv", "game", "book", "comic", "board"], POP_KINDS = ["movie", "tv", "game", "book", "comic"]; // v330: board games have no free Popular list
 const isTm = m => !!m && (m.t === "movie" || m.t === "tv"); // only these have TMDB info, streaming, seasons, posts
 const kindOf = m => isTv(m) ? "tv" : m && m.t !== "tv" && TK[m.t] ? m.t : "movie";
 const K = m => TK[kindOf(m)];
@@ -154,7 +155,7 @@ const KINDS = new Set(["meta", "join", "nom", "drop", "vote", "pick", "unpick", 
 // "rx" { sk, e: emoji or "" } = your reaction to a watched title on the wall (one per person, the latest wins).
 const RX = ["🔥", "😂", "🧐", "👎"];
 // v327: games (RAWG, numeric id), books and comics (Open Library "OL…W" or Google Books "gb_…" id) are titles too.
-const okM = m => !!m && typeof m === "object" && ((m.t === "movie" || m.t === "tv" || m.t === "game") ? Number.isFinite(+m.i) : (m.t === "book" || m.t === "comic") && /^[\w-]{1,40}$/.test(String(m.i)));
+const okM = m => !!m && typeof m === "object" && ((m.t === "movie" || m.t === "tv" || m.t === "game") ? Number.isFinite(+m.i) : (m.t === "book" || m.t === "comic" || m.t === "board") && /^[\w-]{1,40}$/.test(String(m.i)));
 const okP = p => /^\/[\w.-]{1,60}$/.test(p || "") || /^https:\/\/[\w./%-]{1,300}(\?[\w=&.%-]{0,200})?$/.test(p || "") ? p : "";
 function valid(e) {
   return e && typeof e.i === "string" && e.i.length <= 16 && KINDS.has(e.k) && typeof e.a === "string" && typeof e.t === "number" && typeof e.r === "number"
@@ -603,16 +604,19 @@ async function gameSearch(text) { return ((await RAWG("games", `search=${encodeU
 // v328: comic series (Philémon, Kuifje, Suske en Wiske…) come from Wikidata, with a cover from Wikipedia; they can be logged as a whole, like a TV series.
 const WD = "https://www.wikidata.org/w/api.php?format=json&origin=*&";
 const wdFile = f => f ? `https://commons.wikimedia.org/wiki/Special%3AFilePath/${encodeURIComponent(f.replace(/ /g, "_")).replace(/[()'!*]/g, c => "%" + c.charCodeAt(0).toString(16).toUpperCase())}?width=300` : "";
-async function comicSeries(text) {
+const comicSeries = text => wdSearch(text, /strip|comic|bande dessin|\bBD\b|manga|album/i, "comic", "Series");
+// v330: board games come from Wikidata too (BoardGameGeek needs an approved token now).
+const boardSearch = text => wdSearch(text, /board game|bordspel|jeu de soci|tabletop|card game|kaartspel|gezelschapsspel|brettspiel|dice game|party game/i, "board", "");
+async function wdSearch(text, re, kind, tag) {
   const ls = ["nl", "fr", "en"], hits = (await Promise.all(ls.map(l => jget(`${WD}action=wbsearchentities&type=item&limit=15&language=${l}&uselang=${l}&search=${encodeURIComponent(text)}`).catch(() => ({}))))).flatMap(j => j.search || []);
-  const ids = [...new Set(hits.filter(h => /strip|comic|bande dessin|\bBD\b|manga|album/i.test(h.description || "")).map(h => h.id))].slice(0, 8); if (!ids.length) return [];
+  const ids = [...new Set(hits.filter(h => re.test(h.description || "")).map(h => h.id))].slice(0, 8); if (!ids.length) return [];
   const ents = (await jget(`${WD}action=wbgetentities&props=labels|descriptions|claims|sitelinks&languages=nl|fr|en&ids=${ids.join("|")}`)).entities || {};
   const out = [];
   for (const id of ids) { const e = ents[id]; if (!e) continue; const lab = o => o?.nl?.value || o?.fr?.value || o?.en?.value || "", c = k => e.claims?.[k]?.[0]?.mainsnak?.datavalue?.value;
     const y = String(c("P571")?.time || c("P580")?.time || c("P577")?.time || "").slice(1, 5);
     let p = wdFile(c("P18") || c("P154") || c("P3896"));
     if (!p) { const sl = ["frwiki", "enwiki", "nlwiki"].find(w => e.sitelinks?.[w]); if (sl) try { const t = e.sitelinks[sl].title, j = await jget(`https://${sl.slice(0, 2)}.wikipedia.org/w/api.php?action=query&prop=pageimages&piprop=thumbnail&pithumbsize=300&format=json&origin=*&titles=${encodeURIComponent(t)}`); p = https(Object.values(j.query?.pages || {})[0]?.thumbnail?.source || ""); } catch {} }
-    out.push({ t: "comic", i: "wd_" + id, n: lab(e.labels), y: /^\d{4}$/.test(y) ? y : "", p, a: "Series" }); }
+    out.push({ t: kind, i: "wd_" + id, n: lab(e.labels), y: /^\d{4}$/.test(y) ? y : "", p, a: tag }); }
   return out.filter(m => m.n);
 }
 async function bookSearch(text, kind) {
@@ -632,11 +636,12 @@ async function bookSearch(text, kind) {
 async function anySearch(text, kind = "all") {
   if (kind === "game") return gameSearch(text);
   if (kind === "book" || kind === "comic") return bookSearch(text, kind);
+  if (kind === "board") return boardSearch(text);
   if (kind === "movie" || kind === "tv") return tmSearch(text);
-  const [t, g, b] = await Promise.all([tmSearch(text).catch(() => []), gameSearch(text).catch(() => []), bookSearch(text, "").catch(() => [])]);
-  return [...t.slice(0, 10), ...g.slice(0, 4), ...b.slice(0, 4)];
+  const [t, g, b, bg] = await Promise.all([tmSearch(text).catch(() => []), gameSearch(text).catch(() => []), bookSearch(text, "").catch(() => []), boardSearch(text).catch(() => [])]);
+  return [...t.slice(0, 10), ...g.slice(0, 4), ...b.slice(0, 4), ...bg.slice(0, 3)];
 }
-const linkOf = m => m.t === "game" ? [`https://rawg.io/games/${encodeURIComponent(m.i)}`, "RAWG"] : (m.t === "book" || m.t === "comic") ? (String(m.i).startsWith("wd_") ? [`https://www.wikidata.org/wiki/Special:GoToLinkedPage/nlwiki/${encodeURIComponent(String(m.i).slice(3))}`, "Wikipedia"] : String(m.i).startsWith("gb_") ? [`https://books.google.com/books?id=${encodeURIComponent(String(m.i).slice(3))}`, "Google Books"] : [`https://openlibrary.org/works/${encodeURIComponent(m.i)}`, "Open Library"]) : [imdbUrl(m), "IMDb"];
+const linkOf = m => String(m.i).startsWith("wd_") ? [`https://www.wikidata.org/wiki/Special:GoToLinkedPage/nlwiki/${encodeURIComponent(String(m.i).slice(3))}`, "Wikipedia"] : m.t === "game" ? [`https://rawg.io/games/${encodeURIComponent(m.i)}`, "RAWG"] : (m.t === "book" || m.t === "comic") ? (String(m.i).startsWith("wd_") ? [`https://www.wikidata.org/wiki/Special:GoToLinkedPage/nlwiki/${encodeURIComponent(String(m.i).slice(3))}`, "Wikipedia"] : String(m.i).startsWith("gb_") ? [`https://books.google.com/books?id=${encodeURIComponent(String(m.i).slice(3))}`, "Google Books"] : [`https://openlibrary.org/works/${encodeURIComponent(m.i)}`, "Open Library"]) : [imdbUrl(m), "IMDb"];
 async function otherInfo(m) {
   const strip = h => String(h || "").replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
   if (m.t === "game") { const j = await jget(`https://api.rawg.io/api/games/${encodeURIComponent(m.i)}?key=${RAWG_KEY}`);
@@ -645,9 +650,12 @@ async function otherInfo(m) {
   if (String(m.i).startsWith("wd_")) { const id = String(m.i).slice(3), e = ((await jget(`${WD}action=wbgetentities&props=sitelinks|claims&ids=${id}`)).entities || {})[id] || {};
     const sl = ["nlwiki", "frwiki", "enwiki"].find(w => e.sitelinks?.[w]); let plot = "", bd = "";
     if (sl) try { const j = await jget(`https://${sl.slice(0, 2)}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(e.sitelinks[sl].title.replace(/ /g, "_"))}`); plot = j.extract || ""; } catch {}
-    const ids = (e.claims?.P50 || e.claims?.P170 || []).map(c => c.mainsnak?.datavalue?.value?.id).filter(Boolean).slice(0, 2); let by = "";
+    const ids = (e.claims?.P50 || e.claims?.P170 || e.claims?.P287 || e.claims?.P178 || []).map(c => c.mainsnak?.datavalue?.value?.id).filter(Boolean).slice(0, 2); let by = "";
     if (ids.length) try { const ents = (await jget(`${WD}action=wbgetentities&props=labels&languages=nl|fr|en&ids=${ids.join("|")}`)).entities || {}; by = ids.map(i => (l => l?.nl?.value || l?.fr?.value || l?.en?.value)(ents[i]?.labels)).filter(Boolean).join(" & "); } catch {}
     const n = (e.claims?.P1113 || [])[0]?.mainsnak?.datavalue?.value?.amount;
+    if (m.t === "board") { const q = k => +((e.claims?.[k] || [])[0]?.mainsnak?.datavalue?.value?.amount || 0), lo = q("P1872"), hi = q("P1873"), mins = q("P2047");
+      const pl = lo && hi ? (lo === hi ? `${lo} players` : `${lo}–${hi} players`) : lo ? `${lo}+ players` : "";
+      return { genres: "", len: [pl, mins ? `${mins} min` : ""].filter(Boolean).join(", "), rate: "", votes: 0, src: "Wikipedia", by, cast: "", plot: plot.slice(0, 1200), trailer: "", bd, gl: ["Board game"] }; }
     return { genres: "Comic series", len: n ? `${+n} albums` : "", rate: "", votes: 0, src: "Wikipedia", by, cast: "", plot: plot.slice(0, 1200), trailer: "", bd, gl: ["Comic series"] }; }
   if (String(m.i).startsWith("gb_")) { const v = (await jget(`https://www.googleapis.com/books/v1/volumes/${encodeURIComponent(String(m.i).slice(3))}`)).volumeInfo || {};
     const cats = [...new Set((v.categories || []).flatMap(c => c.split(" / ")).filter(c => c !== "Fiction" && c !== "General"))];
@@ -763,7 +771,7 @@ function openFind() {
   const close = () => bg.remove(), q = bg.querySelector("#findQ"), res = bg.querySelector("#findRes"), modeEl = bg.querySelector(".find-mode");
   bg.addEventListener("click", e => { if (e.target === bg || e.target.closest("[data-x]")) close(); });
   let timer = 0, seq = 0, items = [];
-  const drawMode = () => { modeEl.innerHTML = comicSeg("data-ftype", [["all", "All"], ...KIND_ORDER.map(k => [k, TK[k].pl])], findType); q.placeholder = findType === "all" ? "Search a film, series, game or book…" : `Search a ${TK[findType].l.toLowerCase()}…`; }; // v327: six tiles, two rows
+  const drawMode = () => { modeEl.innerHTML = comicSeg("data-ftype", [["all", "All"], ...KIND_ORDER.map(k => [k, TK[k].pl])], findType); q.placeholder = findType === "all" ? "Search a film, series, game, book or board game…" : `Search a ${TK[findType].l.toLowerCase()}…`; }; // v327: six tiles, two rows
   modeEl.addEventListener("click", e => { const b = e.target.closest("[data-ftype]"); if (!b) return; const was = findType; findType = b.dataset.ftype; drawMode(); if (!(isTmK(was) && isTmK(findType)) && q.value.trim().length >= 2) q.dispatchEvent(new Event("input")); else redraw(); });
   const isTmK = k => k === "movie" || k === "tv";
   const typeOk = m => kindOk(findType, m);
@@ -785,7 +793,7 @@ function openFind() {
   let redraw = () => {};
   const draw = (local0, remote0) => { const s = lastState, local = local0.filter(typeOk), remote = remote0 && remote0.filter(typeOk); items = [...local, ...(remote || [])]; redraw = () => draw(local0, remote0);
     res.innerHTML = (local.length ? `<h4 class="wl-sec">In your club <i>${local.length}</i></h4>${local.map((m, i) => row(s, m, i)).join("")}` : "")
-      + (remote === null ? `<p class="hint">Searching…</p>` : remote.length ? `<h4 class="wl-sec">${local.length ? "More results" : "Results"}</h4>${remote.map((m, i) => row(s, m, local.length + i)).join("")}` : local.length ? "" : `<p class="hint">Nothing found. Check the spelling${findType === "movie" || findType === "tv" || findType === "all" ? ", or paste an IMDb link" : ""}.</p>`) + ((remote || []).some(m => !isTm(m)) ? `<p class="hint find-help">Games from <a class="link" href="https://rawg.io" target="_blank" rel="noopener">RAWG</a> · books and comics from Open Library and Google Books</p>` : ""); };
+      + (remote === null ? `<p class="hint">Searching…</p>` : remote.length ? `<h4 class="wl-sec">${local.length ? "More results" : "Results"}</h4>${remote.map((m, i) => row(s, m, local.length + i)).join("")}` : local.length ? "" : `<p class="hint">Nothing found. Check the spelling${findType === "movie" || findType === "tv" || findType === "all" ? ", or paste an IMDb link" : ""}.</p>`) + ((remote || []).some(m => !isTm(m)) ? `<p class="hint find-help">Games from <a class="link" href="https://rawg.io" target="_blank" rel="noopener">RAWG</a> · books and comics from Open Library and Google Books · series and board games from Wikidata</p>` : ""); };
   q.addEventListener("input", () => { clearTimeout(timer); const text = q.value.trim(), my = ++seq;
     if (text.length < 2) { drawStart(); return; }
     const lq = text.toLowerCase(), local = known(lastState).filter(m => m.n.toLowerCase().includes(lq)).sort((a, b) => a.n.toLowerCase().indexOf(lq) - b.n.toLowerCase().indexOf(lq) || a.n.localeCompare(b.n)).slice(0, 12);
@@ -1289,10 +1297,12 @@ async function loadSoonGames() {
   try { const j = await RAWG("games", `dates=${isoAdd(today, 1)},${isoAdd(today, 183)}&ordering=-added&page_size=40`);
     soonGames = { at: Date.now(), l: (j.results || []).filter(x => x.released && !x.tba).map(x => ({ m: gameM(x), d: x.released, r: 0 })).sort((a, b) => a.d.localeCompare(b.d) || a.m.n.localeCompare(b.m.n)) };
   } catch { soonGames = { at: 0, l: [] }; }
+  if (!soonGames.l.filter(f => f.d > today).length) { exEmpty("soon-game", true); soonType = "movie"; } else exEmpty("soon-game", false);
   soonGBusy = false; render();
 }
 function soonHtml(s) {
-  const seg = comicSeg("data-soont", [["movie", "Films"], ["game", "Games"]], soonType);
+  if (!exOk("soon-game")) soonType = "movie";
+  const seg = exOk("soon-game") ? comicSeg("data-soont", [["movie", "Films"], ["game", "Games"]], soonType) : "";
   if (soonType === "game") return seg + soonRows(s, soonGames, loadSoonGames, "Games coming out in the next six months, by release date.", "Looking up upcoming games…");
   return seg + soonRows(s, soonList, loadSoon, "Films coming to Belgian cinemas, by release date.", "Looking up what's coming to cinemas…");
 }
@@ -1309,7 +1319,10 @@ function soonRows(s, soonList, load, intro, wait) {
       </span></button>`; }).join("")}</div>`;
 }
 // ---------- Popular: this week's most popular films (TMDB trending), with who in the club wants or saw them ----------
-let popGenFor = null, popList = null, popBusy = false, popType = (v => TK[v] ? v : "movie")(LS.get("marqueePopType", "movie")), popSort = "pop"; // v257: Coming soon is its own Explore tab again
+// v330: Explore tiles whose source came back empty stay hidden for a day (user: take out what shows no results).
+const exEmptyMap = LS.get("marqueeExEmpty", {}), exEmpty = (k, on) => { if (on) exEmptyMap[k] = Date.now(); else delete exEmptyMap[k]; LS.set("marqueeExEmpty", exEmptyMap); };
+const exOk = k => !(exEmptyMap[k] && Date.now() - exEmptyMap[k] < 864e5);
+let popGenFor = null, popList = null, popBusy = false, popType = (v => POP_KINDS.includes(v) && exOk(v) ? v : "movie")(LS.get("marqueePopType", "movie")), popSort = "pop"; // v257: Coming soon is its own Explore tab again
 async function loadPop() {
   if (popBusy) return; popBusy = true;
   try {
@@ -1318,11 +1331,13 @@ async function loadPop() {
     else if (popType === "book") popList = ((await jget("https://openlibrary.org/trending/weekly.json?limit=40")).works || []).map(x => olM(x, "book")).filter(m => m.p && m.i);
     else if (popType === "comic") { const g = l => jget(`https://www.googleapis.com/books/v1/volumes?q=subject:comics&orderBy=newest&maxResults=40&printType=books${l ? "&langRestrict=" + l : ""}`).then(j => (j.items || []).map(x => gbM(x, "comic")).filter(m => m.p)).catch(() => []);
       const nl = await g("nl"); popList = nl.length >= 10 ? nl : [...nl, ...(await g(""))].filter((m, i, a) => a.findIndex(o => o.i === m.i) === i); }
-    if (!isTm({ t: popType })) { popList = popList.filter((m, i, a) => a.findIndex(o => o.i === m.i) === i); popBusy = false; render(); return; }
+    if (!isTm({ t: popType })) { popList = popList.filter((m, i, a) => a.findIndex(o => o.i === m.i) === i);
+      if (!popList.length) { exEmpty(popType, true); popType = "movie"; LS.set("marqueePopType", popType); popList = null; } else exEmpty(popType, false); // v330: a tile that comes back empty is hidden for a day
+      popBusy = false; render(); return; }
     const pages = await Promise.all([1, 2].map(page => M.tm(`/trending/${popType}/week`, { page })));
     popList = pages.flatMap(d => d.results || []).filter(x => x.poster_path).map(x => ({ t: popType, i: x.id, n: x.title || x.name, y: (x.release_date || x.first_air_date || "").slice(0, 4), p: x.poster_path || "", _r: x.vote_count >= 5 ? +(+x.vote_average || 0).toFixed(1) : 0 })).filter((m, i, a) => a.findIndex(o => o.i === m.i) === i);
     for (const m of popList) { rateCache[key(m)] = m._r; delete m._r; }
-  } catch { popList = popList || []; }
+  } catch { if (!isTm({ t: popType })) { exEmpty(popType, true); popType = "movie"; LS.set("marqueePopType", popType); popList = null; popBusy = false; render(); return; } popList = popList || []; }
   popBusy = false; render();
 }
 function popHtml(s) {
@@ -1333,10 +1348,10 @@ function popHtml(s) {
       ${g && g !== "Other" ? `<small class="hint">${esc(g)}</small>` : ""}
       ${(c => c.html ? `<div class="mw-ppl">${c.html}</div>` : "")(ch)}</div>${cnScore(ch.avg, r)}</div>`; };
   if (!popList) { loadPop(); return `<p class="hint">Loading what's popular this week…</p>`; }
-  if (!popList.length) return `${comicSeg("data-popt", KIND_ORDER.map(k => [k, TK[k].pl]), popType)}<p class="hint">Couldn't load the popular list. Check your connection.</p>`;
+  if (!popList.length) return `${comicSeg("data-popt", POP_KINDS.filter(exOk).map(k => [k, TK[k].pl]), popType)}<p class="hint">Couldn't load the popular list. Check your connection.</p>`;
   const sg = (attr, opts, cur) => `<div class="seg">${opts.map(([k, l]) => `<button class="${k === cur ? "on" : ""}" ${attr}="${k}">${l}</button>`).join("")}</div>`;
   // v294: same look as the other columns: Films / Series as comic tiles, sort as a pill row underneath.
-  const seg = `${comicSeg("data-popt", KIND_ORDER.map(k => [k, TK[k].pl]), popType)}${popType === "game" ? `<p class="hint">Most added on <a class="link" href="https://rawg.io" target="_blank" rel="noopener">RAWG</a> in the last 3 months.</p>` : popType === "book" ? `<p class="hint">Trending this week on Open Library.</p>` : popType === "comic" ? `<p class="hint">New comic albums on Google Books.</p>` : ""}<div class="wl-filt"><div class="wl-frow">${sg("data-pops", [["pop", "Most popular"], ["rate", "★ Rating"]], popSort)}</div></div>`;
+  const seg = `${comicSeg("data-popt", POP_KINDS.filter(exOk).map(k => [k, TK[k].pl]), popType)}${popType === "game" ? `<p class="hint">Most added on <a class="link" href="https://rawg.io" target="_blank" rel="noopener">RAWG</a> in the last 3 months.</p>` : popType === "book" ? `<p class="hint">Trending this week on Open Library.</p>` : popType === "comic" ? `<p class="hint">New comic albums on Google Books.</p>` : ""}<div class="wl-filt"><div class="wl-frow">${sg("data-pops", [["pop", "Most popular"], ["rate", "★ Rating"]], popSort)}</div></div>`;
   const ranked = popList.map((m, i) => ({ m, i })); if (popSort === "rate") ranked.sort((a, b) => rateOf(b.m) - rateOf(a.m));
   if (popGenFor !== popList && ranked.some(({ m }) => !genreCache[key(m)])) { popGenFor = popList; setTimeout(() => fillGenres(ranked.map(({ m }) => ({ m }))), 0); }
   return `${seg}<div class="mw-list pop-rows">${ranked.map(({ m }, i) => { const w = s.wl.get(key(m)) || { m, adders: new Map() }; return tile({ ...w, m: w.m || m }, i + 1); }).join("")}</div>`;
@@ -1345,7 +1360,7 @@ function popHtml(s) {
 const genreCache = LS.get("marqueeGenres", {});
 const rateCache = LS.get("marqueeRates", {}); // TMDB score per title, for the Rating sort and badges
 const rateOf = m => isTm(m) ? rateCache[key(m)] || 0 : +m?.r || rateCache[key(m)] || 0; // v327: games/books carry their own score (out of 10)
-const rateSrc = m => isTm(m) ? "TMDB" : m.t === "game" ? "Metacritic" : "Google";
+const rateSrc = m => isTm(m) ? "TMDB" : m.t === "game" ? "Metacritic" : String(m.i).startsWith("wd_") ? "Wikipedia" : "Google";
 // Score badge: a comic stamp with a ring that fills to the score, green / yellow / grey by how good it is.
 const rateCol = r => r >= 7.5 ? "#2fbf5b" : r >= 6 ? "#ffd400" : "#9a94a6";
 const rateRing = (r, big) => `<span class="rring${big ? " big" : ""}" style="--p:${Math.round(r * 10)};--c:${rateCol(r)}" aria-label="Rated ${r.toFixed(1)} out of 10"><b>${r.toFixed(1)}</b></span>`;
@@ -1697,7 +1712,7 @@ const posterB = (s, m, size = "w154", noList, rateSk) => { const seen = !!m && s
   return seen || mine || tip ? `<span class="pb">${poster(m.p, size)}${tip}${seen || mine ? `<em class="cn-b ${seen ? "ok" : "list"}"${seen && rateSk ? ` data-mwrate="${esc(rateSk)}" title="Change your score" role="button"` : ""}>${seen ? seenLbl(s, m) + (rateSk ? " ✎" : "") : "Watchlist"}</em>` : ""}</span>` : poster(m?.p, size); };
 // v296: the green bar shows your own score when you rated it ("✓ ★ 4.1").
 const myScore = (s, m) => { const x = sawMap(s, m)?.get(me.id); if (!x?.v) return 0; const srs = x.sr ? Object.values(x.sr).map(Number).filter(v => v > 0) : []; return +x.s || (srs.length ? srs.reduce((a, b) => a + b, 0) / srs.length : 0); };
-const seenLbl = (s, m) => ({ game: "Played", book: "Read", comic: "Read" })[kindOf(m)] || "Seen"; // v329: Played for games, Read for books and comics // v301: the bar only says Seen; your score is your own ring next to your friends'
+const seenLbl = (s, m) => ({ game: "Played", board: "Played", book: "Read", comic: "Read" })[kindOf(m)] || "Seen"; // v329: Played for games, Read for books and comics // v301: the bar only says Seen; your score is your own ring next to your friends'
 const sawIt = (s, m) => { const x = sawMap(s, m)?.get(me.id); return !!x?.v && (!x.m || key(x.m) === key(m)); };
 const listProg = (s, l) => { const n = l.items.filter(m => sawIt(s, m)).length; return { n, total: l.items.length, done: l.items.length > 0 && n === l.items.length }; };
 // Only the club's list maker (whoever started the club, or already has lists) sees the tools; everyone else gets the lists they published.
@@ -2202,6 +2217,7 @@ function leadersHtml(s) {
     { e: "🎮", t: "Gamer", d: "Most games played", v: id => L[id].filter(w => w.m.t === "game").length, u: "games" },
     { e: "📖", t: "Bookworm", d: "Most books read", v: id => L[id].filter(w => w.m.t === "book").length, u: "books" },
     { e: "💥", t: "Comic fan", d: "Most comics read", v: id => L[id].filter(w => w.m.t === "comic").length, u: "comics" },
+    { e: "🎲", t: "Table king", d: "Most board games played", v: id => L[id].filter(w => w.m.t === "board").length, u: "boards" },
     { e: "✍️", t: "Critic", d: "Most reviews written", v: revs, u: "reviews" },
     { e: "⭐", t: "Star giver", d: "Most scores given", v: id => rated(id).length, u: "scores" },
     { e: "😇", t: "Softie", d: "Highest average score (3+ scores)", v: id => rated(id).length >= 3 ? +avg(rated(id).map(w => w.s)).toFixed(2) : 0, fmt: v => starStr(v) },
@@ -2217,7 +2233,7 @@ function leadersHtml(s) {
   const wins = {}, done = [], open = [];
   for (const c of cats) {
     const rows = ids.map(id => ({ id, v: c.v(id) })).filter(r => r.v > 0).sort((x, y) => c.low ? x.v - y.v : y.v - x.v);
-    if (!rows.length) { if (!["games", "books", "comics"].includes(c.u)) open.push(c); continue; }
+    if (!rows.length) { if (!["games", "books", "comics", "boards"].includes(c.u)) open.push(c); continue; }
     let rank = 0, prev = null; const rk = rows.map((r, i) => { if (r.v !== prev) { rank = i + 1; prev = r.v; } return { ...r, rank }; });
     rk.filter(r => r.rank === 1).forEach(r => (wins[r.id] ||= []).push(c.e));
     done.push(`<div class="ld-cat${rk.some(r => r.rank === 1 && r.id === me.id) ? " lead-me" : ""}"><div class="ld-ch"><span class="ld-e">${c.e}</span><span><b>${esc(c.t)}</b><small>${esc(c.d)}</small></span></div>
@@ -2608,7 +2624,7 @@ const typeLbl = { movie: "Films", tv: "Series", game: "Games", book: "Books", co
 // v271: the big Mine / Everyone toggle on the Watchlist and the Club archive.
 // v275: styled like the comic tiles above it (dotted yellow when on, grey when off), and shared by both Library tabs.
 // v294: comic tile group (Wall type filter, Popular Films / Series).
-const comicSeg = (attr, opts, cur) => `<div class="scope mw-type${opts.length < 3 ? " n2" : ""}" role="tablist" style="grid-template-columns:repeat(${opts.length > 4 ? Math.ceil(opts.length / 2) : opts.length},1fr)">${opts.map(([k, l], i) => `<button class="pulp-head sc${i % 2 ? " alt" : ""}${k === cur ? " on" : ""}" ${attr}="${k}" role="tab" aria-selected="${k === cur}"><span class="bang">${l}</span></button>`).join("")}</div>`;
+const comicSeg = (attr, opts, cur) => `<div class="scope mw-type${opts.length < 3 ? " n2" : ""}" role="tablist" style="grid-template-columns:repeat(${opts.length > 4 ? Math.ceil(opts.length / 2) : opts.length},minmax(0,1fr))">${opts.map(([k, l], i) => `<button class="pulp-head sc${i % 2 ? " alt" : ""}${k === cur ? " on" : ""}" ${attr}="${k}" role="tab" aria-selected="${k === cur}"><span class="bang">${l}</span></button>`).join("")}</div>`;
 // v292: Everyone on the left, Mine on the right.
 const scopeToggle = (attr, cur, opts) => `<div class="scope" role="tablist">${[...opts].reverse().map(([k, ic, l, n], i) => `<button class="pulp-head sc${i ? " alt" : ""}${k === cur ? " on" : ""}" ${attr}="${k}" role="tab" aria-selected="${k === cur}"><span class="bang">${l}</span><span class="chapter">${n}</span></button>`).join("")}</div>`;
 // v278: Ratings (Library): every score given in Marquee, newest first, with "was 3.5" when someone changed their score.
@@ -2741,7 +2757,7 @@ function myWatchedCard(s) {
   }).join(""); };
   // v291: All / Films / Series is one group; 👍 Tips is a separate on/off switch next to it, styled differently.
   const segOpts = wallKinds, tipsOk = !whoName && recBy.size > 0 && arSort === "new" && !scopeIds;
-  const typeSeg = segOpts.length > 1 || tipsOk ? `<div class="mw-type-row">${segOpts.length > 1 ? comicSeg("data-mwt", segOpts, mwType) : ""}${tipsOk ? `<button class="mw-tipsw${mwTips ? " on" : ""}" data-mwt="tips" role="switch" aria-checked="${mwTips}" title="Only show tips friends sent you"><span class="tw-ic">👍</span><span class="tw-l">Tips</span><span class="tw-k" aria-hidden="true"></span></button>` : ""}</div>` : "";
+  const typeSeg = segOpts.length > 1 || tipsOk ? `<div class="mw-type-row${segOpts.length > 4 ? " wrap" : ""}">${segOpts.length > 1 ? comicSeg("data-mwt", segOpts, mwType) : ""}${segOpts.length > 4 && tipsOk ? `</div><div class="mw-type-row tips-only">` : ""}${tipsOk ? `<button class="mw-tipsw${mwTips ? " on" : ""}" data-mwt="tips" role="switch" aria-checked="${mwTips}" title="Only show tips friends sent you"><span class="tw-ic">👍</span><span class="tw-l">Tips</span><span class="tw-k" aria-hidden="true"></span></button>` : ""}</div>` : "";
   arType = mwType;
   const oldL = arSort === "new" && !mwTips ? archiveList(s, new Set(items.map(it => key(it.m)))) : [], oldN = oldL.length;
   const chipsA = [...[...arGen].map(g => [g, "data-argen", g]), ...(arMin ? [[minLbl(arMin), "data-armin", 0]] : []), ...(arSent ? [["👍 Tips I sent", "data-arsent", 0]] : [])], filt = !!(arQ || chipsA.length);
