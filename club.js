@@ -49,7 +49,7 @@ const ingOf = m => ({ watch: "watching", play: "playing", read: "reading" })[K(m
 const kindOk = (sel, m) => !sel || sel === "all" || kindOf(m) === sel;
 const kindTag = m => ` <span class="tv-tag k-${kindOf(m)}">${K(m).l}</span>`; // v337: films and series get a coloured tag too (user)
 // v340: three shelves, each its own little app. Board games sit with games.
-const SHELVES = [["screen", "🎬", "Films & series", ["movie", "tv"]], ["games", "🎮", "Games", ["game", "board"]], ["read", "📚", "Books & comics", ["book", "comic"]]];
+const SHELVES = [["screen", "🎬", "Films & series", ["movie", "tv"]], ["games", "🎮", "Games & Boardgames", ["game", "board"]], ["read", "📚", "Books & comics", ["book", "comic"]]];
 let shelf = (v => SHELVES.some(x => x[0] === v) ? v : "screen")(LS.get("marqueeShelf", "screen"));
 const shelfKinds = (sh = shelf) => (SHELVES.find(x => x[0] === sh) || SHELVES[0])[3];
 const onShelf = m => shelfKinds().includes(m ? kindOf(m) : "movie");

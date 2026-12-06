@@ -1665,7 +1665,7 @@ body[data-view=club] header { display: none; } /* the old "Marquee, Instagram po
 .shelves { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; margin: 0 0 12px; }
 .shelf { font: inherit; font-weight: 800; font-size: 13px; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 6px; border-radius: 10px; background: var(--field); color: var(--fg); border: 1px solid var(--line); cursor: pointer; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .shelf.on { background: #ffd400; color: #111; border: 2px solid #111; box-shadow: 2px 2px 0 #111; }
-@media (max-width: 420px) { .shelf { font-size: 12px; gap: 4px; padding: 9px 4px; } }
+@media (max-width: 520px) { .shelf { font-size: 12px; gap: 4px; padding: 6px 4px; white-space: normal; line-height: 1.15; text-align: center; overflow: visible; min-height: 40px; } .shelf span { flex: none; } }
 #leadView .shelves { margin: 0 0 14px; }
 #clubView > .shelves { grid-column: 1 / -1; }
 /* v336: compact Wall / Up next top */
