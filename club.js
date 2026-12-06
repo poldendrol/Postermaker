@@ -23,20 +23,35 @@ const now = () => Date.now();
 const when = ms => { const m = (now() - ms) / 6e4; return m < 1 ? "just now" : m < 60 ? Math.round(m) + "m ago" : m < 1440 ? Math.round(m / 60) + "h ago" : Math.round(m / 1440) + "d ago"; };
 // v327: covers of games, books and comics are full https URLs; films and series keep TMDB paths.
 const imgUrl = (p, size = "w154") => /^https:\/\//.test(p || "") ? p : M.IMG + size + p;
-// v343: books and comics get a real cover: comic series use their first album's cover (Wikidata images are often photos), titles without a cover look one up by title + author. Cached on this device.
-const coverCache = LS.get("marqueeCovers", {}), coverBusy = new Set(); let coverT = 0;
+// v344: books and comics get a real cover, and a blank box beats a wrong one. A match must have the same title (or "title + volume") AND a matching author when we know one.
+// Comic series: the first album's cover by the series' creators; otherwise English Wikipedia's page image. Titles without a cover: Google Books volume / Open Library work by id, then by ISBN, then by title + author. Cached on this device ("-" = show no picture).
+const coverCache = LS.get("marqueeCovers2", {}), coverBusy = new Set(); let coverT = 0;
 const needCover = m => !!m && (m.t === "book" || m.t === "comic") && !String(m.i).startsWith("mn_") && (!m.p || (String(m.i).startsWith("wd_") && /wikimedia|wikipedia/.test(m.p)));
-const coverOf = m => { if (!m) return ""; const k = key(m); if (k in coverCache) return coverCache[k] || m.p; if (needCover(m) && !coverBusy.has(k)) { coverBusy.add(k); setTimeout(() => findCover(m).then(u => { coverCache[k] = u || ""; LS.set("marqueeCovers", coverCache); if (u) { clearTimeout(coverT); coverT = setTimeout(() => { try { render(); } catch {} }, 300); } }).catch(() => {}), 0); } return m.p; };
-const normT = t => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
-async function olCover(title, author, comic) { const q = `title=${encodeURIComponent(title)}${author && author !== "Series" ? `&author=${encodeURIComponent(author)}` : ""}`;
-  const d = ((await jget(`https://openlibrary.org/search.json?${q}&limit=10&fields=title,cover_i,subject`)).docs || []).filter(x => x.cover_i && (normT(x.title).includes(normT(title)) || normT(title).includes(normT(x.title))));
-  const best = (comic && d.find(x => comicish(x.subject))) || d[0]; return best ? `https://covers.openlibrary.org/b/id/${best.cover_i}-M.jpg` : ""; }
-async function gbCover(title, author, comic) { try { const v = ((await jget(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(`intitle:${title}${author && author !== "Series" ? ` inauthor:${author}` : ""}${comic ? " subject:comics" : ""}`)}&maxResults=10&printType=books`)).items || []).map(x => x.volumeInfo || {}).filter(v => v.imageLinks?.thumbnail && (normT(v.title).includes(normT(title)) || normT(title).includes(normT(v.title))));
-  return v[0] ? https(v[0].imageLinks.thumbnail) : ""; } catch { return ""; } }
-async function findCover(m) { const comic = m.t === "comic";
-  if (String(m.i).startsWith("wd_")) { let first = ""; try { first = (await albumList(m)).titles.find(Boolean) || ""; } catch {}
-    for (const t of [first, m.n].filter(Boolean)) { const u = await olCover(t, "", true).catch(() => "") || await gbCover(t, "", true); if (u) return u; } return ""; }
-  return await olCover(m.n, m.a, comic).catch(() => "") || await gbCover(m.n, m.a, comic); }
+let clubCov = {};
+const coverOf = m => { if (!m) return ""; const k = key(m); if (clubCov[k]) return clubCov[k]; if (k in coverCache) return coverCache[k] === "-" ? "" : coverCache[k] || m.p; if (needCover(m) && !coverBusy.has(k)) { coverBusy.add(k); setTimeout(() => findCover(m).then(u => { coverCache[k] = u || (String(m.i).startsWith("wd_") ? "-" : ""); LS.set("marqueeCovers2", coverCache); clearTimeout(coverT); coverT = setTimeout(() => { try { render(); } catch {} }, 300); }).catch(() => {}), 0); } return String(m.i).startsWith("wd_") && needCover(m) ? "" : m.p; };
+const normT = t => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").trim();
+const sameT = (a, q) => { a = normT(a); q = normT(q); if (!a || !q) return false; if (a === q) return true; const r = a.startsWith(q + " ") ? a.slice(q.length + 1) : ""; return !!r && /^(\d|t\b|tome|vol|volume|deel|book|part|n\b|no\b|#)/.test(r); };
+const authOk = (have, want) => { const w = (want || []).flatMap(x => normT(x).split(" ")).filter(x => x.length > 2 && x !== "series"); if (!w.length) return true; return (have || []).some(x => normT(x).split(" ").some(t => w.includes(t))); };
+const imgOk = u => new Promise(r => { if (!u) return r(false); const im = new Image(), t = setTimeout(() => r(false), 8000); im.onload = () => { clearTimeout(t); r(im.naturalWidth > 20); }; im.onerror = () => { clearTimeout(t); r(false); }; im.src = u; });
+const isbnCover = async ids => { for (const x of (ids || []).filter(i => /ISBN/.test(i.type)).map(i => i.identifier)) { const u = `https://covers.openlibrary.org/b/isbn/${x}-M.jpg?default=false`; if (await imgOk(u)) return u; } return ""; };
+async function olCover(title, authors, comic) { const a = (authors || []).find(x => x && x !== "Series");
+  const d = ((await jget(`https://openlibrary.org/search.json?title=${encodeURIComponent(title)}${a ? `&author=${encodeURIComponent(a)}` : ""}&limit=10&fields=title,cover_i,subject,author_name`)).docs || [])
+    .filter(x => x.cover_i && sameT(x.title, title) && (a ? authOk(x.author_name, authors) : !comic || comicish(x.subject)));
+  return d[0] ? `https://covers.openlibrary.org/b/id/${d[0].cover_i}-M.jpg` : ""; }
+async function gbCover(title, authors, comic) { const a = (authors || []).find(x => x && x !== "Series");
+  const v = ((await jget(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(`intitle:"${title}"${a ? ` inauthor:"${a}"` : comic ? " subject:comics" : ""}`)}&maxResults=10&printType=books`)).items || []).map(x => x.volumeInfo || {})
+    .filter(v => sameT(v.title, title) && (a ? authOk(v.authors, authors) : !comic || comicish(v.categories)));
+  for (const x of v) { if (x.imageLinks?.thumbnail) return https(x.imageLinks.thumbnail); const u = await isbnCover(x.industryIdentifiers); if (u) return u; } return ""; }
+async function wikiCover(title, lang = "en") { const j = await jget(`https://${lang}.wikipedia.org/w/api.php?action=query&prop=pageimages&piprop=thumbnail&pithumbsize=400&redirects=1&format=json&origin=*&titles=${encodeURIComponent(title)}`);
+  const pg = Object.values(j.query?.pages || {})[0]; return pg?.thumbnail?.source && !/\.svg/i.test(pg.thumbnail.source) ? https(pg.thumbnail.source) : ""; }
+const tryAll = async fs => { for (const f of fs) { try { const u = await f(); if (u) return u; } catch {} } return ""; };
+async function findCover(m) { const comic = m.t === "comic", id = String(m.i);
+  if (id.startsWith("wd_")) { const al = await albumList(m).catch(() => ({ titles: [], by: [], en: "" })), first = al.titles.find(Boolean) || "";
+    return tryAll([...(first ? [() => olCover(first, al.by, true), () => gbCover(first, al.by, true)] : []), ...(al.en ? [() => wikiCover(al.en)] : []), ...(al.by.length ? [() => olCover(m.n, al.by, true), () => gbCover(m.n, al.by, true)] : [])]); }
+  return tryAll([
+    ...(id.startsWith("gb_") ? [async () => { const v = (await jget(`https://www.googleapis.com/books/v1/volumes/${encodeURIComponent(id.slice(3))}`)).volumeInfo || {}; const il = v.imageLinks || {}; return https(il.thumbnail || il.small || il.smallThumbnail || "") || isbnCover(v.industryIdentifiers); }] : []),
+    ...(/^OL\d+W$/.test(id) ? [async () => { const c = ((await jget(`https://openlibrary.org/works/${id}.json`)).covers || []).find(x => x > 0); return c ? `https://covers.openlibrary.org/b/id/${c}-M.jpg` : ""; }] : []),
+    () => olCover(m.n, [m.a], comic), () => gbCover(m.n, [m.a], comic), ...(comic ? [() => wikiCover(m.n)] : [])]); }
 const poster = (p, size = "w154") => p ? `<img src="${esc(imgUrl(p, size))}" alt="" loading="lazy" decoding="async">` : `<i class="ph"></i>`;
 const avatar = (name, on, col) => `<span class="avatar${on ? " on" : ""}${col ? " tint" : ""}" title="${esc(name)}"${col ? ` style="--c:${col}"` : ""}>${esc((name || "?")[0].toUpperCase())}</span>`;
 const key = m => m ? m.t + ":" + m.i : "";
@@ -169,7 +184,7 @@ const defaultName = () => me?.name || LS.get("marqueeMe", null)?.name || "";
 // Event: { i: id, k: kind, a: author id, n: author name, t: time, r: round, ... }
 // Kinds: meta {name, day} · join · nom {m} · drop {m} · vote {v: movie key or ""} · pick {m} · unpick
 //        say {x} · seen {s}. Nominations and votes in round r choose the movie for round r + 1.
-const KINDS = new Set(["ep", "busy", "meta", "join", "nom", "drop", "vote", "pick", "unpick", "say", "seen", "go", "saw", "wl", "wldrop", "sug", "in", "odate", "ospot", "acc", "sugdrop", "fix", "film", "list", "unlist", "pin", "rx"]);
+const KINDS = new Set(["cov", "ep", "busy", "meta", "join", "nom", "drop", "vote", "pick", "unpick", "say", "seen", "go", "saw", "wl", "wldrop", "sug", "in", "odate", "ospot", "acc", "sugdrop", "fix", "film", "list", "unlist", "pin", "rx"]);
 // Cinema outings: a "nom" with tr: "m" is a suggested outing (key ok = ckey). "in" { ok, v: 1|0 } joins it, "odate" { ok, sc } sets the date.
 // "sug" { m, to: [member ids] or ["*"] for everyone, d: "YYYY-MM-DD" first watch date, wk: 1 = remind weekly until seen }
 // "acc" { sg: suggestion id, v: 1|0 } = "I'll watch it in the coming week" (replaces the old weekly reminders; wk is ignored now).
@@ -182,7 +197,7 @@ const KINDS = new Set(["ep", "busy", "meta", "join", "nom", "drop", "vote", "pic
 const RX = ["🔥", "😂", "🧐", "👎"];
 // v327: games (RAWG, numeric id), books and comics (Open Library "OL…W" or Google Books "gb_…" id) are titles too.
 const okM = m => !!m && typeof m === "object" && ((m.t === "movie" || m.t === "tv") ? Number.isFinite(+m.i) : m.t === "game" ? Number.isFinite(+m.i) || /^mn_[\w-]{1,40}$/.test(String(m.i)) : (m.t === "book" || m.t === "comic" || m.t === "board") && /^[\w-]{1,40}$/.test(String(m.i)));
-const okP = p => /^\/[\w.-]{1,60}$/.test(p || "") || /^https:\/\/[\w./%-]{1,300}(\?[\w=&.%-]{0,200})?$/.test(p || "") ? p : "";
+const okP = p => /^\/[\w.-]{1,60}$/.test(p || "") || /^https:\/\/[\w./%()~+,-]{1,300}(\?[\w=&.%,+-]{0,300})?$/.test(p || "") ? p : "";
 function valid(e) {
   return e && typeof e.i === "string" && e.i.length <= 16 && KINDS.has(e.k) && typeof e.a === "string" && typeof e.t === "number" && typeof e.r === "number"
     && (!e.m || okM(e.m));
@@ -197,6 +212,7 @@ function merge(clubId, list) {
     if (e.k === "rx") e.e = RX.includes(e.e) ? e.e : "";
     if (e.k === "fix" || e.k === "film") e.from = String(e.from || "").slice(0, 40);
     if (e.k === "film") e.v = e.v ? 1 : 0;
+    if (e.k === "cov") e.p = okP(e.p) || "";
     if (e.k === "ep") { e.sn = Math.max(0, Math.min(300, +e.sn | 0)); e.e = (Array.isArray(e.e) ? e.e : []).map(n => +n | 0).filter(n => n > 0 && n <= 2000).slice(0, 500); e.of = Math.max(0, Math.min(2000, +e.of | 0)); e.v = e.v ? 1 : 0; }
     if (e.k === "ospot") { e.ok = String(e.ok || "").slice(0, 200); e.x = String(e.x || "").slice(0, 80); }
     if (e.k === "saw") {
@@ -247,7 +263,7 @@ function derive(clubId) {
   // Watchlist adds from a file come in bursts (5+ within milliseconds); only a single, deliberate add can put a watched title back on your list.
   const bulkWl = new Set(); { const per = {}; for (const e of E) if (e.k === "wl") (per[e.a] ||= []).push(e); for (const xs of Object.values(per)) for (let i = 0, j = 0; i < xs.length; i = j) { j = i + 1; while (j < xs.length && xs[j].t - xs[j - 1].t <= 5) j++; if (j - i >= 5) for (let k = i; k < j; k++) bulkWl.add(xs[k].i); } }
   const club = clubs().find(c => c.id === clubId) || {};
-  const s = { eps: {}, busy: {}, name: club.name, day: club.day ?? 0, members: new Map(), picks: {}, cur: -1, rounds: {}, mon: {}, saw: {}, wl: new Map(), sugs: [], talk: {}, outs: new Map(), acc: {}, clists: new Map(), rw: {}, sawPrev: {}, sawIdx: {}, pins: {}, rx: {} };
+  const s = { covers: {}, eps: {}, busy: {}, name: club.name, day: club.day ?? 0, members: new Map(), picks: {}, cur: -1, rounds: {}, mon: {}, saw: {}, wl: new Map(), sugs: [], talk: {}, outs: new Map(), acc: {}, clists: new Map(), rw: {}, sawPrev: {}, sawIdx: {}, pins: {}, rx: {} };
   const R = r => (s.rounds[r] ||= { noms: [], dropped: new Set(), votes: new Map(), seen: new Map(), says: [] });
   const unpickAt = {}, fixes = {}, films = new Set(), idx = s.sawIdx;
   const fixK = k => { let m = null; for (let i = 0; i < 9 && fixes[k]; i++) { m = fixes[k]; k = key(m); } return m; };
@@ -291,6 +307,7 @@ function derive(clubId) {
       // "list" { lid, pv, name, pt, np, items }: a list published for the club, split into parts (ntfy messages are small); "unlist" { lid } takes it back.
       case "list": if (e.lid && e.pv) { const o = s.clists.get(e.lid); if (!o || o.pv < e.pv) s.clists.set(e.lid, { lid: e.lid, pv: e.pv, name: e.name, np: e.np, at: e.t, a: e.a, by: e.n, parts: { [e.pt]: e.items } }); else if (o.pv === e.pv) o.parts[e.pt] = e.items; } break;
       case "unlist": if (e.lid) s.clists.delete(e.lid); break;
+      case "cov": if (e.m) { if (e.p) s.covers[key(e.m)] = e.p; else delete s.covers[key(e.m)]; } break; // v344: a cover someone picked, for the whole club
       case "ep": if (e.m && Array.isArray(e.e)) { const k = key(e.m), mp = (s.eps[k] ||= new Map()), o = mp.get(e.a) || { m: e.m, ss: {}, of: {}, at: 0, last: null }; // v342: episode / album ticks per person
           const set = new Set(o.ss[e.sn] || []); for (const n of e.e) e.v ? set.add(n) : set.delete(n); o.ss[e.sn] = [...set].sort((a, b) => a - b); if (e.of) o.of[e.sn] = e.of; o.m = e.m; o.at = e.t;
           if (e.v && e.e.length) o.last = { sn: e.sn, e: Math.max(...e.e) }; else if (o.last?.sn === e.sn) { const l = o.ss[e.sn]; o.last = l.length ? { sn: e.sn, e: l[l.length - 1] } : (sn => sn != null ? { sn: +sn, e: o.ss[sn].slice(-1)[0] } : null)(Object.keys(o.ss).filter(x => o.ss[x].length).sort((a, b) => b - a)[0]); }
@@ -352,7 +369,7 @@ function derive(clubId) {
   const per = {}; for (const mp of Object.values(s.saw)) for (const [id, x] of mp) if (x.v && !x.imp) (per[id] ||= []).push(x);
   const T0 = x => x.at0 || x.at;
   for (const xs of Object.values(per)) { xs.sort((a, b) => T0(a) - T0(b)); for (let i = 0, j = 0; i < xs.length; i = j) { j = i + 1; while (j < xs.length && T0(xs[j]) - T0(xs[j - 1]) <= 5) j++; if (j - i >= 5) for (let k = i; k < j; k++) xs[k].imp = true; } }
-  if (clubId === activeId || clubId === active()?.id) asFilm = films;
+  if (clubId === activeId || clubId === active()?.id) { asFilm = films; clubCov = s.covers; }
   s.films = films;
   s.owner = E.find(e => e.k === "meta")?.a || "";
   s.pub = [...s.clists.values()].map(o => ({ id: o.lid, name: o.name, by: o.by, a: o.a, at: o.at, pv: o.pv, club: 1, items: Object.keys(o.parts).sort((x, y) => x - y).flatMap(k => o.parts[k]).filter((m, i, a) => a.findIndex(x => key(x) === key(m)) === i) })).filter(l => l.items.length).sort((a, b) => b.at - a.at);
@@ -1591,10 +1608,12 @@ function seasonsRow(bg, s, sk, m) {
   }).catch(() => { box.innerHTML = ""; });
 }
 // v342: tick episodes (series) or albums (comic series). One "ep" event per tap: { m, sn: season (0 = albums), e: [numbers], v, of: how many there are }.
-async function albumList(m) { const id = String(m.i).slice(3), e = ((await jget(`${WD}action=wbgetentities&props=claims&ids=${id}`)).entities || {})[id] || {};
+async function albumList(m) { const id = String(m.i).slice(3), e = ((await jget(`${WD}action=wbgetentities&props=claims|sitelinks&ids=${id}`)).entities || {})[id] || {};
+  const cr = ["P50", "P170", "P110", "P86"].flatMap(k => (e.claims?.[k] || []).map(c => c.mainsnak?.datavalue?.value?.id)).filter(Boolean).slice(0, 4); let by = [];
+  if (cr.length) try { const ents = (await jget(`${WD}action=wbgetentities&props=labels&languages=nl|fr|en&ids=${cr.join("|")}`)).entities || {}; by = cr.map(q => (l => l?.nl?.value || l?.fr?.value || l?.en?.value || "")(ents[q]?.labels)).filter(Boolean); } catch {}
   const parts = (e.claims?.P527 || []).map(c => c.mainsnak?.datavalue?.value?.id).filter(Boolean).slice(0, 200), n = +((e.claims?.P1113 || [])[0]?.mainsnak?.datavalue?.value?.amount || 0);
   let titles = []; for (let i = 0; i < parts.length; i += 50) try { const ents = (await jget(`${WD}action=wbgetentities&props=labels&languages=nl|fr|en&ids=${parts.slice(i, i + 50).join("|")}`)).entities || {}; titles.push(...parts.slice(i, i + 50).map(q => (l => l?.nl?.value || l?.fr?.value || l?.en?.value || "")(ents[q]?.labels))); } catch { titles.push(...parts.slice(i, i + 50).map(() => "")); }
-  return { n: Math.max(n, titles.length), titles }; }
+  return { n: Math.max(n, titles.length), titles, by, en: e.sitelinks?.enwiki?.title || "" }; }
 function epsBox(bg, s, sk, m) {
   const sec = bg.querySelector(".ts-eps"), box = sec?.querySelector(".eps-box"); if (!box) return;
   const mm = { t: m.t, i: m.i, n: m.n, y: m.y, p: m.p }, tv = isTv(m), names = {};
@@ -1620,6 +1639,27 @@ function epsBox(bg, s, sk, m) {
       box.querySelectorAll("[data-epall]").forEach(b => b.onclick = () => { const q = parts.find(p => p.sn === +b.closest("details").dataset.sn); tick(q, Array.from({ length: q.of }, (_, i) => i + 1), +b.dataset.epall); }); };
     draw(); }).catch(() => sec.remove());
 }
+// v344: pick a cover by hand (everyone in the club sees it): covers found on Open Library, Google Books and Wikipedia, or paste an image link.
+async function coverCands(m) { const out = [], add = (u, l) => { u = https(u || ""); if (u && !out.some(x => x.u === u)) out.push({ u, l }); }, q = encodeURIComponent(m.n), tasks = [];
+  let titles = [m.n]; if (String(m.i).startsWith("wd_")) try { const al = await albumList(m); titles = [m.n, ...al.titles.filter(Boolean).slice(0, 3)]; } catch {}
+  for (const t of titles) tasks.push(jget(`https://openlibrary.org/search.json?q=${encodeURIComponent(t)}&limit=12&fields=title,cover_i,author_name,first_publish_year`).then(j => (j.docs || []).filter(d => d.cover_i).forEach(d => add(`https://covers.openlibrary.org/b/id/${d.cover_i}-M.jpg`, [d.title, (d.author_name || [])[0], d.first_publish_year].filter(Boolean).join(" · ")))).catch(() => {}));
+  tasks.push(jget(`https://www.googleapis.com/books/v1/volumes?q=${q}&maxResults=12&printType=books`).then(j => (j.items || []).map(x => x.volumeInfo || {}).filter(v => v.imageLinks?.thumbnail).forEach(v => add(v.imageLinks.thumbnail, [v.title, (v.authors || [])[0], (v.publishedDate || "").slice(0, 4)].filter(Boolean).join(" · ")))).catch(() => {}));
+  for (const l of ["en", "fr", "nl"]) tasks.push(wikiCover(m.n, l).then(u => add(u, `Wikipedia (${l})`)).catch(() => {}));
+  if (m.t === "game") tasks.push(gameSearch(m.n).then(r => r.forEach(g => add(g.p, `${g.n}${g.y ? " · " + g.y : ""}`))).catch(() => {}));
+  await Promise.all(tasks); return out.slice(0, 30); }
+function pickCover(m, done) {
+  const bg = el(`<div class="sheet-bg"><div class="sheet cover-sheet" role="dialog" aria-label="Pick a cover"><h3>Pick a cover</h3><small class="hint">For ${esc(m.n)}. Everyone in the club will see the one you pick.</small>
+    <div class="cv-grid"><small class="hint">Looking for covers…</small></div>
+    <div class="say"><input type="url" id="cvUrl" placeholder="…or paste an image link (https://…)" autocomplete="off"><button class="primary" id="cvGo">Use</button></div>
+    ${clubCov[key(m)] ? `<button class="link" id="cvReset">Go back to the automatic cover</button>` : ""}<button data-x>Close</button></div></div>`);
+  document.body.appendChild(bg); const close = () => bg.remove();
+  bg.addEventListener("click", e => { if (e.target === bg || e.target.closest("[data-x]")) close(); });
+  const use = u => { act("cov", { m: { t: m.t, i: m.i, n: m.n, y: m.y, p: m.p }, p: u }); clubCov = { ...clubCov, [key(m)]: u }; M.toast(u ? "Cover saved for the club." : "Back to the automatic cover."); close(); done?.(); };
+  bg.querySelector("#cvGo").onclick = () => { const u = bg.querySelector("#cvUrl").value.trim(); if (!okP(u)) { M.toast("Paste a link that starts with https:// and points to an image."); return; } use(u); };
+  bg.querySelector("#cvReset")?.addEventListener("click", () => use(""));
+  coverCands(m).then(l => { const g = bg.querySelector(".cv-grid"); if (!g) return; g.innerHTML = l.length ? l.map((c, i) => `<button class="cv-c" data-cv="${i}" title="${esc(c.l)}"><img src="${esc(c.u)}" alt="" loading="lazy"><small>${esc(c.l)}</small></button>`).join("") : `<small class="hint">No covers found. Paste an image link below.</small>`;
+    g.querySelectorAll("img").forEach(im => im.onerror = () => im.closest(".cv-c")?.remove());
+    g.querySelectorAll("[data-cv]").forEach(b => b.onclick = () => use(l[+b.dataset.cv].u)); }); }
 function openSeason(s0, sk, m, q, redraw) {
   const s = lastState || s0, prev = s.saw[sk]?.get(me.id)?.v ? s.saw[sk].get(me.id) : null, today = iso(new Date());
   const had = !!prev?.ss && q.n in prev.ss, d0 = had ? prev.ss[q.n] : "";
@@ -1706,7 +1746,7 @@ function openTitle(s, m, focusSuggest) {
       const pvOnly = by.length && by.every(g => g.pv);
       return `<div class="sug-due"><span class="rec-badge${pvOnly ? " pv" : ""}">${pvOnly ? "📨 Sent to you" : "👍 Tip"}</span> ${by.length ? `${pvOnly ? "by" : "from"} <b>${esc(by.map(g => s.members.get(g.a)?.name || g.by).join(" & "))}</b>${saw ? ` · you ${K(m).v.toLowerCase()} it` : st ? " · ✓ on Up next" : ""}` : ""}${mineG.length ? `${by.length ? "<br>" : ""}${(c => c.length ? `You recommended this to the club · <button class="link" data-sugdrop="${esc(c.map(g => g.id).join(","))}">take back</button>` : "")(mineG.filter(g => !g.pv))}${(p => p.length ? `${mineG.some(g => !g.pv) ? "<br>" : ""}📨 You sent this to ${esc([...new Set(p.flatMap(g => sugTo(s, g)))].map(id => s.members.get(id)?.name || "?").join(", "))} · <button class="link" data-sugdrop="${esc(p.map(g => g.id).join(","))}">take back</button>` : "")(mineG.filter(g => g.pv))}` : ""}</div>`; })()}
     ${isTv(m) || (m.t === "comic" && String(m.i).startsWith("wd_")) ? `<div class="ts-sec ts-eps"><h4 class="ts-h">${isTv(m) ? "Episodes" : "Albums"}</h4><div class="eps-box"><small class="hint">Loading…</small></div></div>` : ""}
-    <div class="ts-fix" hidden>${isTv(m) ? `<div class="ts-seasons"><small class="hint">Loading seasons…</small></div>` : ""}<div class="ts-fixrow"><button class="chip" data-tsfix>✎ Wrong match? Pick the right one</button>${m.t === "tv" ? `<button class="chip" data-tsfilm>${isTv(m) ? "🎬 It's a film" : "📺 It's a series"}</button>` : ""}</div></div>
+    <div class="ts-fix" hidden>${isTv(m) ? `<div class="ts-seasons"><small class="hint">Loading seasons…</small></div>` : ""}<div class="ts-fixrow"><button class="chip" data-tsfix>✎ Wrong match? Pick the right one</button>${isTm(m) ? "" : `<button class="chip" data-tscover>🖼 Pick a cover</button>`}${m.t === "tv" ? `<button class="chip" data-tsfilm>${isTv(m) ? "🎬 It's a film" : "📺 It's a series"}</button>` : ""}</div></div>
     ${others.length ? `<div class="ts-sec ts-friends"><h4 class="ts-h">Friends</h4>${frSaw.length || frWant.length ? `<div class="ts-rings">${[...frSaw.map(([id, x]) => frRing(s, id, x.s)), ...frWant.map(id => frRing(s, id, 0, "want"))].join("")}</div>
       <small class="hint">${[frSaw.length ? `${K(m).v} by ${esc(andJ(frSaw.map(([id]) => nmOf(id))))}` : "", frWant.length ? `on ${esc(andJ(frWant.map(nmOf)))}'s Up next` : ""].filter(Boolean).join(" · ")}</small>`
       : `<small class="hint">No friend has ${K(m).v.toLowerCase()} it yet${iSaw ? ". 👍 Recommend it to the club?" : "."}</small>`}</div>` : ""}
@@ -1762,6 +1802,8 @@ function openTitle(s, m, focusSuggest) {
   if (isTv(m)) seasonsRow(bg, s, sk, m);
   epsBox(bg, s, sk, m);
   bg.addEventListener("click", e => { if (e.target === bg || e.target.id === "tsClose") close(); });
+  if (!isTm(m)) { const pe = bg.querySelector(".ts-head > img, .ts-head > .ph"); if (pe) { pe.style.cursor = "pointer"; pe.title = "Pick a cover"; pe.addEventListener("click", () => pickCover(m, () => { close(); openTitle(lastState, m); })); } } // v344: tap the cover to change it
+  bg.querySelector("[data-tscover]")?.addEventListener("click", () => pickCover(m, () => { close(); openTitle(lastState, m); }));
   bg.querySelector("[data-tsfix]")?.addEventListener("click", () => { bg.remove(); openSearch("Pick the right one", m2 => { if (key(m2) === key(m)) return; act("fix", { from: key(m), m: m2 }); M.toast(`Changed to ${m2.n}${m2.y ? ` (${m2.y})` : ""} for everyone.`); }, m.n, null, isTm(m) ? "" : m.t); });
   bg.querySelector("[data-tsmore]")?.addEventListener("click", e => { const f = bg.querySelector(".ts-fix"); f.hidden = !f.hidden; e.currentTarget.classList.toggle("on", !f.hidden); if (!f.hidden) f.scrollIntoView({ block: "nearest" }); });
   { let cur = s.saw[sk]?.get(me.id)?.s || 0; const box = bg.querySelector(".ts-log");
