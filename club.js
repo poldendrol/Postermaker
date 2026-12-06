@@ -2544,6 +2544,11 @@ function react(s, sk, m, emo) {
   if (!to.length) to = [...new Set(s.sugs.filter(g => g.a !== me.id && key(g.m) === key(m)).map(g => g.a))]; // a tip nobody logged yet: tell whoever recommended it
   act("rx", { sk, e }, e && to.length ? { to, title: `${me.name} ${e} ${m.n}`, body: s.saw[sk]?.get(to[0])?.v ? `Reacted to your log of ${m.n}.` : `Reacted to your tip: ${m.n}.` } : null);
 }
+// v331: "seen / played / read before" logs get a Wall card on the day they were logged (tagged ↺ before). Imports stay in the fold, and stats never count these.
+function beforeLogs(s, who) { const out = [];
+  for (const [sk, mp] of Object.entries(s.saw)) { const x = mp.get(who); if (!x?.v || !x.old || x.imp) continue; const m = titleBySk(s, sk) || x.m; if (!m) continue; const t = x.lt || x.at0 || x.at || 0; if (!t) continue;
+    out.push({ sk, m, d: iso(new Date(t)), s: x.s, x: x.x, at: t, old: 1 }); }
+  return out; }
 function myWatched(s, who = me.id) { const c = (s._mw ||= new Map()); if (!c.has(who)) c.set(who, myWatched0(s, who)); return c.get(who); }
 function myWatched0(s, who) {
   const out = [];
@@ -2707,11 +2712,11 @@ function myWatchedCard(s) {
   const scopeIds = arScope === "mine" ? new Set([me.id]) : arScope === "fr" ? new Set([libPick]) : null; arWho = scopeIds ? new Set(scopeIds) : new Set();
   const wall = mwWho === "*" && ppl.length > 0; // one wall: everyone's watched titles mixed, newest first
   const who = !wall && mwWho && mwWho !== "*" ? mwWho : me.id, whoName = who !== me.id ? s.members.get(who)?.name || "" : "";
-  const all = wall ? [...s.members.keys()].filter(id => !scopeIds || scopeIds.has(id)).flatMap(id => myWatched(s, id).map(w => ({ ...w, who: id }))).sort((a, b) => b.d.localeCompare(a.d) || (b.at || 0) - (a.at || 0)) : myWatched(s, who), years = [...new Set([new Date().getFullYear(), ...all.map(w => +w.d.slice(0, 4))])].sort((a, b) => b - a);
+  const all = wall ? [...s.members.keys()].filter(id => !scopeIds || scopeIds.has(id)).flatMap(id => [...myWatched(s, id), ...beforeLogs(s, id)].map(w => ({ ...w, who: id }))).sort((a, b) => b.d.localeCompare(a.d) || (b.at || 0) - (a.at || 0)) : myWatched(s, who), years = [...new Set([new Date().getFullYear(), ...all.map(w => +w.d.slice(0, 4))])].sort((a, b) => b - a);
   mwYear = new Date().getFullYear(); // stats are for this year; the list shows everything, with older logs folded away
   const wallKinds = kindOpts(all.map(w => w.m)), mixed = wallKinds.length > 1; if (!wallKinds.some(([k]) => k === mwType)) mwType = "all";
   if (!mixed) mwType = "all";
-  const list = all.filter(w => mwType === "all" || kindOk(mwType, w.m)), yearList = list.filter(w => +w.d.slice(0, 4) === mwYear);
+  const list = all.filter(w => mwType === "all" || kindOk(mwType, w.m)), yearList = list.filter(w => !w.old && +w.d.slice(0, 4) === mwYear);
   const diaryN = Object.values(s.saw).map(mp => mp.get(who)).filter(x => x?.v && x.imp && x.wd && +x.wd.slice(0, 4) === mwYear).length;
   const films = list.filter(w => !isTv(w.m)).length, series = list.length - films;
   // One row per title: everyone who watched it this year, with their own score (newest log per person).
@@ -2753,7 +2758,7 @@ function myWatchedCard(s) {
     const recLine = g0 && it.only ? `<small class="hint">Not logged as watched yet</small>` : ""; // v305: the tip itself is the bar on top of the poster
     const recAct = !g0 || sawAt(s, it.m, me.id) ? "" : onList ? `<div class="fd-act"><i class="row-ok">✓ On your list</i></div>` : `<div class="fd-act"><button class="acc-btn" data-acc="${esc(g0.id)}">＋ Watchlist</button></div>`;
     if (it.only) return `${head}<div class="mw-i fd-rec" data-open="${esc(key(it.m))}">${posterB(s, it.m)}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${kindTag(it.m)}</b>${recLine}${recAct}${talkLine(s, it.m)}${bar}</div></div>`;
-    return `${head}<div class="mw-i${g0 ? " fd-rec" : ""}" data-open="${esc(key(it.m))}">${posterB(s, it.m)}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${isTv(it.m) ? ` <span class="tv-tag">${it.ss ? esc(ssLabel(it.ss)) : "Series"}</span>` : kindTag(it.m)}${it.rw ? ` <span class="rw-tag">↻ ${it.rw === 1 ? "rewatch" : `${it.rw + 1}th watch`}</span>` : ""}</b>${chips ? `<div class="mw-ppl">${chips}</div>` : ""}${recLine}${recAct}${revs}${talkLine(s, it.m)}${bar}</div></div>`;
+    return `${head}<div class="mw-i${g0 ? " fd-rec" : ""}" data-open="${esc(key(it.m))}">${posterB(s, it.m)}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${isTv(it.m) ? ` <span class="tv-tag">${it.ss ? esc(ssLabel(it.ss)) : "Series"}</span>` : kindTag(it.m)}${it.rw ? ` <span class="rw-tag">↻ ${it.rw === 1 ? "rewatch" : `${it.rw + 1}th watch`}</span>` : ""}${it.old ? ` <span class="rw-tag">↺ before</span>` : ""}</b>${chips ? `<div class="mw-ppl">${chips}</div>` : ""}${recLine}${recAct}${revs}${talkLine(s, it.m)}${bar}</div></div>`;
   }).join(""); };
   // v291: All / Films / Series is one group; 👍 Tips is a separate on/off switch next to it, styled differently.
   const segOpts = wallKinds, tipsOk = !whoName && recBy.size > 0 && arSort === "new" && !scopeIds;
