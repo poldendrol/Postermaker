@@ -48,6 +48,11 @@ const busyLine = s => { const l = busyList(s); return l.length ? `<p class="busy
 const ingOf = m => ({ watch: "watching", play: "playing", read: "reading" })[K(m).vb] || "watching"; // v334
 const kindOk = (sel, m) => !sel || sel === "all" || kindOf(m) === sel;
 const kindTag = m => ` <span class="tv-tag k-${kindOf(m)}">${K(m).l}</span>`; // v337: films and series get a coloured tag too (user)
+// v340: three shelves, each its own little app. Board games sit with games.
+const SHELVES = [["screen", "🎬", "Films & series", ["movie", "tv"]], ["games", "🎮", "Games", ["game", "board"]], ["read", "📚", "Books & comics", ["book", "comic"]]];
+let shelf = (v => SHELVES.some(x => x[0] === v) ? v : "screen")(LS.get("marqueeShelf", "screen"));
+const shelfKinds = (sh = shelf) => (SHELVES.find(x => x[0] === sh) || SHELVES[0])[3];
+const onShelf = m => shelfKinds().includes(m ? kindOf(m) : "movie");
 const kindOpts = ms => { const has = new Set(ms.map(kindOf)); return has.size > 1 ? [["all", "All"], ...KIND_ORDER.filter(k => has.has(k)).map(k => [k, TK[k].pl])] : [["all", "All"]]; };
 const ckey = x => x ? key(x.m) + "@" + (x.sc ? `${x.sc.c}|${x.sc.d}|${x.sc.h}` : "") : "";
 const seenKey = t => "t:" + String(t || "").toLowerCase().replace(/\s*\(\d{4}\)\s*$/, "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
@@ -785,10 +790,10 @@ function openFind() {
   const close = () => bg.remove(), q = bg.querySelector("#findQ"), res = bg.querySelector("#findRes"), modeEl = bg.querySelector(".find-mode");
   bg.addEventListener("click", e => { if (e.target === bg || e.target.closest("[data-x]")) close(); });
   let timer = 0, seq = 0, items = [];
-  const drawMode = () => { modeEl.innerHTML = comicSeg("data-ftype", [["all", "All"], ...KIND_ORDER.map(k => [k, TK[k].pl])], findType); q.placeholder = findType === "all" ? "Search a film, series, game, book or board game…" : `Search a ${TK[findType].l.toLowerCase()}…`; }; // v327: six tiles, two rows
+  const drawMode = () => { modeEl.innerHTML = comicSeg("data-ftype", [["all", "All"], ...KIND_ORDER.filter(k => shelfKinds().includes(k)).map(k => [k, TK[k].pl])], findType); q.placeholder = findType === "all" ? `Search ${{ screen: "a film or series", games: "a game or board game", read: "a book or comic" }[shelf]}…` : `Search a ${TK[findType].l.toLowerCase()}…`; }; // v340: this shelf's kinds only // v327: six tiles, two rows
   modeEl.addEventListener("click", e => { const b = e.target.closest("[data-ftype]"); if (!b) return; const was = findType; findType = b.dataset.ftype; drawMode(); if (!(isTmK(was) && isTmK(findType)) && q.value.trim().length >= 2) q.dispatchEvent(new Event("input")); else redraw(); });
   const isTmK = k => k === "movie" || k === "tv";
-  const typeOk = m => kindOk(findType, m);
+  const typeOk = m => kindOk(findType, m) && onShelf(m);
   const known = s => { const out = new Map(), add = m => { if (m?.n && !out.has(key(m))) out.set(key(m), m); };
     for (const w of s.wl.values()) add(w.m); for (const sk of Object.keys(s.saw)) add(titleBySk(s, sk)); for (const g of s.sugs) add(g.m); for (const l of allLists(s)) l.items.forEach(add); return [...out.values()]; };
   const status = (s, m) => {
@@ -805,7 +810,7 @@ function openFind() {
   const row = (s, m, i) => { const st = status(s, m);
     return `<div class="find-i" data-fi="${i}">${lastState ? posterB(lastState, m) : poster(m.p, "w154")}<div class="body"><b>${esc(m.n)}</b><small class="hint">${[m.y, K(m).l, m.a].filter(Boolean).map(esc).join(" · ")}</small>${st.rings ? `<div class="mw-ppl">${st.rings}</div>` : ""}${btn(st, i)}</div>${(r => r ? `<div class="ar-avg">${rateRing(r)}<small>${esc(rateSrc(m))}</small></div>` : "")(rateOf(m))}</div>`; };
   let redraw = () => {}, lastDraw = null;
-  const manK = () => isTmK(findType) ? [] : findType === "all" ? KIND_ORDER.filter(k => !isTmK(k)) : [findType];
+  const manK = () => isTmK(findType) ? [] : findType === "all" ? shelfKinds().filter(k => !isTmK(k)) : [findType];
   const manual = () => { const t = q.value.trim(), ks = manK(); return t.length >= 2 && ks.length ? `<div class="find-manual"><small class="hint">Can't find “${esc(t)}”? Add it by name as:</small><div class="wl-frow">${ks.map(k => `<button class="chip" data-fman="${k}">${TK[k].ic} ${esc(TK[k].l)}</button>`).join("")}</div></div>` : ""; }; // v339
   const draw = (local0, remote0) => { const s = lastState, local = local0.filter(typeOk), remote = remote0 && remote0.filter(typeOk); items = [...local, ...(remote || [])]; redraw = () => draw(local0, remote0); lastDraw = [local0, remote0];
     res.innerHTML = (local.length ? `<h4 class="wl-sec">In your club <i>${local.length}</i></h4>${local.map((m, i) => row(s, m, i)).join("")}` : "")
@@ -1290,6 +1295,22 @@ function wlPane(s, cands) {
   return wlChkOnly ? `<div class="lib-chips wl-chkonly"><button class="lib-chip" data-wlchk="0">📋 Checklists <i>✕</i></button></div>${fold}` : `${fold}${wlCard(s, cands, "mine")}`;
 }
 const myWlCount = s => { const picked = new Set(Object.values(s.picks).map(key)); return [...s.wl.values()].filter(w => !picked.has(key(w.m)) && w.adders.has(me.id) && !(x => !!x?.v && (!x.m || key(x.m) === key(w.m)) && !((w.addAt?.get(me.id) || 0) > (x.at || 0)))(sawMap(s, w.m)?.get(me.id))).length; };
+const _shc = new WeakMap();
+function shelvesUsed(s) { const has = new Set(); const add = m => m && has.add(SHELVES.find(x => x[3].includes(kindOf(m)))?.[0]);
+  for (const [sk, mp] of Object.entries(s.saw)) add(titleBySk(s, sk) || [...mp.values()].find(x => x.m)?.m); for (const w of s.wl.values()) add(w.m); for (const g of s.sugs) add(g.m); return has; }
+function shelfState(s) { // v340: the club as seen from one shelf (logs, Up next, tips and busy lines of that shelf only)
+  const c = _shc.get(s); if (c?.sh === shelf) return c.v;
+  const v = {}; for (const k of Object.keys(s)) if (!k.startsWith("_")) v[k] = s[k];
+  v.saw = {}; for (const [sk, mp] of Object.entries(s.saw)) if (onShelf(titleBySk(s, sk) || [...mp.values()].find(x => x.m)?.m)) v.saw[sk] = mp;
+  v.wl = new Map([...s.wl].filter(([, w]) => onShelf(w.m))); v.sugs = s.sugs.filter(g => onShelf(g.m));
+  v.busy = Object.fromEntries(Object.entries(s.busy || {}).filter(([, mp]) => onShelf([...mp.values()][0]?.m)));
+  _shc.set(s, { sh: shelf, v }); return v; }
+const shelfBar = s => { const used = shelvesUsed(s); used.add(shelf); used.add("screen"); const l = SHELVES.filter(x => used.has(x[0])); if (l.length < 2) return "";
+  return `<div class="shelves" role="tablist" aria-label="Shelf">${l.map(([k, ic, lb]) => `<button class="shelf${k === shelf ? " on" : ""}" data-shelf="${k}" role="tab" aria-selected="${k === shelf}"><span aria-hidden="true">${ic}</span>${esc(lb)}</button>`).join("")}</div>`; };
+function setShelf(k) { if (k === shelf) return; shelf = k; LS.set("marqueeShelf", k); const ks = shelfKinds();
+  mwType = "all"; mwTips = false; wlType = "all"; if (!ks.includes(findType)) findType = "all";
+  const pk = POP_KINDS.filter(x => ks.includes(x)); if (!pk.includes(popType)) { popType = pk[0] || "movie"; LS.set("marqueePopType", popType); popList = null; }
+  soonType = k === "games" ? "game" : "movie"; if (k === "read") rtPane = "pop"; }
 const pulpPick = (opts, cur, attr, three) => `<div class="wl-pick${three ? " three" : ""}" role="tablist">${opts.map(([k, ch, l, dot], i) => `<button class="pulp-head${i ? " alt" : ""}${cur === k ? " on" : ""}${dot ? " dot" : ""}" ${attr}="${k}" role="tab" aria-selected="${cur === k}"><span class="chapter">${ch}</span><span class="bang${!/\s/.test(l) && String(l).length >= 10 ? " long" : ""}">${l}</span></button>`).join("")}</div>`;
 let rtPane = (v => v === "soon" || v === "ch" ? v : "pop")(LS.get("marqueeRtPane", "pop")), clubPane = LS.get("marqueeClubPane", "club"); if (clubPane === "rate") clubPane = "club"; let lsPane = LS.get("marqueeLsPane", "arch"); if (lsPane !== "ch") lsPane = "arch"; if (rtPane === "old") rtPane = "pop";
 // ---------- Coming soon: films opening in Belgian cinemas in the next six months (TMDB), by Belgian release date ----------
@@ -1321,8 +1342,7 @@ async function loadSoonGames() {
   soonGBusy = false; render();
 }
 function soonHtml(s) {
-  if (!exOk("soon-game")) soonType = "movie";
-  const seg = exOk("soon-game") ? comicSeg("data-soont", [["movie", "Films"], ["game", "Games"]], soonType) : "";
+  soonType = shelf === "games" ? "game" : "movie"; const seg = ""; // v340: the shelf picks films or games
   if (soonType === "game") return seg + soonRows(s, soonGames, loadSoonGames, "Games coming out in the next six months, by release date.", "Looking up upcoming games…");
   return seg + soonRows(s, soonList, loadSoon, "Films coming to Belgian cinemas, by release date.", "Looking up what's coming to cinemas…");
 }
@@ -1361,6 +1381,7 @@ async function loadPop() {
   popBusy = false; render();
 }
 function popHtml(s) {
+  if (!shelfKinds().includes(popType)) { const k = POP_KINDS.filter(exOk).find(x => shelfKinds().includes(x)); if (!k) return `<p class="hint">Nothing to explore for this shelf yet.</p>`; popType = k; popList = null; }
   // Same readable rows as the watchlist: rank, poster, title, score, and whether you've seen it or listed it.
   const tile = (w, rank) => { const r = rateOf(w.m), g = genreOf(w.m), saw = sawIt(s, w.m), mine = w.adders.has(me.id), ch = cnChips(s, w.m);
     // v294: same row as Seen Before / Watchlist (no rank column).
@@ -1368,10 +1389,11 @@ function popHtml(s) {
       ${g && g !== "Other" ? `<small class="hint">${esc(g)}</small>` : ""}
       ${(c => c.html ? `<div class="mw-ppl">${c.html}</div>` : "")(ch)}</div>${cnScore(ch.avg, r)}</div>`; };
   if (!popList) { loadPop(); return `<p class="hint">Loading what's popular this week…</p>`; }
-  if (!popList.length) return `${comicSeg("data-popt", POP_KINDS.filter(exOk).map(k => [k, TK[k].pl]), popType)}<p class="hint">Couldn't load the popular list. Check your connection.</p>`;
+  const popKs = POP_KINDS.filter(exOk).filter(k => shelfKinds().includes(k)), popSeg = popKs.length > 1 ? comicSeg("data-popt", popKs.map(k => [k, TK[k].pl]), popType) : ""; // v340: only this shelf's kinds
+  if (!popList.length) return `${popSeg}<p class="hint">Couldn't load the popular list. Check your connection.</p>`;
   const sg = (attr, opts, cur) => `<div class="seg">${opts.map(([k, l]) => `<button class="${k === cur ? "on" : ""}" ${attr}="${k}">${l}</button>`).join("")}</div>`;
   // v294: same look as the other columns: Films / Series as comic tiles, sort as a pill row underneath.
-  const seg = `${comicSeg("data-popt", POP_KINDS.filter(exOk).map(k => [k, TK[k].pl]), popType)}${popType === "game" ? `<p class="hint">Most added on <a class="link" href="https://rawg.io" target="_blank" rel="noopener">RAWG</a> in the last 3 months.</p>` : popType === "book" ? `<p class="hint">Trending this week on Open Library.</p>` : popType === "comic" ? `<p class="hint">New comic albums on Google Books.</p>` : ""}<div class="wl-filt"><div class="wl-frow"><label class="lib-sortw"><span class="sr">Sort</span><select class="lib-sort" data-popsel aria-label="Sort">${[["pop", "Most popular"], ["rate", "★ Rating"]].map(([k, l]) => `<option value="${k}"${k === popSort ? " selected" : ""}>${l}</option>`).join("")}</select></label></div></div>`; // v334: dropdown like the Wall
+  const seg = `${popSeg}${popType === "game" ? `<p class="hint">Most added on <a class="link" href="https://rawg.io" target="_blank" rel="noopener">RAWG</a> in the last 3 months.</p>` : popType === "book" ? `<p class="hint">Trending this week on Open Library.</p>` : popType === "comic" ? `<p class="hint">New comic albums on Google Books.</p>` : ""}<div class="wl-filt"><div class="wl-frow"><label class="lib-sortw"><span class="sr">Sort</span><select class="lib-sort" data-popsel aria-label="Sort">${[["pop", "Most popular"], ["rate", "★ Rating"]].map(([k, l]) => `<option value="${k}"${k === popSort ? " selected" : ""}>${l}</option>`).join("")}</select></label></div></div>`; // v334: dropdown like the Wall
   const ranked = popList.map((m, i) => ({ m, i })); if (popSort === "rate") ranked.sort((a, b) => rateOf(b.m) - rateOf(a.m));
   if (popGenFor !== popList && ranked.some(({ m }) => !genreCache[key(m)])) { popGenFor = popList; setTimeout(() => fillGenres(ranked.map(({ m }) => ({ m }))), 0); }
   return `${seg}<div class="mw-list pop-rows">${ranked.map(({ m }, i) => { const w = s.wl.get(key(m)) || { m, adders: new Map() }; return tile({ ...w, m: w.m || m }, i + 1); }).join("")}</div>`;
@@ -2308,7 +2330,7 @@ function bindLeaders() {
 }
 // History: everything the club has watched (newest first) with stars and reviews, plus past cinema outings.
 let leadStale = true;
-function drawLeaders(s) { leadStale = false; if (lead) { lead.innerHTML = leadersHtml(s); bindLeaders(); } }
+function drawLeaders(s) { leadStale = false; if (lastState) s = lastState; /* v340: always the whole club; the shelf view is made here */ if (lead) { lead.innerHTML = shelfBar(s) + leadersHtml(shelfState(s)); lead.querySelectorAll("[data-shelf]").forEach(b => b.onclick = () => { setShelf(b.dataset.shelf); render(); drawLeaders(lastState || s); }); bindLeaders(); } }
 document.addEventListener("marquee:view", e => { if (e.detail === "leaders" && leadStale && lastState) drawLeaders(lastState); });
 
 // The club page is split into tabs so nothing needs a long scroll on a phone.
@@ -2353,7 +2375,7 @@ function maybeTour() {
   window.addEventListener("resize", show); show();
 }
 function renderClub() {
-  const c = active(), s = derive(c.id); lastState = s;
+  const c = active(), s0 = derive(c.id); lastState = s0; let s = s0; // v340: s becomes the shelf view part-way through the page (shelfState)
   if (s.name !== c.name || s.day !== c.day) { const l = clubs(); const x = l.find(y => y.id === c.id); x.name = s.name || x.name; x.day = s.day; LS.set("marqueeClubs", l); }
   const cur = s.cur, movie = s.picks[cur], rd = s.round(cur), cands = tallyW(s, rd);
   const myVote = rd.votes.get(me.id) || "";
@@ -2377,9 +2399,10 @@ function renderClub() {
         <div class="club-acts"><button class="cb-act has-badge" id="cbAct" aria-label="What's new" title="What's new">🔔${(n => n ? `<b class="nbadge">${n > 9 ? "9+" : n}</b>` : "")(actNew(s))}</button><button class="cb-find" id="cbFind" aria-label="Log or find a title" title="Log or find any title (press /)">＋<span> Add</span></button><button class="cb-set" id="cbSet" aria-label="Settings" title="Settings">⚙︎</button><button id="cbInvite" title="Invite friends">👥<span> Invite</span></button><button class="cb-menu has-badge" id="cbMenu" aria-label="Menu">☰${(n => n ? `<b class="nbadge">${n > 9 ? "9+" : n}</b>` : "")(actNew(s))}</button></div></div>
       <p class="hint" id="clubOffline"${online ? " hidden" : ""}>Can't reach the club right now. What you do is saved here and sent when you're back online.</p>
     </div>
+    ${shelfBar(s)}
     <div class="club-tabs" role="tablist">${[["mine", "Club", sugForMe(s).some(g => sugNew(s, g))], ["weekly", "Explore", false]]
       .map(([k, l, dot]) => `<button role="tab" data-ct="${k}" aria-selected="${clubTab === k}"${dot ? ' class="dot"' : ""}>${l}</button>`).join("")}</div>
-    <div class="ccol c0"><h2 class="col-title">Club${(n => n ? ` <small>· ${n} watched in 30 days</small>` : "")([...s.members.keys()].reduce((a, id) => a + myWatched(s, id).filter(w => w.d >= isoAdd(iso(new Date()), -30)).length, 0))}</h2>    ${(() => { const nNew = sugForMe(s).filter(g => !accAt(s, g, me.id)).length, nW = myWatched(s, me.id).filter(w => +w.d.slice(0, 4) === new Date().getFullYear()).length;
+    ${(() => { s = shelfState(s); return ""; })()}<div class="ccol c0"><h2 class="col-title">Club${(n => n ? ` <small>· ${n} watched in 30 days</small>` : "")([...s.members.keys()].reduce((a, id) => a + myWatched(s, id).filter(w => w.d >= isoAdd(iso(new Date()), -30)).length, 0))}</h2>    ${(() => { const nNew = sugForMe(s).filter(g => !accAt(s, g, me.id)).length, nW = myWatched(s, me.id).filter(w => +w.d.slice(0, 4) === new Date().getFullYear()).length;
       // v275: Club = Wall + Checklists, Library = Watchlist + Archive (they share one Mine / Everyone toggle).
       // v285: Club = Wall + Ratings, Library = Watchlist + Seen + Checklists.
       // v315: Club = Wall + Checklists; Ratings merged into Seen (Library).
@@ -2390,7 +2413,7 @@ function renderClub() {
       <input type="file" id="wlFile" accept=".csv,.zip,text/csv,application/zip" hidden>
       ${mwPane === "wl" ? wlPane(s, cands) : `${chalBar(s)}${myWatchedCard(s)}`}</div>`; })()}
     </div><div class="ccol c2"><h2 class="col-title">Explore${(n => n ? ` <small>· ${n} new to you</small>` : "")((popList || []).filter(m => !sawIt(s, m)).length)}</h2>
-    <div class="fr-card" data-tab="weekly">${(() => { if (rtPane !== "soon") rtPane = "pop"; return ""; })()}${pulpPick([["pop", "This week", "Popular"], ["soon", "Belgium", "Coming soon"]], rtPane, "data-rtv")}
+    <div class="fr-card" data-tab="weekly">${(() => { if (rtPane !== "soon") rtPane = "pop"; return ""; })()}${shelf === "read" ? pulpPick([["pop", "This week", "Popular"]], "pop", "data-rtv").replace('class="wl-pick"', 'class="wl-pick one"') : pulpPick([["pop", "This week", "Popular"], ["soon", shelf === "games" ? "Soon" : "Belgium", "Coming soon"]], rtPane, "data-rtv")}
       ${rtPane === "soon" ? soonHtml(s) : popHtml(s)}</div>
     </div>
 
@@ -2437,6 +2460,7 @@ function renderClub() {
   // v289: Tips is an on/off switch on top of All / Films / Series.
   document.querySelectorAll("[data-mww]").forEach(b => b.onclick = () => { mwWhen = b.dataset.mww; LS.set("marqueeWallWhen", mwWhen); renderClub(); });
   miniHdr();
+  document.querySelectorAll("#clubView [data-shelf]").forEach(b => b.onclick = () => { setShelf(b.dataset.shelf); renderClub(); });
   document.querySelectorAll("[data-qtog]").forEach(x => x.onclick = () => { const id = x.dataset.qtog, on = !qOpenS.has(id); on ? qOpenS.add(id) : qOpenS.delete(id); renderClub(); if (on) setTimeout(() => document.getElementById(id)?.focus(), 30); });
   document.querySelectorAll("[data-arscsel]").forEach(x => x.onchange = () => { arScope = x.value; LS.set("marqueeWallScope", arScope); arWho = new Set(); renderClub(); });
   document.querySelectorAll("[data-mwwsel]").forEach(x => x.onchange = () => { mwWhen = x.value; LS.set("marqueeWallWhen", mwWhen); renderClub(); });
@@ -2816,7 +2840,7 @@ function myWatchedCard(s) {
   // v332: Seen before = before logs as cards, then imported titles as rows (titles with a fresh log stay under Just watched).
   const freshK = mwWhen === "old" ? new Set([...s.members.keys()].flatMap(id => myWatched(s, id).map(w => key(w.m)))) : null;
   const oldL = arSort === "new" && mwWhen === "old" ? archiveList(s, new Set([...items.map(it => key(it.m)), ...freshK])) : [], oldN = oldL.length;
-  const kw = TK[mwType === "all" ? "movie" : mwType] || TK.movie, whenSeg = !whoName && arSort === "new" ? scopeToggle("data-mww", mwWhen, [["old", "", "History", ""], ["now", "", kw.jn, ""]]).replace('class="scope"', 'class="scope mw-when"') : "";
+  const kw = TK[mwType === "all" ? shelfKinds()[0] : mwType] || TK.movie, whenSeg = !whoName && arSort === "new" ? scopeToggle("data-mww", mwWhen, [["old", "", "History", ""], ["now", "", kw.jn, ""]]).replace('class="scope"', 'class="scope mw-when"') : "";
   const chipsA = [...[...arGen].map(g => [g, "data-argen", g]), ...(arMin ? [[minLbl(arMin), "data-armin", 0]] : []), ...(arSent ? [["👍 Tips I sent", "data-arsent", 0]] : [])], filt = !!(arQ || chipsA.length);
   if (arFiltOpen && arAll.some(it => !genreCache[key(it.m)])) setTimeout(() => fillGenres(arAll), 0);
   const scopeSel = cmpSel("data-arscsel", [["all", "Everyone"], ...(frsA.length ? [["fr", "Friends"]] : []), ["mine", "Mine"]], arScope, "Whose titles"), whenSel = !whoName && arSort === "new" ? cmpSel("data-mwwsel", [["now", kw.jn], ["old", "History"]], mwWhen, "When") : "";
