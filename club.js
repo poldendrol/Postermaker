@@ -711,7 +711,7 @@ async function openWelcome(c) {
   const grid = (pool, set, attr) => `<div class="wl-grid wl-rows">${pool.map((m, i) => `<button class="wl-row wel-r${set.has(i) ? " on" : ""}" ${attr}="${i}">${poster(m.p, "w92")}<span class="body"><b>${esc(m.n)}${m.y ? ` <small>${esc(m.y)}</small>` : ""}</b><i class="wel-tick">${set.has(i) ? "✓" : "＋"}</i></span></button>`).join("")}</div>`;
   const step = n => {
     if (n === 2) body.innerHTML = `<small class="wel-step">Step 2 of 3</small><h3>Welcome to ${esc(s.name || c.name)}, ${esc(me.name)}! 🍿</h3><p class="hint">Tap the films you've already seen. It helps the club suggest the right things and shows how much your taste matches.</p>${grid(seenPool, seen, "data-ws")}<div class="wel-nav"><button data-wskip>Skip</button><button class="primary" data-wnext>Next${seen.size ? ` (${seen.size} seen)` : ""}</button></div>`;
-    else body.innerHTML = `<small class="wel-step">Step 3 of 3</small><h3>What do you want to watch?</h3><p class="hint">Add a few to your Personal watchlist. The ones your friends want too are at the top.</p>${grid(wantPool.filter(m => !seenPool.some((o, i) => seen.has(i) && key(o) === key(m))), want, "data-ww")}<div class="wel-nav"><button data-wback>Back</button><button class="primary" data-wdone>Done${want.size ? ` (${want.size} added)` : ""}</button></div>`;
+    else body.innerHTML = `<small class="wel-step">Step 3 of 3</small><h3>What do you want to watch?</h3><p class="hint">Add a few to Up next. The ones your friends want too are at the top.</p>${grid(wantPool.filter(m => !seenPool.some((o, i) => seen.has(i) && key(o) === key(m))), want, "data-ww")}<div class="wel-nav"><button data-wback>Back</button><button class="primary" data-wdone>Done${want.size ? ` (${want.size} added)` : ""}</button></div>`;
   };
   let wantShown = [];
   bg.addEventListener("click", e => {
@@ -723,7 +723,7 @@ async function openWelcome(c) {
       wantShown = wantPool.filter(m => !seenPool.some((o, i) => seen.has(i) && key(o) === key(m)));
       const evs2 = [...[...seen].map(i => seenPool[i]).map(m => ["saw", { sk: skOf(m), v: 1, old: 1, m }]), ...[...want].map(i => wantShown[i]).map(m => ["wl", { m }])];
       bg.remove(); welcomeDue = false; if (evs2.length) actMany(evs2, null); setTimeout(maybeTour, 1200);
-      M.toast(`You're all set${seen.size ? ` · ${seen.size} seen` : ""}${want.size ? ` · ${want.size} on your watchlist` : ""}. Enjoy the club!`); render();
+      M.toast(`You're all set${seen.size ? ` · ${seen.size} seen` : ""}${want.size ? ` · ${want.size} on Up next` : ""}. Enjoy the club!`); render();
     }
   });
   step(2);
@@ -788,7 +788,7 @@ function openFind() {
   };
   // Two clear buttons per title: save it for later, or log it (the next step asks "Just watched or seen before?").
   const btn = (st, i) => `<div class="find-btns">${st.seen ? `<button class="find-go done" data-flog="${i}">✎ Edit my log</button><button class="find-go" data-fnow="${i}">↻ Again</button>`
-    : `${st.onMine ? `<button class="find-go on" data-fdrop="${i}">✓ Watchlist</button>` : `<button class="find-go" data-fadd="${i}">＋ Watchlist</button>`}<button class="find-go primary" data-fnow="${i}">${K(items[i] || {}).ic} Log</button>`}</div>`;
+    : `${st.onMine ? `<button class="find-go on" data-fdrop="${i}">✓ Up next</button>` : `<button class="find-go" data-fadd="${i}">＋ Up next</button>`}<button class="find-go primary" data-fnow="${i}">${K(items[i] || {}).ic} Log</button>`}</div>`;
   const row = (s, m, i) => { const st = status(s, m);
     return `<div class="find-i" data-fi="${i}">${lastState ? posterB(lastState, m) : poster(m.p, "w154")}<div class="body"><b>${esc(m.n)}</b><small class="hint">${[m.y, K(m).l, m.a].filter(Boolean).map(esc).join(" · ")}</small>${st.rings ? `<div class="mw-ppl">${st.rings}</div>` : ""}${btn(st, i)}</div>${(r => r ? `<div class="ar-avg">${rateRing(r)}<small>${esc(rateSrc(m))}</small></div>` : "")(rateOf(m))}</div>`; };
   let redraw = () => {};
@@ -801,8 +801,8 @@ function openFind() {
     draw(local, null);
     timer = setTimeout(async () => { try { const r = await anySearch(text, findType); if (my !== seq) return; const lk = new Set(local.map(key)); draw(local, r.filter(m => !lk.has(key(m)))); } catch { if (my === seq) draw(local, []); } }, 300); });
   res.addEventListener("click", e => {
-    const dr = e.target.closest("[data-fdrop]"); if (dr) { const m = items[+dr.dataset.fdrop]; act("wldrop", { m }); M.toast(`${m.n} removed from your watchlist.`); dr.outerHTML = `<button class="find-go" data-fadd="${dr.dataset.fdrop}">＋ Watchlist</button>`; return; }
-    const a = e.target.closest("[data-fadd]"); if (a) { const m = items[+a.dataset.fadd]; act("wl", { m }); M.toast(`${m.n} saved to your watchlist.`); a.outerHTML = `<button class="find-go on" data-fdrop="${a.dataset.fadd}">✓ Watchlist</button>`; return; }
+    const dr = e.target.closest("[data-fdrop]"); if (dr) { const m = items[+dr.dataset.fdrop]; act("wldrop", { m }); M.toast(`${m.n} removed from Up next.`); dr.outerHTML = `<button class="find-go" data-fadd="${dr.dataset.fdrop}">＋ Up next</button>`; return; }
+    const a = e.target.closest("[data-fadd]"); if (a) { const m = items[+a.dataset.fadd]; act("wl", { m }); M.toast(`${m.n} saved to Up next.`); a.outerHTML = `<button class="find-go on" data-fdrop="${a.dataset.fadd}">✓ Up next</button>`; return; }
     const lg = e.target.closest("[data-flog]"); if (lg) { const m = items[+lg.dataset.flog]; close(); openReview(lastState, skOf(m), m); return; }
     const nw = e.target.closest("[data-fnow], [data-fold]"); if (nw) { const m = items[+(nw.dataset.fnow ?? nw.dataset.fold)]; const old = "fold" in nw.dataset; const sh = bg.querySelector(".sheet"); openReview(lastState, skOf(m), m, old ? { host: bg, old: true } : { host: bg, log: true }); return; } // v306: Log it asks "Just watched or seen before?" in the next step
     const r = e.target.closest("[data-fi]"); if (r) { const m = items[+r.dataset.fi]; close(); openTitle(lastState, m); }
@@ -875,7 +875,7 @@ function renderStart() {
   const inv = pendingInvite, mayCreate = !inv && canCreate();
   view.innerHTML = `
     <h2>Movie club</h2>
-    <p>Like a book club, but for movies. Log what you watch, keep a watchlist, see what your friends watch and think of it, and find what's worth seeing in Ghent. No accounts, nothing to install.</p>
+    <p>Like a book club, but for movies. Log what you watch, keep an Up next list, see what your friends watch and think of it, and find what's worth seeing in Ghent. No accounts, nothing to install.</p>
     ${inv ? `<div class="fr-card">
       <h3>You're invited to ${esc(inv.name)}</h3>
       <label>Your name (the club sees this) <input type="text" id="cbName" maxlength="40" value="${esc(defaultName())}" placeholder="e.g. Bram"></label>
@@ -944,14 +944,14 @@ function repairImdbWatchlist() {
   const have = new Set(Object.values(map).filter(e => !e.gone && e.a === me.id && e.k === "wl" && e.m).map(e => key(e.m)));
   const add = back.filter(m => !have.has(key(m)));
   if (add.length) actMany(add.map(m => ["wl", { m }]), null); else render();
-  M.toast(`Fixed: ${n} title${n === 1 ? "" : "s"} from your IMDb watchlist ${n === 1 ? "was" : "were"} wrongly marked as watched. ${n === 1 ? "It's" : "They're"} back on your Personal watchlist.`);
+  M.toast(`Fixed: ${n} title${n === 1 ? "" : "s"} from your IMDb watchlist ${n === 1 ? "was" : "were"} wrongly marked as watched. ${n === 1 ? "It's" : "They're"} back on Up next.`);
 }
 let syncingSaved = false;
 // The poster page's "+ Personal watchlist" button goes straight onto your list in the active club.
 M.clubList = {
   ready: () => !!(active() && me),
   has: m => { const c = active(); return !!(c && me && derive(c.id).wl.get(key(m))?.adders.has(me.id)); },
-  toggle: m => { const on = M.clubList.has(m); act(on ? "wldrop" : "wl", { m }); M.toast(on ? `${m.n} removed from your Personal watchlist.` : `${m.n} added to your Personal watchlist.`); return !on; },
+  toggle: m => { const on = M.clubList.has(m); act(on ? "wldrop" : "wl", { m }); M.toast(on ? `${m.n} removed from Up next.` : `${m.n} added to Up next.`); return !on; },
 };
 function syncSaved() {
   const c = active(); if (!c || !me || syncingSaved) return;
@@ -1105,7 +1105,7 @@ function acceptSug(s, g) {
   const onMine = !!s.wl.get(key(g.m))?.adders.has(me.id);
   if (!onMine) act("wl", { m: g.m }, null);
   act("acc", { sg: g.id, v: 1 }, { to: [g.a], title: `${me.name} saved ${g.m.n}`, body: `Your recommendation is on ${me.name}'s watchlist.` });
-  M.toast(`${g.m.n} is on your watchlist.`);
+  M.toast(`${g.m.n} is on Up next.`);
 }
 
 // Cinema: one week at a time. Tap a day: your picks first, then every film as a poster card with its times per cinema.
@@ -1247,7 +1247,7 @@ function wlCard(s, cands, wlMode) {
       .map(([g, ws]) => `<details class="g-sec" data-g="${esc(g)}"${genreShut.has(g) ? "" : " open"}><summary>${esc(g)} <i>${ws.length}</i></summary><div class="${gc}">${ws.map(tile).join("")}</div></details>`).join("");
   };
   return `<div id="wlCard">
-    ${wlMode === "mine" ? (n => n ? `<button class="wl-clash" data-clash>⚠️ ${n} title${n === 1 ? " is" : "s are"} on your watchlist but also marked as seen. <b>Check ${n === 1 ? "it" : "them"}</b></button>` : "")(seenClash(s).length) : ""}
+    ${wlMode === "mine" ? (n => n ? `<button class="wl-clash" data-clash>⚠️ ${n} title${n === 1 ? " is" : "s are"} on Up next but also marked as seen. <b>Check ${n === 1 ? "it" : "them"}</b></button>` : "")(seenClash(s).length) : ""}
     ${wlMode === "mine" ? `<p class="hint" id="wlStatus"${wlMsg ? "" : " hidden"}>${esc(wlMsg)}</p>` : ""}
     ${wlMode === "club" && location.hash === "#demo" && !hasDemo(active().id) ? `<button class="fy-demo" data-demo="1">Add test friends</button>` : ""}
     ${false ? "" : `
@@ -1420,7 +1420,7 @@ async function loadServices() {
   return (allServices = [...map.values()].sort((x, y) => x.pr - y.pr).slice(0, 24));
 }
 async function openServices(done) {
-  const bg = el(`<div class="sheet-bg"><div class="sheet" role="dialog" aria-label="My streaming services"><h3>My streaming services</h3><p class="hint">Pick what you pay for. Titles on these get marked, and you can filter the watchlist on them.</p><div class="svc-grid"><p class="hint">Loading…</p></div><button class="primary" id="svcDone">Done</button></div></div>`);
+  const bg = el(`<div class="sheet-bg"><div class="sheet" role="dialog" aria-label="My streaming services"><h3>My streaming services</h3><p class="hint">Pick what you pay for. Titles on these get marked, and you can filter Up next on them.</p><div class="svc-grid"><p class="hint">Loading…</p></div><button class="primary" id="svcDone">Done</button></div></div>`);
   document.body.appendChild(bg);
   const mine = myServices(), grid = bg.querySelector(".svc-grid");
   const list = await loadServices();
@@ -1439,7 +1439,7 @@ function leaveClub(id) {
 function renderSettingsExtras() {
   const st = $("setStream"), pu = $("setPush"), cl = $("setClubs");
   const im = $("setImport"); // importing watchlists, ratings and diaries lives in Settings
-  if (im) { im.innerHTML = `<b>Import</b><button class="imp-card" id="lsImp"><span class="imp-ic"><i class="imdb">IMDb</i><i class="lb"><b></b><b></b><b></b></i></span><span class="imp-tx"><b>Import from IMDb or Letterboxd</b><small>Watchlists go on your Personal watchlist; ratings and diaries mark titles as watched</small></span><span class="imp-go">›</span></button><p class="hint" id="lsStatus"${wlMsg ? "" : " hidden"}>${esc(wlMsg)}</p>`;
+  if (im) { im.innerHTML = `<b>Import</b><button class="imp-card" id="lsImp"><span class="imp-ic"><i class="imdb">IMDb</i><i class="lb"><b></b><b></b><b></b></i></span><span class="imp-tx"><b>Import from IMDb or Letterboxd</b><small>Watchlists go on Up next; ratings and diaries mark titles as watched</small></span><span class="imp-go">›</span></button><p class="hint" id="lsStatus"${wlMsg ? "" : " hidden"}>${esc(wlMsg)}</p>`;
     im.hidden = !me || !clubs().length; im.querySelector("#lsImp").onclick = () => { if (wlApi) wlApi.openImport(); else M.toast("Open your club once first."); }; }
   // Version line at the bottom of Settings, so a screenshot shows which version a device runs.
   if (!$("appVer")) { const v = document.createElement("p"); v.id = "appVer"; v.className = "hint"; v.style.textAlign = "center"; $("setClubs")?.parentElement.appendChild(v); fetch("sw.js", { cache: "no-cache" }).then(r => r.text()).then(t => { v.textContent = "Marquee " + ((t.match(/marquee-(v\d+)/) || [])[1] || ""); }).catch(() => {}); }
@@ -1494,9 +1494,9 @@ function forYouCard(s, part) {
     const nSaw = rec.filter(id => !sugOpen(s, g, id)).length;
     const ppl = out ? (g.pv ? `<span class="rec-badge pv">📨 Sent to</span>${rec.map(person).join("")}` : `<span class="rec-badge">👍 Club</span><small class="hint">${nSaw ? `${nSaw} of ${rec.length} watched it` : "nobody watched it yet"}</small>`)
       : g.pv ? `<small class="hint">Just for you</small>` : ""; // v305: who it's from is the bar on top of the poster
-    const status = [out ? (done ? "Everyone watched it" : "") : done ? "You watched it" : by ? "✓ On your watchlist" : "", talkN ? `💬 ${talkN}` : "", !out && (done || by) ? `<button class="link" data-sugdrop="${esc((g.ids || [g.id]).join(","))}">remove</button>` : ""].filter(Boolean).join(" · ");
+    const status = [out ? (done ? "Everyone watched it" : "") : done ? "You watched it" : by ? "✓ On Up next" : "", talkN ? `💬 ${talkN}` : "", !out && (done || by) ? `<button class="link" data-sugdrop="${esc((g.ids || [g.id]).join(","))}">remove</button>` : ""].filter(Boolean).join(" · ");
     const said = talkOf(s, g.m).slice(-2).filter(e => e.x).map(e => `<small class="hint mw-rev"><b style="color:${e.a === me.id ? "var(--me-c)" : frCol(s, e.a)}">${esc(e.a === me.id ? "You" : s.members.get(e.a)?.name || e.n || "?")}</b> “${esc(String(e.x).slice(0, 140))}”</small>`).join(""); // v308: show the comments, not just a count
-    return `<div class="mw-i sug-row${done ? " done" : ""}" data-open="${esc(key(g.m))}">${posterB(s, g.m)}<div class="body"><b>${esc(g.m.n)}${g.m.y ? ` <small>${esc(g.m.y)}</small>` : ""}${kindTag(g.m)}</b><div class="mw-ppl">${ppl}</div>${status ? `<small class="hint">${status}</small>` : ""}${said}</div>${out ? `<span class="sug-acts"><button class="sug-x" data-sugdrop="${esc((g.ids || [g.id]).join(","))}" aria-label="Take back" title="Take back this recommendation">✕</button></span>` : !done && !by ? `<span class="sug-acts"><button class="acc-btn" data-acc="${esc(g.id)}">＋ Watchlist</button><button class="sug-x" data-sugdrop="${esc((g.ids || [g.id]).join(","))}" aria-label="Dismiss" title="Not for me">✕</button></span>` : ""}</div>`;
+    return `<div class="mw-i sug-row${done ? " done" : ""}" data-open="${esc(key(g.m))}">${posterB(s, g.m)}<div class="body"><b>${esc(g.m.n)}${g.m.y ? ` <small>${esc(g.m.y)}</small>` : ""}${kindTag(g.m)}</b><div class="mw-ppl">${ppl}</div>${status ? `<small class="hint">${status}</small>` : ""}${said}</div>${out ? `<span class="sug-acts"><button class="sug-x" data-sugdrop="${esc((g.ids || [g.id]).join(","))}" aria-label="Take back" title="Take back this recommendation">✕</button></span>` : !done && !by ? `<span class="sug-acts"><button class="acc-btn" data-acc="${esc(g.id)}">＋ Up next</button><button class="sug-x" data-sugdrop="${esc((g.ids || [g.id]).join(","))}" aria-label="Dismiss" title="Not for me">✕</button></span>` : ""}</div>`;
   };
   if (part === "tips") { // v241: short strip on top of the Watched wall, only recommendations you haven't saved or dismissed yet
     const nr = newReviews(s);
@@ -1589,7 +1589,7 @@ function openTitle(s, m, focusSuggest) {
       </div></div></div>
     <div class="ts-btns three">
       ${(() => { const x = s.saw[sk]?.get(me.id), seen = !!x?.v && (!x.m || key(x.m) === key(m)), onL = !!wl?.adders.has(me.id);
-        return `<button class="ts-btn${onL ? " on" : ""}" data-tslist><span>${onL ? "✓" : "＋"}</span>${onL ? "On my watchlist" : "Add to watchlist"}</button>`
+        return `<button class="ts-btn${onL ? " on" : ""}" data-tslist><span>${onL ? "✓" : "＋"}</span>${onL ? "On Up next" : "Add to Up next"}</button>`
           + (seen ? `<button class="ts-btn on" data-tsw><span>✓</span>${K(m).v} · edit</button><button class="ts-btn" data-tsnow><span>↻</span>${K(m).again}</button>`
             : `<button class="ts-btn" data-tsnow><span>${K(m).ic}</span>${K(m).now}</button><button class="ts-btn" data-tsold><span>↺</span>${K(m).old}</button>`); })()}
     </div>
@@ -1607,7 +1607,7 @@ function openTitle(s, m, focusSuggest) {
     ${(() => { const mineG = sugs.filter(g => g.a === me.id), by = [...new Map(forMe.map(g => [g.a, g])).values()]; if (!by.length && !mineG.length) return "";
       const st = by.some(g => accAt(s, g, me.id)) || wl?.adders.has(me.id), saw = by.length && !sugOpen(s, by[0], me.id);
       const pvOnly = by.length && by.every(g => g.pv);
-      return `<div class="sug-due"><span class="rec-badge${pvOnly ? " pv" : ""}">${pvOnly ? "📨 Sent to you" : "👍 Tip"}</span> ${by.length ? `${pvOnly ? "by" : "from"} <b>${esc(by.map(g => s.members.get(g.a)?.name || g.by).join(" & "))}</b>${saw ? " · you watched it" : st ? " · ✓ on your watchlist" : ""}` : ""}${mineG.length ? `${by.length ? "<br>" : ""}${(c => c.length ? `You recommended this to the club · <button class="link" data-sugdrop="${esc(c.map(g => g.id).join(","))}">take back</button>` : "")(mineG.filter(g => !g.pv))}${(p => p.length ? `${mineG.some(g => !g.pv) ? "<br>" : ""}📨 You sent this to ${esc([...new Set(p.flatMap(g => sugTo(s, g)))].map(id => s.members.get(id)?.name || "?").join(", "))} · <button class="link" data-sugdrop="${esc(p.map(g => g.id).join(","))}">take back</button>` : "")(mineG.filter(g => g.pv))}` : ""}</div>`; })()}
+      return `<div class="sug-due"><span class="rec-badge${pvOnly ? " pv" : ""}">${pvOnly ? "📨 Sent to you" : "👍 Tip"}</span> ${by.length ? `${pvOnly ? "by" : "from"} <b>${esc(by.map(g => s.members.get(g.a)?.name || g.by).join(" & "))}</b>${saw ? " · you watched it" : st ? " · ✓ on Up next" : ""}` : ""}${mineG.length ? `${by.length ? "<br>" : ""}${(c => c.length ? `You recommended this to the club · <button class="link" data-sugdrop="${esc(c.map(g => g.id).join(","))}">take back</button>` : "")(mineG.filter(g => !g.pv))}${(p => p.length ? `${mineG.some(g => !g.pv) ? "<br>" : ""}📨 You sent this to ${esc([...new Set(p.flatMap(g => sugTo(s, g)))].map(id => s.members.get(id)?.name || "?").join(", "))} · <button class="link" data-sugdrop="${esc(p.map(g => g.id).join(","))}">take back</button>` : "")(mineG.filter(g => g.pv))}` : ""}</div>`; })()}
     <div class="ts-fix" hidden>${isTv(m) ? `<div class="ts-seasons"><small class="hint">Loading seasons…</small></div>` : ""}<div class="ts-fixrow"><button class="chip" data-tsfix>✎ Wrong match? Pick the right one</button>${m.t === "tv" ? `<button class="chip" data-tsfilm>${isTv(m) ? "🎬 It's a film" : "📺 It's a series"}</button>` : ""}</div></div>
 
     ${wl && [...wl.adders.keys()].some(a => a !== me.id) ? `<small class="hint">On ${esc([...wl.adders.entries()].filter(([a]) => a !== me.id).map(([, n]) => n).join(", "))}'s list</small>` : ""}
@@ -1710,7 +1710,7 @@ function dropList(id) { const all = LS.get("marqueeLists", {}); if (all[id]) all
 const tipsTo = (s, m) => { if (!m) return []; if (!s._tipm) { s._tipm = new Map(); for (const g of s.sugs) if (g.a !== me.id && s.members.has(g.a) && sugTo(s, g).includes(me.id)) { const k = key(g.m), a = s._tipm.get(k) || []; if (!a.some(x => x.a === g.a)) a.push(g); s._tipm.set(k, a); } } return s._tipm.get(key(m)) || []; };
 const posterB = (s, m, size = "w154", noList, rateSk) => { const seen = !!m && sawIt(s, m), mine = !seen && !noList && !!m && !!s.wl.get(key(m))?.adders.has(me.id), tips = tipsTo(s, m);
   const tip = tips.length ? `<em class="cn-b tip" style="background:${frCol(s, tips[0].a)}" title="${tips.every(g => g.pv) ? "Sent to you by" : "Tip from"} ${esc(tips.map(g => s.members.get(g.a)?.name || g.by).join(" & "))}">${tips.every(g => g.pv) ? "📨" : "👍"} ${esc(s.members.get(tips[0].a)?.name || tips[0].by || "Tip")}${tips.length > 1 ? ` +${tips.length - 1}` : ""}</em>` : "";
-  return seen || mine || tip ? `<span class="pb">${poster(m.p, size)}${tip}${seen || mine ? `<em class="cn-b ${seen ? "ok" : "list"}"${seen && rateSk ? ` data-mwrate="${esc(rateSk)}" title="Change your score" role="button"` : ""}>${seen ? seenLbl(s, m) + (rateSk ? " ✎" : "") : "Watchlist"}</em>` : ""}</span>` : poster(m?.p, size); };
+  return seen || mine || tip ? `<span class="pb">${poster(m.p, size)}${tip}${seen || mine ? `<em class="cn-b ${seen ? "ok" : "list"}"${seen && rateSk ? ` data-mwrate="${esc(rateSk)}" title="Change your score" role="button"` : ""}>${seen ? seenLbl(s, m) + (rateSk ? " ✎" : "") : "Up next"}</em>` : ""}</span>` : poster(m?.p, size); };
 // v296: the green bar shows your own score when you rated it ("✓ ★ 4.1").
 const myScore = (s, m) => { const x = sawMap(s, m)?.get(me.id); if (!x?.v) return 0; const srs = x.sr ? Object.values(x.sr).map(Number).filter(v => v > 0) : []; return +x.s || (srs.length ? srs.reduce((a, b) => a + b, 0) / srs.length : 0); };
 const seenLbl = (s, m) => ({ game: "Played", board: "Played", book: "Read", comic: "Read" })[kindOf(m)] || "Seen"; // v329: Played for games, Read for books and comics // v301: the bar only says Seen; your score is your own ring next to your friends'
@@ -1762,7 +1762,7 @@ const sameItems = (a, b) => a.length === b.length && a.every((m, i) => key(m) ==
 function publishList(l) {
   const pv = now().toString(36), np = Math.max(1, Math.ceil(l.items.length / 20)), parts = [];
   for (let pt = 0; pt < np; pt++) parts.push(["list", { lid: l.id, pv, name: l.name, pt, np, items: l.items.slice(pt * 20, pt * 20 + 20).map(m => ({ t: m.t, i: m.i, n: m.n, y: m.y || "", p: m.p || "" })) }]);
-  actMany(parts, { title: `${me.name} shared a list: ${l.name}`, body: `${l.items.length} titles. Open Lists to add it to your watchlist and tick off what you've seen.` });
+  actMany(parts, { title: `${me.name} shared a list: ${l.name}`, body: `${l.items.length} titles. Open Lists to add it to Up next and tick off what you've seen.` });
 }
 const tmdbToM = (x, t = "movie") => ({ t, i: x.id, n: x.title || x.name || "", y: (x.release_date || x.first_air_date || "").slice(0, 4), p: x.poster_path || "" });
 // Oscar data comes from Wikidata (free, no key): every film that won (or was nominated for) an Academy Award in a ceremony year, with its TMDB id.
@@ -1839,7 +1839,7 @@ function openListSheet(s, l, ready, keepY) {
     <h3>${p.done ? "🏅 " : ""}${esc(l.name)}</h3>
     ${friendBars(s, l)}
     <small class="hint">${p.total ? `You've seen ${p.n} of ${p.total}${p.done ? " · badge earned!" : ` · see them all for a badge`}${club && l.by ? ` · from ${esc(l.by)}` : ""}` : "Empty list. Add titles below."}</small>
-    <div class="ts-btns">${toAdd.length ? `<button class="ts-btn" data-lsa="wl">＋ ${club ? `Add list to my watchlist (${toAdd.length})` : `${toAdd.length} to my watchlist`}</button>` : `<button class="ts-btn on" disabled>${unseen.length ? "✓ All on your watchlist" : "✓ All seen"}</button>`}${ready ? `<button class="ts-btn" data-lsa="save">💾 Save as my list</button>` : mine ? `<button class="ts-btn" data-lsa="add">＋ Add title</button>` : ""}</div>
+    <div class="ts-btns">${toAdd.length ? `<button class="ts-btn" data-lsa="wl">＋ ${club ? `Add list to Up next (${toAdd.length})` : `${toAdd.length} to Up next`}</button>` : `<button class="ts-btn on" disabled>${unseen.length ? "✓ All on Up next" : "✓ All seen"}</button>`}${ready ? `<button class="ts-btn" data-lsa="save">💾 Save as my list</button>` : mine ? `<button class="ts-btn" data-lsa="add">＋ Add title</button>` : ""}</div>
     ${(mine || club) && l.id && l.items.length ? (on => `<button class="ts-btn pin-btn${on ? " on" : ""}" data-lsa="${on ? "unpin" : "pin"}">📌 ${on ? "On my wall · tap to remove" : "Show on my wall"}</button>`)(!!s.pins?.[me.id]?.has(l.id)) : ""}
     ${mine && l.items.length ? `<div class="ls-pub">${pub ? `<span>📣 Shared with the club${stale ? " · you changed it since" : ""}</span>${stale ? `<button class="ts-btn" data-lsa="pub">Update</button>` : ""}<button class="link" data-lsa="unpub">Stop sharing</button>` : `<button class="primary" data-lsa="pub">📣 Share with the club</button>`}</div>` : ""}
     ${p.total && !p.done ? `<small class="hint">Tap a title you've already seen to tick it off.</small>` : ""}
@@ -1858,13 +1858,13 @@ function openListSheet(s, l, ready, keepY) {
       return; }
     const a = e.target.closest("[data-lsa]")?.dataset.lsa; if (!a) return;
     if (a === "x") close();
-    if (a === "wl") { actMany(toAdd.map(m => ["wl", { m }]), { title: `${me.name} added ${toAdd.length} title${toAdd.length === 1 ? "" : "s"} to the club watchlist`, body: l.name }); M.toast(`${toAdd.length} title${toAdd.length === 1 ? "" : "s"} from ${l.name} added to your Personal watchlist.`); close(); }
+    if (a === "wl") { actMany(toAdd.map(m => ["wl", { m }]), { title: `${me.name} added ${toAdd.length} title${toAdd.length === 1 ? "" : "s"} to the club watchlist`, body: l.name }); M.toast(`${toAdd.length} title${toAdd.length === 1 ? "" : "s"} from ${l.name} added to Up next.`); close(); }
     if (a === "pin" || a === "unpin") { if (a === "pin" && mine && !pub) publishList(l); act("pin", { lid: l.id, v: a === "pin" ? 1 : 0 }); M.toast(a === "pin" ? `"${l.name}" is on your wall${mine && !pub ? " and shared with the club" : ""}.` : `"${l.name}" is off your wall.`); close(); setTimeout(() => { render(); const n = derive(active().id); openListSheet(n, club ? n.pub.find(x => x.id === l.id) || l : l, ready); }, 60); return; }
     if (a === "pub") { publishList(l); M.toast(pub ? `Updated "${l.name}" for the club.` : `Shared "${l.name}" with the club.`); close(); render(); openListSheet(lastState, l); }
     if (a === "unpub" && confirm(`Stop sharing "${l.name}"? It disappears from everyone's Lists; their ticks stay.`)) { act("unlist", { lid: l.id }); close(); render(); openListSheet(lastState, l); }
     if (a === "save") { const nl = { id: "l" + rand(8), name: l.name, items: l.items, src: l.src || "" }; saveList(nl); M.toast(`Saved "${l.name}" to your lists.`); close(); render(); }
     if (a === "add") { close(); openSearch(`Add to ${l.name}`, m => { if (!l.items.some(o => key(o) === key(m))) { l.items.push(m); saveList(l); } render(); openListSheet(lastState, l); }); }
-    if (a === "del" && confirm(`Delete "${l.name}"? Your watchlist and badges from other lists stay.`)) { if (pub) act("unlist", { lid: l.id }); dropList(l.id); close(); render(); }
+    if (a === "del" && confirm(`Delete "${l.name}"? Up next and badges from other lists stay.`)) { if (pub) act("unlist", { lid: l.id }); dropList(l.id); close(); render(); }
   });
 }
 async function openReady(s, kind, y) {
@@ -2009,7 +2009,7 @@ function bindWl(s, cands) {
       M.toast(`${fresh.length === 1 ? fresh[0].n : fresh.length + " titles"} marked as watched.`); return;
     }
     actMany(fresh.map(({ _s, _d, _w, ...m }) => ["wl", { m }]), { title: `${me.name} added ${fresh.length} film${fresh.length === 1 ? "" : "s"} to the club watchlist`, body: label });
-    M.toast(`${fresh.length} film${fresh.length === 1 ? "" : "s"} added to your Personal watchlist.`);
+    M.toast(`${fresh.length} film${fresh.length === 1 ? "" : "s"} added to Up next.`);
   };
   // One small button holds sorting and the filters (films/series, on my services).
   // Sort and filter sit right above the tiles: one tap each.
@@ -2033,7 +2033,7 @@ function bindWl(s, cands) {
       <ol class="imp-steps"><li>Export your list: <a class="link" href="https://www.imdb.com/list/watchlist/" target="_blank" rel="noopener" data-a="go">IMDb ↗</a> (⋯ › Export, then <a class="link" href="https://www.imdb.com/exports/" target="_blank" rel="noopener" data-a="go">Exports page ↗</a>) or <a class="link" href="https://letterboxd.com/settings/data/" target="_blank" rel="noopener" data-a="go">Letterboxd ↗</a> (the ZIP as it is).</li>
       <li>Pick the file here.</li></ol>
       <button class="primary" data-a="file">Pick the file</button>
-      <small class="hint">Watchlists go on your Personal watchlist. Ratings and diaries mark titles as watched.</small>
+      <small class="hint">Watchlists go on Up next. Ratings and diaries mark titles as watched.</small>
       ${saved ? `<button class="link" data-a="saved">Or add the ${saved} titles from your Marquee watchlist</button>` : ""}
       <button data-a="x">Cancel</button></div></div>`);
     document.body.appendChild(bg);
@@ -2296,10 +2296,10 @@ function setClubTab(t) { if (t === "lists") t = "mine"; /* v326: no Library tab 
 // First visit: four tips that point at the three columns (or the phone tabs) and the Log button. Shown once per device.
 const TOUR = [
   { tab: "mine", a: '[data-mwv="list"]', t: "Everything you and your friends watched, with everyone's scores, reviews and tips. Search, sort and filter it all here." },
-  { tab: "mine", a: '[data-mwv="wl"]', t: "Keep track of what you want to watch. Checklists live here too." },
+  { tab: "mine", a: '[data-mwv="wl"]', t: "Everything you want to watch, play or read next. Checklists live here too." },
   { tab: "weekly", a: '[data-rtv="pop"]', t: "See the most popular movies at the moment." },
   { tab: "weekly", a: '[data-rtv="soon"]', t: "See which films are coming to the cinema, by release date." },
-  { a: "#cbFind, #cbFab", t: "Add a movie or series to your watchlist here, or log one you just watched." },
+  { a: "#cbFind, #cbFab", t: "Add a movie or series to Up next here, or log one you just watched." },
   { a: '#cbSet, .nav-pc[data-view="settings"]', t: "Already have a watchlist on IMDb or Letterboxd? Upload it here in Settings, under Watching." },
 ];
 function maybeTour() {
@@ -2361,7 +2361,7 @@ function renderClub() {
       // v321: Club = Wall + Watchlist, Library = History + Checklists.
       // v326: History merged into the Wall, Checklists folded into the Watchlist, Library column dropped (Club + Explore).
       if (mwPane === "ch" || rtPane === "ch") { mwPane = "wl"; wlChkOpen = true; } if (rtPane === "ch") rtPane = "pop"; if (mwPane !== "list" && mwPane !== "wl") mwPane = "list";
-      return `<div class="fr-card" data-tab="mine">${loginNudge() || installNudge()}${pulpPick([["list", nNew ? `👍 ${nNew} new` : `${nW} in ${new Date().getFullYear()}`, "Wall", nNew], ["wl", `${myWlCount(s)} to watch`, "Watchlist"]], mwPane, "data-mwv")}
+      return `<div class="fr-card" data-tab="mine">${loginNudge() || installNudge()}${pulpPick([["list", nNew ? `👍 ${nNew} new` : `${nW} in ${new Date().getFullYear()}`, "Wall", nNew], ["wl", `${myWlCount(s)} to go`, "Up next"]], mwPane, "data-mwv")}
       <input type="file" id="wlFile" accept=".csv,.zip,text/csv,application/zip" hidden>
       ${mwPane === "wl" ? wlPane(s, cands) : `${chalBar(s)}${forYouCard(s, "tips")}${myWatchedCard(s)}`}</div>`; })()}
     </div><div class="ccol c2"><h2 class="col-title">Explore${(n => n ? ` <small>· ${n} new to you</small>` : "")((popList || []).filter(m => !sawIt(s, m)).length)}</h2>
@@ -2759,7 +2759,7 @@ function myWatchedCard(s) {
     const bar = provMark(it.m); // v322: no Comment button on the Wall (user); comments live in the title sheet. Small "where to stream" mark instead.
     const gs = recBy.get(key(it.m)) || [], g0 = gs[0], onList = g0 && (gs.some(g => accAt(s, g, me.id)) || s.wl.get(key(it.m))?.adders.has(me.id));
     const recLine = g0 && it.only ? `<small class="hint">Not logged as watched yet</small>` : ""; // v305: the tip itself is the bar on top of the poster
-    const recAct = !g0 || sawAt(s, it.m, me.id) ? "" : onList ? `<div class="fd-act"><i class="row-ok">✓ On your list</i></div>` : `<div class="fd-act"><button class="acc-btn" data-acc="${esc(g0.id)}">＋ Watchlist</button></div>`;
+    const recAct = !g0 || sawAt(s, it.m, me.id) ? "" : onList ? `<div class="fd-act"><i class="row-ok">✓ On your list</i></div>` : `<div class="fd-act"><button class="acc-btn" data-acc="${esc(g0.id)}">＋ Up next</button></div>`;
     if (it.only) return `${head}<div class="mw-i fd-rec" data-open="${esc(key(it.m))}">${posterB(s, it.m)}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${kindTag(it.m)}</b>${recLine}${recAct}${talkLine(s, it.m)}${bar}</div></div>`;
     return `${head}<div class="mw-i${g0 ? " fd-rec" : ""}" data-open="${esc(key(it.m))}">${posterB(s, it.m)}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${isTv(it.m) ? ` <span class="tv-tag">${it.ss ? esc(ssLabel(it.ss)) : "Series"}</span>` : kindTag(it.m)}${it.rw ? ` <span class="rw-tag">↻ ${it.rw === 1 ? "rewatch" : `${it.rw + 1}th watch`}</span>` : ""}</b>${chips ? `<div class="mw-ppl">${chips}</div>` : ""}${recLine}${recAct}${revs}${talkLine(s, it.m)}${bar}</div></div>`;
   }).join(""); };
@@ -2770,7 +2770,7 @@ function myWatchedCard(s) {
   // v332: Seen before = before logs as cards, then imported titles as rows (titles with a fresh log stay under Just watched).
   const freshK = mwWhen === "old" ? new Set([...s.members.keys()].flatMap(id => myWatched(s, id).map(w => key(w.m)))) : null;
   const oldL = arSort === "new" && mwWhen === "old" ? archiveList(s, new Set([...items.map(it => key(it.m)), ...freshK])) : [], oldN = oldL.length;
-  const kw = TK[mwType === "all" ? "movie" : mwType] || TK.movie, whenSeg = !whoName && arSort === "new" ? scopeToggle("data-mww", mwWhen, [["old", "", kw.sb.replace(" it ", " "), ""], ["now", "", kw.jn, ""]]).replace('class="scope"', 'class="scope mw-when"') : "";
+  const kw = TK[mwType === "all" ? "movie" : mwType] || TK.movie, whenSeg = !whoName && arSort === "new" ? scopeToggle("data-mww", mwWhen, [["old", "", "History", ""], ["now", "", kw.jn, ""]]).replace('class="scope"', 'class="scope mw-when"') : "";
   const chipsA = [...[...arGen].map(g => [g, "data-argen", g]), ...(arMin ? [[minLbl(arMin), "data-armin", 0]] : []), ...(arSent ? [["👍 Tips I sent", "data-arsent", 0]] : [])], filt = !!(arQ || chipsA.length);
   if (arFiltOpen && arAll.some(it => !genreCache[key(it.m)])) setTimeout(() => fillGenres(arAll), 0);
   const tools = !whoName && arAll.length ? `${scopeToggle("data-arsc", arScope, [["mine", "🙋", "Mine", nOfA(me.id)], ...(frsA.length ? [["fr", "👤", "Friends", frsA.length]] : []), ["all", "👥", "Everyone", arAll.length]])}${arScope === "fr" ? libFrRow(s, frsA, nOfA) : ""}${whenSeg}
@@ -2873,7 +2873,7 @@ const seenClash = s => [...s.wl.values()].filter(w => w.adders.has(me.id) && !Ob
 function openSeenClash() {
   const draw = () => {
     const s = derive(active().id), list = seenClash(s);
-    if (!list.length) { bg.remove(); M.toast("All sorted. Your watchlist only has titles you haven't seen."); render(); return; }
+    if (!list.length) { bg.remove(); M.toast("All sorted. Up next only has titles you haven't seen."); render(); return; }
     bg.querySelector(".clash-list").innerHTML = list.map(w => { const x = sawMap(s, w.m).get(me.id), how = x.imp ? "imported" : x.old ? "marked seen before" : x.d ? `logged ${x.d}` : "marked watched";
       return `<div class="clash-i">${poster(w.m.p, "w92")}<div class="body"><b>${esc(w.m.n)}${w.m.y ? ` <small>${esc(w.m.y)}</small>` : ""}</b><small class="hint">${esc(how)}${x.s ? ` · ${starStr(x.s, true)}` : ""}${x.x ? ` · “${esc(x.x.slice(0, 40))}”` : ""}</small>
         <div class="clash-b"><button class="primary" data-cnot="${esc(key(w.m))}">Never seen it</button><button data-cseen="${esc(key(w.m))}">I've seen it</button></div></div></div>`; }).join("");
@@ -2881,8 +2881,8 @@ function openSeenClash() {
     bg.querySelectorAll("[data-cnot]").forEach(b => b.onclick = () => { const w = list.find(w => key(w.m) === b.dataset.cnot); act("saw", { sk: skOf(w.m), v: 0, m: w.m }); setTimeout(draw, 60); });
     bg.querySelectorAll("[data-cseen]").forEach(b => b.onclick = () => { const w = list.find(w => key(w.m) === b.dataset.cseen); act("wldrop", { m: w.m }); setTimeout(draw, 60); });
   };
-  const bg = el(`<div class="sheet-bg"><div class="sheet" role="dialog" aria-label="Check watchlist">
-    <h3>Seen or not?</h3><small class="hint">These are on your Personal watchlist but also marked as seen. <b>Never seen it</b> removes the seen mark and keeps it on your list. <b>I've seen it</b> takes it off your list and keeps it in Seen before. <span class="clash-n"></span></small>
+  const bg = el(`<div class="sheet-bg"><div class="sheet" role="dialog" aria-label="Check Up next">
+    <h3>Seen or not?</h3><small class="hint">These are on Up next but also marked as seen. <b>Never seen it</b> removes the seen mark and keeps it on your list. <b>I've seen it</b> takes it off your list and keeps it in Seen before. <span class="clash-n"></span></small>
     <div class="clash-list"></div><button data-x>Close</button></div></div>`);
   document.body.appendChild(bg); bg.addEventListener("click", e => { if (e.target === bg || e.target.closest("[data-x]")) bg.remove(); }); draw();
 }

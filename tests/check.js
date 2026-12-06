@@ -59,7 +59,7 @@ async function run() { const b = await chromium.launch(); const ctx = await b.ne
   const sheet = async n => { await p.waitForTimeout(700); const c = await cnt('body > .sheet-bg'); await ok(`${n} sheet opens`, c > 0); await shot(n); await p.evaluate(() => document.querySelectorAll('.sheet-bg').forEach(x => x.remove())); await p.waitForTimeout(200); };
   // CLUB: wall
   await tab('mine'); await shot('c-wall'); await over('wall');
-  await ok('wall tile', await cnt('[data-mwv=list]') === 1); await ok('watchlist tile in club', await cnt('[data-mwv=wl]') === 1); await ok('no ratings tile', await cnt('[data-mwv=rate]') === 0);
+  await ok('wall tile', await cnt('[data-mwv=list]') === 1); await ok('watchlist tile in club', await cnt('[data-mwv=wl]') === 1); await ok('tile says Up next, toggle says History (v333)', /Up next/i.test(await p.locator('[data-mwv=wl]').innerText()) && /History/i.test(await p.locator('[data-mww=old]').innerText())); await ok('no ratings tile', await cnt('[data-mwv=rate]') === 0);
   await ok('no library column (v326)', await cnt('[data-lsv]') === 0 && await cnt('.ccol.c1') === 0 && await cnt('.club-tabs [data-ct]') === 2); await ok('explore has only popular + soon', await cnt('[data-rtv=ch]') === 0);
   await ok('wall rows', await cnt('#mwCard .mw-i') > 0);
   await ok('wall shows comments (v325)', await cnt('#mwCard .mw-i:has-text("Coward") .mw-say') === 2); await ok('wall comments link to the talk', await cnt('#mwCard .mw-i:has-text("Coward") [data-saymore]') === 1);
