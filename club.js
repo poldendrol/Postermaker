@@ -43,8 +43,11 @@ const isTm = m => !!m && (m.t === "movie" || m.t === "tv"); // only these have T
 const kindOf = m => isTv(m) ? "tv" : m && m.t !== "tv" && TK[m.t] ? m.t : "movie";
 const K = m => TK[kindOf(m)];
 const busyList = s => { const out = []; for (const mp of Object.values(s.busy || {})) for (const [id, b] of mp) { const x = sawMap(s, b.m)?.get(id); if (x?.v && (x.at || 0) >= (b.at || 0)) continue; if (Date.now() - (b.at || 0) > 120 * 864e5) continue; out.push({ id, ...b }); } return out.sort((a, b) => (b.id === me.id) - (a.id === me.id) || b.at - a.at); };
+const epOf = (s, m, id = me.id) => s?.eps?.[key(m)]?.get(id) || null;
+const epProg = (s, m, id = me.id) => { const o = epOf(s, m, id); if (!o?.last) return null; const sn = o.last.sn, n = (o.ss[sn] || []).length, of = o.of?.[sn] || 0;
+  return { sn, n, of, done: !!of && n >= of, lbl: (sn ? `S${sn} · ` : "") + (of ? `${n}/${of}` : String(n)) + (sn ? "" : " albums"), next: sn ? `S${sn}E${of ? Math.min(o.last.e + 1, of) : o.last.e + 1}` : `album ${of ? Math.min(o.last.e + 1, of) : o.last.e + 1}` }; };
 const busyOn = (s, m, id) => busyList(s).some(b => b.id === id && key(b.m) === key(m));
-const busyLine = s => { const l = busyList(s); return l.length ? `<p class="busy-line">▶ ${l.map(b => `<b style="color:${b.id === me.id ? "var(--me-c)" : frCol(s, b.id)}">${esc(b.id === me.id ? "You" : s.members.get(b.id)?.name || "?")}</b> ${b.id === me.id ? "are" : "is"} ${ingOf(b.m)} <button class="link" data-open="${esc(key(b.m))}">${esc(b.m.n)}</button>`).join(" · ")}</p>` : ""; }; // v334
+const busyLine = s => { const l = busyList(s); return l.length ? `<p class="busy-line">▶ ${l.map(b => `<b style="color:${b.id === me.id ? "var(--me-c)" : frCol(s, b.id)}">${esc(b.id === me.id ? "You" : s.members.get(b.id)?.name || "?")}</b> ${b.id === me.id ? "are" : "is"} ${ingOf(b.m)} <button class="link" data-open="${esc(key(b.m))}">${esc(b.m.n)}</button>${(p => p && !p.done ? ` <small>${esc(p.next)}</small>` : "")(epProg(s, b.m, b.id))}`).join(" · ")}</p>` : ""; }; // v334
 const ingOf = m => ({ watch: "watching", play: "playing", read: "reading" })[K(m).vb] || "watching"; // v334
 const kindOk = (sel, m) => !sel || sel === "all" || kindOf(m) === sel;
 const kindTag = m => ` <span class="tv-tag k-${kindOf(m)}">${K(m).l}</span>`; // v337: films and series get a coloured tag too (user)
@@ -152,7 +155,7 @@ const defaultName = () => me?.name || LS.get("marqueeMe", null)?.name || "";
 // Event: { i: id, k: kind, a: author id, n: author name, t: time, r: round, ... }
 // Kinds: meta {name, day} · join · nom {m} · drop {m} · vote {v: movie key or ""} · pick {m} · unpick
 //        say {x} · seen {s}. Nominations and votes in round r choose the movie for round r + 1.
-const KINDS = new Set(["busy", "meta", "join", "nom", "drop", "vote", "pick", "unpick", "say", "seen", "go", "saw", "wl", "wldrop", "sug", "in", "odate", "ospot", "acc", "sugdrop", "fix", "film", "list", "unlist", "pin", "rx"]);
+const KINDS = new Set(["ep", "busy", "meta", "join", "nom", "drop", "vote", "pick", "unpick", "say", "seen", "go", "saw", "wl", "wldrop", "sug", "in", "odate", "ospot", "acc", "sugdrop", "fix", "film", "list", "unlist", "pin", "rx"]);
 // Cinema outings: a "nom" with tr: "m" is a suggested outing (key ok = ckey). "in" { ok, v: 1|0 } joins it, "odate" { ok, sc } sets the date.
 // "sug" { m, to: [member ids] or ["*"] for everyone, d: "YYYY-MM-DD" first watch date, wk: 1 = remind weekly until seen }
 // "acc" { sg: suggestion id, v: 1|0 } = "I'll watch it in the coming week" (replaces the old weekly reminders; wk is ignored now).
@@ -180,6 +183,7 @@ function merge(clubId, list) {
     if (e.k === "rx") e.e = RX.includes(e.e) ? e.e : "";
     if (e.k === "fix" || e.k === "film") e.from = String(e.from || "").slice(0, 40);
     if (e.k === "film") e.v = e.v ? 1 : 0;
+    if (e.k === "ep") { e.sn = Math.max(0, Math.min(300, +e.sn | 0)); e.e = (Array.isArray(e.e) ? e.e : []).map(n => +n | 0).filter(n => n > 0 && n <= 2000).slice(0, 500); e.of = Math.max(0, Math.min(2000, +e.of | 0)); e.v = e.v ? 1 : 0; }
     if (e.k === "ospot") { e.ok = String(e.ok || "").slice(0, 200); e.x = String(e.x || "").slice(0, 80); }
     if (e.k === "saw") {
       if (e.rw) e.rw = 1;
@@ -229,7 +233,7 @@ function derive(clubId) {
   // Watchlist adds from a file come in bursts (5+ within milliseconds); only a single, deliberate add can put a watched title back on your list.
   const bulkWl = new Set(); { const per = {}; for (const e of E) if (e.k === "wl") (per[e.a] ||= []).push(e); for (const xs of Object.values(per)) for (let i = 0, j = 0; i < xs.length; i = j) { j = i + 1; while (j < xs.length && xs[j].t - xs[j - 1].t <= 5) j++; if (j - i >= 5) for (let k = i; k < j; k++) bulkWl.add(xs[k].i); } }
   const club = clubs().find(c => c.id === clubId) || {};
-  const s = { busy: {}, name: club.name, day: club.day ?? 0, members: new Map(), picks: {}, cur: -1, rounds: {}, mon: {}, saw: {}, wl: new Map(), sugs: [], talk: {}, outs: new Map(), acc: {}, clists: new Map(), rw: {}, sawPrev: {}, sawIdx: {}, pins: {}, rx: {} };
+  const s = { eps: {}, busy: {}, name: club.name, day: club.day ?? 0, members: new Map(), picks: {}, cur: -1, rounds: {}, mon: {}, saw: {}, wl: new Map(), sugs: [], talk: {}, outs: new Map(), acc: {}, clists: new Map(), rw: {}, sawPrev: {}, sawIdx: {}, pins: {}, rx: {} };
   const R = r => (s.rounds[r] ||= { noms: [], dropped: new Set(), votes: new Map(), seen: new Map(), says: [] });
   const unpickAt = {}, fixes = {}, films = new Set(), idx = s.sawIdx;
   const fixK = k => { let m = null; for (let i = 0; i < 9 && fixes[k]; i++) { m = fixes[k]; k = key(m); } return m; };
@@ -273,6 +277,10 @@ function derive(clubId) {
       // "list" { lid, pv, name, pt, np, items }: a list published for the club, split into parts (ntfy messages are small); "unlist" { lid } takes it back.
       case "list": if (e.lid && e.pv) { const o = s.clists.get(e.lid); if (!o || o.pv < e.pv) s.clists.set(e.lid, { lid: e.lid, pv: e.pv, name: e.name, np: e.np, at: e.t, a: e.a, by: e.n, parts: { [e.pt]: e.items } }); else if (o.pv === e.pv) o.parts[e.pt] = e.items; } break;
       case "unlist": if (e.lid) s.clists.delete(e.lid); break;
+      case "ep": if (e.m && Array.isArray(e.e)) { const k = key(e.m), mp = (s.eps[k] ||= new Map()), o = mp.get(e.a) || { m: e.m, ss: {}, of: {}, at: 0, last: null }; // v342: episode / album ticks per person
+          const set = new Set(o.ss[e.sn] || []); for (const n of e.e) e.v ? set.add(n) : set.delete(n); o.ss[e.sn] = [...set].sort((a, b) => a - b); if (e.of) o.of[e.sn] = e.of; o.m = e.m; o.at = e.t;
+          if (e.v && e.e.length) o.last = { sn: e.sn, e: Math.max(...e.e) }; else if (o.last?.sn === e.sn) { const l = o.ss[e.sn]; o.last = l.length ? { sn: e.sn, e: l[l.length - 1] } : (sn => sn != null ? { sn: +sn, e: o.ss[sn].slice(-1)[0] } : null)(Object.keys(o.ss).filter(x => o.ss[x].length).sort((a, b) => b - a)[0]); }
+          mp.set(e.a, o); } break;
       case "busy": if (e.m) { const k = key(e.m), mp = (s.busy[k] ||= new Map()); if (e.v) mp.set(e.a, { m: e.m, at: e.t }); else mp.delete(e.a); } break; // v334: "busy with" (watching / playing / reading)
       case "rx": if (e.sk) { const mp = (s.rx[e.sk] ||= new Map()); if (e.e) mp.set(e.a, e.e); else mp.delete(e.a); } break;
       case "pin": if (e.lid) { const p = (s.pins[e.a] ||= new Map()); if (e.v) p.set(e.lid, e.t); else p.delete(e.lid); } break; // challenges a member shows on their wall
@@ -1568,6 +1576,36 @@ function seasonsRow(bg, s, sk, m) {
     draw();
   }).catch(() => { box.innerHTML = ""; });
 }
+// v342: tick episodes (series) or albums (comic series). One "ep" event per tap: { m, sn: season (0 = albums), e: [numbers], v, of: how many there are }.
+async function albumList(m) { const id = String(m.i).slice(3), e = ((await jget(`${WD}action=wbgetentities&props=claims&ids=${id}`)).entities || {})[id] || {};
+  const parts = (e.claims?.P527 || []).map(c => c.mainsnak?.datavalue?.value?.id).filter(Boolean).slice(0, 200), n = +((e.claims?.P1113 || [])[0]?.mainsnak?.datavalue?.value?.amount || 0);
+  let titles = []; for (let i = 0; i < parts.length; i += 50) try { const ents = (await jget(`${WD}action=wbgetentities&props=labels&languages=nl|fr|en&ids=${parts.slice(i, i + 50).join("|")}`)).entities || {}; titles.push(...parts.slice(i, i + 50).map(q => (l => l?.nl?.value || l?.fr?.value || l?.en?.value || "")(ents[q]?.labels))); } catch { titles.push(...parts.slice(i, i + 50).map(() => "")); }
+  return { n: Math.max(n, titles.length), titles }; }
+function epsBox(bg, s, sk, m) {
+  const sec = bg.querySelector(".ts-eps"), box = sec?.querySelector(".eps-box"); if (!box) return;
+  const mm = { t: m.t, i: m.i, n: m.n, y: m.y, p: m.p }, tv = isTv(m), names = {};
+  const parts0 = tv ? M.tm(`/tv/${m.i}`).then(j => (j.seasons || []).filter(x => x.season_number > 0 && x.episode_count > 0).map(x => ({ sn: x.season_number, of: x.episode_count, y: (x.air_date || "").slice(0, 4) })))
+    : albumList(m).then(a => { if (a.titles.length) names[0] = a.titles; return a.n ? [{ sn: 0, of: a.n, y: "" }] : []; });
+  Promise.race([parts0, new Promise(r => setTimeout(() => r(null), 8000))]).then(parts => { if (!bg.isConnected) return; if (!parts?.length) { sec.remove(); return; }
+    let openSn = null;
+    const loadNames = sn => { if (!tv || names[sn]) return; names[sn] = []; M.tm(`/tv/${m.i}/season/${sn}`).then(j => { names[sn] = (j.episodes || []).map(x => x.name || ""); if (bg.isConnected) draw(); }).catch(() => {}); };
+    const draw = () => { const o = epOf(lastState || s, m), cnt = q => (o?.ss?.[q.sn] || []).filter(x => x <= q.of).length;
+      if (openSn == null) openSn = (parts.find(q => q.sn === o?.last?.sn && cnt(q) < q.of) || parts.find(q => cnt(q) < q.of) || parts[0]).sn;
+      box.innerHTML = parts.map(q => { const got = new Set(o?.ss?.[q.sn] || []), n = cnt(q), done = n >= q.of, nm = names[q.sn] || [], nx = Array.from({ length: q.of }, (_, i) => i + 1).find(e => !got.has(e));
+        return `<details class="eps-s${done ? " done" : ""}" data-sn="${q.sn}"${q.sn === openSn ? " open" : ""}><summary><b>${q.sn ? `Season ${q.sn}` : `${q.of} albums`}</b><small>${n}/${q.of}${done ? " ✓" : ""}</small></summary>
+          ${nx && nm[nx - 1] ? `<small class="hint eps-next">Next: ${q.sn ? "E" : "#"}${nx} · ${esc(nm[nx - 1])}</small>` : ""}
+          <div class="eps-chips">${Array.from({ length: q.of }, (_, i) => i + 1).map(e => `<button class="ep${got.has(e) ? " on" : ""}" data-ep="${e}"${nm[e - 1] ? ` title="${esc(nm[e - 1])}"` : ""}>${q.sn ? "E" : ""}${e}</button>`).join("")}</div>
+          <button class="link eps-all" data-epall="${done ? 0 : 1}">${done ? "Untick all" : `✓ ${q.sn ? "Whole season" : "All albums"}`}</button></details>`; }).join("");
+      if (tv) loadNames(openSn);
+      box.querySelectorAll("details").forEach(d => d.ontoggle = () => { if (d.open) { openSn = +d.dataset.sn; loadNames(openSn); } });
+      const tick = async (q, es, v) => { await act("ep", { m: mm, sn: q.sn, e: es, v, of: q.of }); if (!bg.isConnected) return; draw();
+        const o = epOf(lastState, m), full = v && (o?.ss?.[q.sn] || []).filter(x => x <= q.of).length >= q.of; if (!full) return;
+        if (tv) { const x = lastState.saw[sk]?.get(me.id); if (!(x?.v && x.ss && q.sn in x.ss)) openSeason(lastState, sk, m, { n: q.sn, eps: q.of, y: q.y }, () => {}); if (parts.every(p => (o.ss[p.sn] || []).length >= p.of)) M.toast(`🎉 You finished ${m.n}!`); }
+        else if (!sawIt(lastState, m)) openReview(lastState, sk, m, { log: true }); };
+      box.querySelectorAll("[data-ep]").forEach(b => b.onclick = () => { const q = parts.find(p => p.sn === +b.closest("details").dataset.sn), v = !b.classList.contains("on"); b.classList.toggle("on", v); tick(q, [+b.dataset.ep], v ? 1 : 0); });
+      box.querySelectorAll("[data-epall]").forEach(b => b.onclick = () => { const q = parts.find(p => p.sn === +b.closest("details").dataset.sn); tick(q, Array.from({ length: q.of }, (_, i) => i + 1), +b.dataset.epall); }); };
+    draw(); }).catch(() => sec.remove());
+}
 function openSeason(s0, sk, m, q, redraw) {
   const s = lastState || s0, prev = s.saw[sk]?.get(me.id)?.v ? s.saw[sk].get(me.id) : null, today = iso(new Date());
   const had = !!prev?.ss && q.n in prev.ss, d0 = had ? prev.ss[q.n] : "";
@@ -1653,6 +1691,7 @@ function openTitle(s, m, focusSuggest) {
       const st = by.some(g => accAt(s, g, me.id)) || wl?.adders.has(me.id), saw = by.length && !sugOpen(s, by[0], me.id);
       const pvOnly = by.length && by.every(g => g.pv);
       return `<div class="sug-due"><span class="rec-badge${pvOnly ? " pv" : ""}">${pvOnly ? "📨 Sent to you" : "👍 Tip"}</span> ${by.length ? `${pvOnly ? "by" : "from"} <b>${esc(by.map(g => s.members.get(g.a)?.name || g.by).join(" & "))}</b>${saw ? ` · you ${K(m).v.toLowerCase()} it` : st ? " · ✓ on Up next" : ""}` : ""}${mineG.length ? `${by.length ? "<br>" : ""}${(c => c.length ? `You recommended this to the club · <button class="link" data-sugdrop="${esc(c.map(g => g.id).join(","))}">take back</button>` : "")(mineG.filter(g => !g.pv))}${(p => p.length ? `${mineG.some(g => !g.pv) ? "<br>" : ""}📨 You sent this to ${esc([...new Set(p.flatMap(g => sugTo(s, g)))].map(id => s.members.get(id)?.name || "?").join(", "))} · <button class="link" data-sugdrop="${esc(p.map(g => g.id).join(","))}">take back</button>` : "")(mineG.filter(g => g.pv))}` : ""}</div>`; })()}
+    ${isTv(m) || (m.t === "comic" && String(m.i).startsWith("wd_")) ? `<div class="ts-sec ts-eps"><h4 class="ts-h">${isTv(m) ? "Episodes" : "Albums"}</h4><div class="eps-box"><small class="hint">Loading…</small></div></div>` : ""}
     <div class="ts-fix" hidden>${isTv(m) ? `<div class="ts-seasons"><small class="hint">Loading seasons…</small></div>` : ""}<div class="ts-fixrow"><button class="chip" data-tsfix>✎ Wrong match? Pick the right one</button>${m.t === "tv" ? `<button class="chip" data-tsfilm>${isTv(m) ? "🎬 It's a film" : "📺 It's a series"}</button>` : ""}</div></div>
     ${others.length ? `<div class="ts-sec ts-friends"><h4 class="ts-h">Friends</h4>${frSaw.length || frWant.length ? `<div class="ts-rings">${[...frSaw.map(([id, x]) => frRing(s, id, x.s)), ...frWant.map(id => frRing(s, id, 0, "want"))].join("")}</div>
       <small class="hint">${[frSaw.length ? `${K(m).v} by ${esc(andJ(frSaw.map(([id]) => nmOf(id))))}` : "", frWant.length ? `on ${esc(andJ(frWant.map(nmOf)))}'s Up next` : ""].filter(Boolean).join(" · ")}</small>`
@@ -1707,6 +1746,7 @@ function openTitle(s, m, focusSuggest) {
   bg.querySelector("#tsSay").addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) say(); });
   const close = () => { bg.remove(); if (titleSheet === bg) titleSheet = null; };
   if (isTv(m)) seasonsRow(bg, s, sk, m);
+  epsBox(bg, s, sk, m);
   bg.addEventListener("click", e => { if (e.target === bg || e.target.id === "tsClose") close(); });
   bg.querySelector("[data-tsfix]")?.addEventListener("click", () => { bg.remove(); openSearch("Pick the right one", m2 => { if (key(m2) === key(m)) return; act("fix", { from: key(m), m: m2 }); M.toast(`Changed to ${m2.n}${m2.y ? ` (${m2.y})` : ""} for everyone.`); }, m.n, null, isTm(m) ? "" : m.t); });
   bg.querySelector("[data-tsmore]")?.addEventListener("click", e => { const f = bg.querySelector(".ts-fix"); f.hidden = !f.hidden; e.currentTarget.classList.toggle("on", !f.hidden); if (!f.hidden) f.scrollIntoView({ block: "nearest" }); });
@@ -1757,6 +1797,7 @@ function dropList(id) { const all = LS.get("marqueeLists", {}); if (all[id]) all
 const tipsTo = (s, m) => { if (!m) return []; if (!s._tipm) { s._tipm = new Map(); for (const g of s.sugs) if (g.a !== me.id && s.members.has(g.a) && sugTo(s, g).includes(me.id)) { const k = key(g.m), a = s._tipm.get(k) || []; if (!a.some(x => x.a === g.a)) a.push(g); s._tipm.set(k, a); } } return s._tipm.get(key(m)) || []; };
 const posterB = (s, m, size = "w154", noList, rateSk) => { const seen = !!m && sawIt(s, m), mine = !seen && !noList && !!m && !!s.wl.get(key(m))?.adders.has(me.id), tips = tipsTo(s, m);
   const tip = tips.length ? `<em class="cn-b tip" style="background:${frCol(s, tips[0].a)}" title="${tips.every(g => g.pv) ? "Sent to you by" : "Tip from"} ${esc(tips.map(g => s.members.get(g.a)?.name || g.by).join(" & "))}">${tips.every(g => g.pv) ? "📨" : "👍"} ${esc(s.members.get(tips[0].a)?.name || tips[0].by || "Tip")}${tips.length > 1 ? ` +${tips.length - 1}` : ""}</em>` : "";
+  const pr = m && epProg(s, m); if (pr && !(seen && pr.done)) return `<span class="pb">${poster(m.p, size)}${tip}<em class="cn-b prog" title="Your progress">▶ ${esc(pr.lbl)}</em></span>`; // v342: episode / album progress
   return seen || mine || tip ? `<span class="pb">${poster(m.p, size)}${tip}${seen || mine ? `<em class="cn-b ${seen ? "ok" : "list"}"${seen && rateSk ? ` data-mwrate="${esc(rateSk)}" title="Change your score" role="button"` : ""}>${seen ? seenLbl(s, m) + (rateSk ? " ✎" : "") : "Up next"}</em>` : ""}</span>` : poster(m?.p, size); };
 // v296: the green bar shows your own score when you rated it ("✓ ★ 4.1").
 const myScore = (s, m) => { const x = sawMap(s, m)?.get(me.id); if (!x?.v) return 0; const srs = x.sr ? Object.values(x.sr).map(Number).filter(v => v > 0) : []; return +x.s || (srs.length ? srs.reduce((a, b) => a + b, 0) / srs.length : 0); };

@@ -1661,6 +1661,17 @@ body[data-view=club] header { display: none; } /* the old "Marquee, Instagram po
 .fd-act .sug-x { margin-left: 6px; }
 .wl-done { padding: 6px 12px; font-size: 12px; }
 #hdrMini { display: none; }
+/* v342: episodes / albums */
+.ts-eps .eps-s { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin: 0 0 6px; }
+.ts-eps .eps-s summary { display: flex; justify-content: space-between; align-items: center; cursor: pointer; font-size: 14px; }
+.ts-eps .eps-s summary small { font-weight: 700; color: var(--muted); }
+.ts-eps .eps-s.done summary small { color: #2ecc71; }
+.eps-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 6px; margin: 8px 0 6px; }
+.ep { font: inherit; font-size: 12px; font-weight: 700; padding: 7px 0; border-radius: 8px; background: var(--field); color: var(--fg); border: 1px solid var(--line); cursor: pointer; }
+.ep.on { background: #2ecc71; border-color: #1f9e55; color: #fff; }
+.eps-next { display: block; margin-top: 6px; }
+.eps-all { font-size: 13px; }
+.cn-b.prog { background: #f08a00; color: #fff; }
 /* v340: shelves */
 .shelves { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; margin: 0 0 12px; }
 .shelf { font: inherit; font-weight: 800; font-size: 13px; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 6px; border-radius: 10px; background: var(--field); color: var(--fg); border: 1px solid var(--line); cursor: pointer; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
