@@ -47,7 +47,7 @@ const busyOn = (s, m, id) => busyList(s).some(b => b.id === id && key(b.m) === k
 const busyLine = s => { const l = busyList(s); return l.length ? `<p class="busy-line">▶ ${l.map(b => `<b style="color:${b.id === me.id ? "var(--me-c)" : frCol(s, b.id)}">${esc(b.id === me.id ? "You" : s.members.get(b.id)?.name || "?")}</b> ${b.id === me.id ? "are" : "is"} ${ingOf(b.m)} <button class="link" data-open="${esc(key(b.m))}">${esc(b.m.n)}</button>`).join(" · ")}</p>` : ""; }; // v334
 const ingOf = m => ({ watch: "watching", play: "playing", read: "reading" })[K(m).vb] || "watching"; // v334
 const kindOk = (sel, m) => !sel || sel === "all" || kindOf(m) === sel;
-const kindTag = m => kindOf(m) === "movie" ? "" : ` <span class="tv-tag k-${kindOf(m)}">${K(m).l}</span>`;
+const kindTag = m => ` <span class="tv-tag k-${kindOf(m)}">${K(m).l}</span>`; // v337: films and series get a coloured tag too (user)
 const kindOpts = ms => { const has = new Set(ms.map(kindOf)); return has.size > 1 ? [["all", "All"], ...KIND_ORDER.filter(k => has.has(k)).map(k => [k, TK[k].pl])] : [["all", "All"]]; };
 const ckey = x => x ? key(x.m) + "@" + (x.sc ? `${x.sc.c}|${x.sc.d}|${x.sc.h}` : "") : "";
 const seenKey = t => "t:" + String(t || "").toLowerCase().replace(/\s*\(\d{4}\)\s*$/, "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
@@ -2798,7 +2798,7 @@ function myWatchedCard(s) {
     const recLine = g0 && it.only ? `<small class="hint">Not logged as watched yet</small>` : ""; // v305: the tip itself is the bar on top of the poster
     const recAct = !g0 || sawAt(s, it.m, me.id) ? "" : onList ? `<div class="fd-act"><i class="row-ok">✓ On your list</i></div>` : `<div class="fd-act"><button class="acc-btn" data-acc="${esc(g0.id)}">＋ Up next</button><button class="sug-x" data-sugdrop="${esc(gs.map(g => g.id).join(","))}" aria-label="Dismiss" title="Not for me">✕</button></div>`;
     if (it.only) return `${head}<div class="mw-i fd-rec" data-open="${esc(key(it.m))}">${posterB(s, it.m)}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${kindTag(it.m)}</b>${recLine}${recAct}${talkLine(s, it.m)}${bar}</div></div>`;
-    return `${head}<div class="mw-i${g0 ? " fd-rec" : ""}" data-open="${esc(key(it.m))}">${posterB(s, it.m)}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${isTv(it.m) ? ` <span class="tv-tag">${it.ss ? esc(ssLabel(it.ss)) : "Series"}</span>` : kindTag(it.m)}${it.rw ? ` <span class="rw-tag">↻ ${it.rw === 1 ? "rewatch" : `${it.rw + 1}th watch`}</span>` : ""}</b>${chips ? `<div class="mw-ppl">${chips}</div>` : ""}${recLine}${recAct}${revs}${talkLine(s, it.m)}${bar}</div></div>`;
+    return `${head}<div class="mw-i${g0 ? " fd-rec" : ""}" data-open="${esc(key(it.m))}">${posterB(s, it.m)}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${isTv(it.m) ? ` <span class="tv-tag k-tv">${it.ss ? esc(ssLabel(it.ss)) : "Series"}</span>` : kindTag(it.m)}${it.rw ? ` <span class="rw-tag">↻ ${it.rw === 1 ? "rewatch" : `${it.rw + 1}th watch`}</span>` : ""}</b>${chips ? `<div class="mw-ppl">${chips}</div>` : ""}${recLine}${recAct}${revs}${talkLine(s, it.m)}${bar}</div></div>`;
   }).join(""); };
   // v291: All / Films / Series is one group; 👍 Tips is a separate on/off switch next to it, styled differently.
   const segOpts = wallKinds, tipsOk = !whoName && recBy.size > 0 && arSort === "new" && !scopeIds && mwWhen === "now";

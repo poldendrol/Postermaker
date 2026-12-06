@@ -110,7 +110,7 @@ async function run() { const b = await chromium.launch(); const ctx = await b.ne
     await tab('mine'); await p.click('[data-mwv=list]'); await p.waitForTimeout(300);
     for (const [k, x] of Object.entries(KX)) {
       await p.click(`#mwCard [data-mwt=${k}]`); await p.waitForTimeout(400); const rows = await cnt('#mwCard .mw-list > .mw-i');
-      await ok(`${k}: wall filter has rows`, rows > 0); await ok(`${k}: wall tag`, k === 'movie' ? await cnt('#mwCard .mw-list .tv-tag.k-game, #mwCard .mw-list .tv-tag.k-book') === 0 : await cnt(`#mwCard .mw-list .tv-tag${k === 'tv' ? '' : '.k-' + k}`) > 0);
+      await ok(`${k}: wall filter has rows`, rows > 0); await ok(`${k}: wall tag`, k === 'movie' ? await cnt('#mwCard .mw-list .tv-tag.k-game, #mwCard .mw-list .tv-tag.k-book') === 0 && await cnt('#mwCard .mw-list .tv-tag.k-movie') > 0 : await cnt(`#mwCard .mw-list .tv-tag${k === 'tv' ? '' : '.k-' + k}`) > 0);
       if (x.bar) await ok(`${k}: bar says ${x.bar}`, await cnt(`#mwCard .mw-list .pb .cn-b.ok:text-is("${x.bar}")`) > 0); await over(`wall ${k}`);
       await p.click(`#mwCard .mw-list > .mw-i:has-text("${x.row}") .body > b >> nth=0`); await p.waitForTimeout(900); const tx = await p.locator('body > .sheet-bg').innerText().catch(() => '');
       await ok(`${k}: title sheet opens`, tx.length > 0); await ok(`${k}: sheet says ${x.l}`, new RegExp('\\b' + x.l + '\\b').test(tx)); await ok(`${k}: ${x.link} link`, new RegExp(x.link).test(tx));
