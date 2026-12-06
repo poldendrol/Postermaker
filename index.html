@@ -1661,6 +1661,18 @@ body[data-view=club] header { display: none; } /* the old "Marquee, Instagram po
 .fd-act .sug-x { margin-left: 6px; }
 .wl-done { padding: 6px 12px; font-size: 12px; }
 #hdrMini { display: none; }
+/* v346: slim recap, slim Explore tiles, Cinema only on Films & series, episodes footer */
+.recap-d { margin: 0 0 10px; }
+.recap-s { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 6px; font-size: 14px; padding: 9px 12px; border-radius: 10px; background: var(--field); border: 1px solid var(--line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.recap-s::-webkit-details-marker { display: none; }
+.recap-s span { margin-left: auto; font-weight: 900; }
+.recap-d[open] .recap-s { margin-bottom: 8px; }
+.recap-d[open] .recap-s span { transform: rotate(90deg); }
+#clubView .wl-pick .pulp-head[data-rtv] { flex-direction: row !important; min-height: 0 !important; height: auto !important; padding: 9px 10px !important; display: flex; align-items: center; justify-content: center; margin: 2px 6px 6px 2px; }
+#clubView .wl-pick .pulp-head[data-rtv] .chapter { display: none; }
+#clubView .wl-pick .pulp-head[data-rtv] .bang { margin: 0; padding-top: 0; line-height: 1; font-size: clamp(20px, 6vw, 30px) !important; white-space: nowrap !important; }
+body[data-shelf]:not([data-shelf=screen]) [data-view=cine], body[data-shelf]:not([data-shelf=screen]) .nav-pc[data-view=cine] { display: none !important; }
+.eps-ft { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 /* v345: Just watched | History pills */
 .when-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0 0 8px; }
 /* v344: pick a cover */

@@ -865,7 +865,7 @@ function openFind() {
     const dr = e.target.closest("[data-fdrop]"); if (dr) { const m = items[+dr.dataset.fdrop]; act("wldrop", { m }); M.toast(`${m.n} removed from Up next.`); dr.outerHTML = `<button class="find-go" data-fadd="${dr.dataset.fdrop}">＋ Up next</button>`; return; }
     const a = e.target.closest("[data-fadd]"); if (a) { const m = items[+a.dataset.fadd]; act("wl", { m }); M.toast(`${m.n} saved to Up next.`); a.outerHTML = `<button class="find-go on" data-fdrop="${a.dataset.fadd}">✓ Up next</button>`; return; }
     const lg = e.target.closest("[data-flog]"); if (lg) { const m = items[+lg.dataset.flog]; close(); openReview(lastState, skOf(m), m); return; }
-    const nw = e.target.closest("[data-fnow], [data-fold]"); if (nw) { const m = items[+(nw.dataset.fnow ?? nw.dataset.fold)]; const old = "fold" in nw.dataset; const sh = bg.querySelector(".sheet"); openReview(lastState, skOf(m), m, old ? { host: bg, old: true } : { host: bg, log: true }); return; } // v306: Log it asks "Just watched or seen before?" in the next step
+    const nw = e.target.closest("[data-fnow], [data-fold]"); if (nw) { const m = items[+(nw.dataset.fnow ?? nw.dataset.fold)]; const old = "fold" in nw.dataset; const sh = bg.querySelector(".sheet"); openReview(lastState, skOf(m), m, old ? { host: bg, old: true } : { host: bg, log: true, ...(lastState?.wl.get(key(m))?.adders.has(me.id) ? { now: true } : {}) }); return; } // v346: it was on your Up next, so it's just now // v306: Log it asks "Just watched or seen before?" in the next step
     const r = e.target.closest("[data-fi]"); if (r) { const m = items[+r.dataset.fi]; close(); openTitle(lastState, m); }
   });
   // Before typing: what you looked up lately, and what's popular this week that you haven't seen, so logging is often two taps.
@@ -1625,17 +1625,21 @@ function epsBox(bg, s, sk, m) {
     const draw = () => { const o = epOf(lastState || s, m), cnt = q => (o?.ss?.[q.sn] || []).filter(x => x <= q.of).length;
       if (openSn == null) openSn = (parts.find(q => q.sn === o?.last?.sn && cnt(q) < q.of) || parts.find(q => cnt(q) < q.of) || parts[0]).sn;
       box.innerHTML = parts.map(q => { const got = new Set(o?.ss?.[q.sn] || []), n = cnt(q), done = n >= q.of, nm = names[q.sn] || [], nx = Array.from({ length: q.of }, (_, i) => i + 1).find(e => !got.has(e));
-        return `<details class="eps-s${done ? " done" : ""}" data-sn="${q.sn}"${q.sn === openSn ? " open" : ""}><summary><b>${q.sn ? `Season ${q.sn}` : `${q.of} albums`}</b><small>${n}/${q.of}${done ? " ✓" : ""}</small></summary>
+        const sx = tv ? (lastState || s).saw[sk]?.get(me.id) : null, sr = sx?.v ? sx.sr?.[q.sn] : 0, sLog = !!(sx?.v && sx.ss && q.sn in sx.ss);
+        return `<details class="eps-s${done ? " done" : ""}" data-sn="${q.sn}"${q.sn === openSn ? " open" : ""}><summary><b>${q.sn ? `Season ${q.sn}` : `${q.of} albums`}</b><small>${sr ? `★ ${sc10(sr)} · ` : ""}${n}/${q.of}${done ? " ✓" : ""}</small></summary>
           ${nx && nm[nx - 1] ? `<small class="hint eps-next">Next: ${q.sn ? "E" : "#"}${nx} · ${esc(nm[nx - 1])}</small>` : ""}
           <div class="eps-chips">${Array.from({ length: q.of }, (_, i) => i + 1).map(e => `<button class="ep${got.has(e) ? " on" : ""}" data-ep="${e}"${nm[e - 1] ? ` title="${esc(nm[e - 1])}"` : ""}>${q.sn ? "E" : ""}${e}</button>`).join("")}</div>
-          <button class="link eps-all" data-epall="${done ? 0 : 1}">${done ? "Untick all" : `✓ ${q.sn ? "Whole season" : "All albums"}`}</button></details>`; }).join("");
+          <div class="eps-ft"><button class="link eps-all" data-epall="${done ? 0 : 1}">${done ? "Untick all" : `✓ ${q.sn ? "Whole season" : "All albums"}`}</button>${tv ? `<button class="link" data-eprate="${q.sn}">${sr ? `★ ${sc10(sr)} · change` : sLog ? "★ Rate this season" : "★ Log & rate this season"}</button>` : ""}</div></details>`; }).join(""); // v346: season stars live here now
       if (tv) loadNames(openSn);
       box.querySelectorAll("details").forEach(d => d.ontoggle = () => { if (d.open) { openSn = +d.dataset.sn; loadNames(openSn); } });
       const tick = async (q, es, v) => { await act("ep", { m: mm, sn: q.sn, e: es, v, of: q.of }); if (!bg.isConnected) return; draw();
-        const o = epOf(lastState, m), full = v && (o?.ss?.[q.sn] || []).filter(x => x <= q.of).length >= q.of; if (!full) return;
+        const o = epOf(lastState, m), full = v && (o?.ss?.[q.sn] || []).filter(x => x <= q.of).length >= q.of, all = parts.every(p => (o?.ss?.[p.sn] || []).filter(x => x <= p.of).length >= p.of);
+        if (v && !all && !busyOn(lastState, m, me.id)) act("busy", { m: mm, v: 1 }); else if (all && busyOn(lastState, m, me.id)) act("busy", { m: mm, v: 0 }); // v346: ticking means you're busy with it; finishing clears it
+        if (!full) return;
         if (tv) { const x = lastState.saw[sk]?.get(me.id); if (!(x?.v && x.ss && q.sn in x.ss)) openSeason(lastState, sk, m, { n: q.sn, eps: q.of, y: q.y }, () => {}); if (parts.every(p => (o.ss[p.sn] || []).length >= p.of)) M.toast(`🎉 You finished ${m.n}!`); }
         else if (!sawIt(lastState, m)) openReview(lastState, sk, m, { log: true }); };
       box.querySelectorAll("[data-ep]").forEach(b => b.onclick = () => { const q = parts.find(p => p.sn === +b.closest("details").dataset.sn), v = !b.classList.contains("on"); b.classList.toggle("on", v); tick(q, [+b.dataset.ep], v ? 1 : 0); });
+      box.querySelectorAll("[data-eprate]").forEach(b => b.onclick = () => { const q = parts.find(p => p.sn === +b.dataset.eprate); openSeason(lastState || s, sk, m, { n: q.sn, eps: q.of, y: q.y }, () => setTimeout(draw, 300)); });
       box.querySelectorAll("[data-epall]").forEach(b => b.onclick = () => { const q = parts.find(p => p.sn === +b.closest("details").dataset.sn); tick(q, Array.from({ length: q.of }, (_, i) => i + 1), +b.dataset.epall); }); };
     draw(); }).catch(() => sec.remove());
 }
@@ -1746,7 +1750,7 @@ function openTitle(s, m, focusSuggest) {
       const pvOnly = by.length && by.every(g => g.pv);
       return `<div class="sug-due"><span class="rec-badge${pvOnly ? " pv" : ""}">${pvOnly ? "📨 Sent to you" : "👍 Tip"}</span> ${by.length ? `${pvOnly ? "by" : "from"} <b>${esc(by.map(g => s.members.get(g.a)?.name || g.by).join(" & "))}</b>${saw ? ` · you ${K(m).v.toLowerCase()} it` : st ? " · ✓ on Up next" : ""}` : ""}${mineG.length ? `${by.length ? "<br>" : ""}${(c => c.length ? `You recommended this to the club · <button class="link" data-sugdrop="${esc(c.map(g => g.id).join(","))}">take back</button>` : "")(mineG.filter(g => !g.pv))}${(p => p.length ? `${mineG.some(g => !g.pv) ? "<br>" : ""}📨 You sent this to ${esc([...new Set(p.flatMap(g => sugTo(s, g)))].map(id => s.members.get(id)?.name || "?").join(", "))} · <button class="link" data-sugdrop="${esc(p.map(g => g.id).join(","))}">take back</button>` : "")(mineG.filter(g => g.pv))}` : ""}</div>`; })()}
     ${isTv(m) || (m.t === "comic" && String(m.i).startsWith("wd_")) ? `<div class="ts-sec ts-eps"><h4 class="ts-h">${isTv(m) ? "Episodes" : "Albums"}</h4><div class="eps-box"><small class="hint">Loading…</small></div></div>` : ""}
-    <div class="ts-fix" hidden>${isTv(m) ? `<div class="ts-seasons"><small class="hint">Loading seasons…</small></div>` : ""}<div class="ts-fixrow"><button class="chip" data-tsfix>✎ Wrong match? Pick the right one</button>${isTm(m) ? "" : `<button class="chip" data-tscover>🖼 Pick a cover</button>`}${m.t === "tv" ? `<button class="chip" data-tsfilm>${isTv(m) ? "🎬 It's a film" : "📺 It's a series"}</button>` : ""}</div></div>
+    <div class="ts-fix" hidden><div class="ts-fixrow"><button class="chip" data-tsfix>✎ Wrong match? Pick the right one</button>${isTm(m) ? "" : `<button class="chip" data-tscover>🖼 Pick a cover</button>`}${m.t === "tv" ? `<button class="chip" data-tsfilm>${isTv(m) ? "🎬 It's a film" : "📺 It's a series"}</button>` : ""}</div></div>
     ${others.length ? `<div class="ts-sec ts-friends"><h4 class="ts-h">Friends</h4>${frSaw.length || frWant.length ? `<div class="ts-rings">${[...frSaw.map(([id, x]) => frRing(s, id, x.s)), ...frWant.map(id => frRing(s, id, 0, "want"))].join("")}</div>
       <small class="hint">${[frSaw.length ? `${K(m).v} by ${esc(andJ(frSaw.map(([id]) => nmOf(id))))}` : "", frWant.length ? `on ${esc(andJ(frWant.map(nmOf)))}'s Up next` : ""].filter(Boolean).join(" · ")}</small>`
       : `<small class="hint">No friend has ${K(m).v.toLowerCase()} it yet${iSaw ? ". 👍 Recommend it to the club?" : "."}</small>`}</div>` : ""}
@@ -1799,7 +1803,6 @@ function openTitle(s, m, focusSuggest) {
   bg.querySelectorAll("[data-tsreply]").forEach(b => b.onclick = e => { e.stopPropagation(); const i = bg.querySelector("#tsSay"), tag = `@${b.dataset.tsreply} `; if (!i.value.startsWith(tag)) i.value = tag + i.value; i.focus(); i.scrollIntoView({ block: "center", behavior: "smooth" }); try { i.setSelectionRange(i.value.length, i.value.length); } catch {} });
   bg.querySelector("#tsSay").addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) say(); });
   const close = () => { bg.remove(); if (titleSheet === bg) titleSheet = null; };
-  if (isTv(m)) seasonsRow(bg, s, sk, m);
   epsBox(bg, s, sk, m);
   bg.addEventListener("click", e => { if (e.target === bg || e.target.id === "tsClose") close(); });
   if (!isTm(m)) { const pe = bg.querySelector(".ts-head > img, .ts-head > .ph"); if (pe) { pe.style.cursor = "pointer"; pe.title = "Pick a cover"; pe.addEventListener("click", () => pickCover(m, () => { close(); openTitle(lastState, m); })); } } // v344: tap the cover to change it
@@ -2499,7 +2502,7 @@ function renderClub() {
     ${shelfBar(s)}
     <div class="club-tabs" role="tablist">${[["mine", "Club", sugForMe(s).some(g => sugNew(s, g))], ["weekly", "Explore", false]]
       .map(([k, l, dot]) => `<button role="tab" data-ct="${k}" aria-selected="${clubTab === k}"${dot ? ' class="dot"' : ""}>${l}</button>`).join("")}</div>
-    ${(() => { s = shelfState(s); return ""; })()}<div class="ccol c0"><h2 class="col-title">Club${(n => n ? ` <small>· ${n} watched in 30 days</small>` : "")([...s.members.keys()].reduce((a, id) => a + myWatched(s, id).filter(w => w.d >= isoAdd(iso(new Date()), -30)).length, 0))}</h2>    ${(() => { const nNew = sugForMe(s).filter(g => !accAt(s, g, me.id)).length, nW = myWatched(s, me.id).filter(w => +w.d.slice(0, 4) === new Date().getFullYear()).length;
+    ${(() => { s = shelfState(s); return ""; })()}<div class="ccol c0"><h2 class="col-title">Club${(n => n ? ` <small>· ${n} ${TK[shelfKinds()[0]].v.toLowerCase()} in 30 days</small>` : "")([...s.members.keys()].reduce((a, id) => a + myWatched(s, id).filter(w => w.d >= isoAdd(iso(new Date()), -30)).length, 0))}</h2>    ${(() => { const nNew = sugForMe(s).filter(g => !accAt(s, g, me.id)).length, nW = myWatched(s, me.id).filter(w => +w.d.slice(0, 4) === new Date().getFullYear()).length;
       // v275: Club = Wall + Checklists, Library = Watchlist + Archive (they share one Mine / Everyone toggle).
       // v285: Club = Wall + Ratings, Library = Watchlist + Seen + Checklists.
       // v315: Club = Wall + Checklists; Ratings merged into Seen (Library).
@@ -2556,7 +2559,7 @@ function renderClub() {
   // v288: tapping Tips again goes back to the filter you had before.
   // v289: Tips is an on/off switch on top of All / Films / Series.
   document.querySelectorAll("[data-mww]").forEach(b => b.onclick = () => { mwWhen = b.dataset.mww; LS.set("marqueeWallWhen", mwWhen); renderClub(); });
-  miniHdr();
+  miniHdr(); document.body.dataset.shelf = shelf; // v346: Cinema only on Films & series (CSS)
   document.querySelectorAll("#clubView [data-shelf]").forEach(b => b.onclick = () => { setShelf(b.dataset.shelf); renderClub(); });
   document.querySelectorAll("[data-qtog]").forEach(x => x.onclick = () => { const id = x.dataset.qtog, on = !qOpenS.has(id); on ? qOpenS.add(id) : qOpenS.delete(id); renderClub(); if (on) setTimeout(() => document.getElementById(id)?.focus(), 30); });
   document.querySelectorAll("[data-arscsel]").forEach(x => x.onchange = () => { arScope = x.value; LS.set("marqueeWallScope", arScope); arWho = new Set(); renderClub(); });
@@ -2856,10 +2859,10 @@ function monthRecap(s) {
   const mine = per[me.id] || 0;
   recapData = { yr: pm.getFullYear(), big: mon.slice(0, 3).toUpperCase(), tag: "RECAP", name: s.name || "Movie club", posters: [...new Set([...titles.values()].map(t => t.m.p).filter(Boolean))].slice(0, 10),
     lines: [["The club watched", `${titles.size} title${titles.size === 1 ? "" : "s"}`], top && ["Top rated", `${top.m.n} · ★ ${sc10(avg(top.sc))}`], busy && ["Most watched", `${busy[0] === me.id ? me.name : nm(busy[0])} · ${busy[1]}`], ["You", `${mine} watched`]].filter(Boolean) };
-  return `<div class="recap"><button class="recap-x" data-recapoff="${ym}" aria-label="Hide">✕</button><small class="recap-k">${esc(mon)} recap</small>
+  return `<details class="recap-d"><summary class="recap-s">📊 <b>${esc(mon)} recap</b> · ${titles.size} logged${top ? ` · ★ ${esc(top.m.n)}` : ""} <span aria-hidden="true">→</span></summary><div class="recap"><button class="recap-x" data-recapoff="${ym}" aria-label="Hide">✕</button><small class="recap-k">${esc(mon)} recap</small>
     <div class="recap-row"><div><b>${titles.size}</b><small>logged by the club</small></div>${top ? `<div><b>★ ${sc10(avg(top.sc))}</b><small>${esc(top.m.n)}</small></div>` : ""}${busy ? `<div><b>${busy[1]}</b><small>${esc(nm(busy[0]))}${busy[0] === me.id ? "" : ""} logged most</small></div>` : ""}</div>
     <div class="recap-ps">${recapData.posters.slice(0, 6).map(p => poster(p, "w92")).join("")}</div>
-    <button class="primary" data-recapshare>Share as an Instagram post</button></div>`;
+    <button class="primary" data-recapshare>Share as an Instagram post</button></div></details>`;
 }
 // v334: ✓ Done on your own Up next row = log it as just watched / played / read straight away.
 document.addEventListener("click", e => { const b = e.target.closest?.("[data-wldone]"); if (!b || !lastState) return; e.stopPropagation(); e.preventDefault();
@@ -2871,7 +2874,7 @@ function miniHdr() { let h = document.getElementById("hdrMini"); const c = activ
   h.querySelector("b").textContent = lastState?.name || c.name || ""; }
 addEventListener("scroll", () => { const on = scrollY > 140 && innerWidth <= 820 && document.body.dataset.view === "club"; document.body.classList.toggle("hdr-mini", on); const h = document.getElementById("hdrMini"); if (h) h.setAttribute("aria-hidden", String(!on)); }, { passive: true });
 document.addEventListener("click", e => {
-  const off = e.target.closest?.("[data-recapoff]"); if (off) { LS.set("marqueeRecapOff_" + off.dataset.recapoff, true); off.closest(".recap")?.remove(); return; }
+  const off = e.target.closest?.("[data-recapoff]"); if (off) { LS.set("marqueeRecapOff_" + off.dataset.recapoff, true); (off.closest(".recap-d") || off.closest(".recap"))?.remove(); return; }
   if (e.target.closest?.("[data-recapshare]") && recapData) shareWrap("recap");
 });
 function myWatchedCard(s) {
@@ -2948,7 +2951,7 @@ function myWatchedCard(s) {
     ${(() => { if (!whoName) return ""; const ag = agreeOf(s, me.id, mwWho); if (!ag) return `<p class="hint mw-ag">🤝 Rate 3 films you've both seen to see how much you and ${esc(whoName)} agree.</p>`;
       const sp = ag.split, sm = sp && titleBySk(s, sp.sk);
       return `<p class="hint mw-ag">🤝 You and ${esc(whoName)} agree <b>${ag.pct}%</b> on ${ag.n} films.${sm ? ` Biggest split: <b>${esc(sm.n)}</b> (you ${starStr(sp.a)}, ${esc(whoName)} ${starStr(sp.b)}).` : ""}</p>`; })()}
-    ${filt || items.length || oldN || arSort !== "new" ? "" : mwWhen === "old" ? empty("↺", "Nothing here yet.", "Titles you log as seen before, and imports, show up here.") : `${empty("🛋️", "The couch is empty.", "Tap ＋ Add to log what you watched.")}`}
+    ${filt || items.length || oldN || arSort !== "new" ? "" : mwWhen === "old" ? empty("↺", "Nothing here yet.", "Titles you log as seen before, and imports, show up here.") : `${empty({ screen: "🛋️", games: "🎮", read: "📚" }[shelf] || "🛋️", { screen: "The couch is empty.", games: "No games here yet.", read: "No books or comics here yet." }[shelf] || "The couch is empty.", `Tap ＋ Add to log what you ${TK[shelfKinds()[0]].v.toLowerCase()}.`)}`}
     ${whenTabs}${typeSeg ? `<div class="mw-ctl">${typeSeg}</div>` : ""}${forYouCard(s, "tips")}${busyLine(s)}
     ${arSort !== "new" ? `<div class="mw-list" id="arList">${archiveRows(s)}</div>` : `<div class="mw-list">${recent.length ? rowsOf(recent) : filt ? `<p class="hint">Nothing on the Wall matches.</p>` : ""}</div>
     ${oldN ? `<h5 class="mw-mo">Imported</h5><div class="mw-list" id="mwOld">${archiveRows(s, null, oldL)}</div>` : ""}`}
