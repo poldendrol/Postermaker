@@ -2767,9 +2767,8 @@ function archiveRows(s, excl, list = archiveList(s, excl)) {
 const libSeg = (attr, opts, cur) => `<div class="seg">${opts.map(([k, l]) => `<button class="${k === cur ? "on" : ""}" ${attr}="${k}">${l}</button>`).join("")}</div>`;
 const whoNm = (s, id) => id === me.id ? "You" : s.members.get(id)?.name || "?";
 // v325: comments (title-sheet talk) on Wall cards and History rows: the latest 2, plus a "💬 N comments" link to the full talk when there are more.
-const talkLine = (s, m) => { const all = talkOf(s, m).filter(e => e.x && !e.gone); if (!all.length) return ""; // v347: one line, tap opens the talk (user: calmer cards)
-  const who = [...new Set(all.map(e => e.a))].slice(0, 3).map(a => `<b style="color:${a === me.id ? "var(--me-c)" : frCol(s, a)}">${esc(a === me.id ? "You" : s.members.get(a)?.name || "?")}</b>`).join(", ");
-  return `<div class="mw-says"><button class="link mw-saymore" data-saymore="${esc(key(m))}">💬 ${all.length} comment${all.length === 1 ? "" : "s"} <small>· ${who}</small> →</button></div>`; };
+const talkLine = (s, m) => { const all = talkOf(s, m).filter(e => e.x && !e.gone), last = all.slice(-2); if (!all.length) return "";
+  return `<div class="mw-says">${last.map(e => `<small class="hint mw-say"><span aria-hidden="true">💬</span> <b style="color:${e.a === me.id ? "var(--me-c)" : frCol(s, e.a)}">${esc(e.a === me.id ? "You" : s.members.get(e.a)?.name || e.n || "?")}</b> ${esc(String(e.x).slice(0, 140))}${String(e.x).length > 140 ? "…" : ""}</small>`).join("")}${all.length > 2 ? `<button class="link mw-saymore" data-saymore="${esc(key(m))}">💬 ${all.length} comments →</button>` : ""}</div>`; };
 document.addEventListener("click", e => { const b = e.target.closest?.("[data-saymore]"); if (!b) return; e.stopPropagation(); openTitleByKey(lastState, b.dataset.saymore); setTimeout(() => document.querySelector("#tsSay")?.scrollIntoView({ block: "center", behavior: "smooth" }), 400); }, true);
 // v312: one-line toolbar [Search][Sort ▾][Filter ▾]; everything else lives in the Filter fold, and what's active shows as chips (tap = remove).
 const genresOf = m => (genreCache[key(m)] || []).map(g => g.replace(/^Sci-Fi & Fantasy$/, "Science Fiction").replace(/^Action & Adventure$/, "Action")).filter(g => g && g !== "Other");
