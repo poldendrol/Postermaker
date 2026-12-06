@@ -42,6 +42,10 @@ const KIND_ORDER = ["movie", "tv", "game", "book", "comic", "board"], POP_KINDS 
 const isTm = m => !!m && (m.t === "movie" || m.t === "tv"); // only these have TMDB info, streaming, seasons, posts
 const kindOf = m => isTv(m) ? "tv" : m && m.t !== "tv" && TK[m.t] ? m.t : "movie";
 const K = m => TK[kindOf(m)];
+const busyList = s => { const out = []; for (const mp of Object.values(s.busy || {})) for (const [id, b] of mp) { const x = sawMap(s, b.m)?.get(id); if (x?.v && (x.at || 0) >= (b.at || 0)) continue; if (Date.now() - (b.at || 0) > 120 * 864e5) continue; out.push({ id, ...b }); } return out.sort((a, b) => (b.id === me.id) - (a.id === me.id) || b.at - a.at); };
+const busyOn = (s, m, id) => busyList(s).some(b => b.id === id && key(b.m) === key(m));
+const busyLine = s => { const l = busyList(s); return l.length ? `<p class="busy-line">▶ ${l.map(b => `<b style="color:${b.id === me.id ? "var(--me-c)" : frCol(s, b.id)}">${esc(b.id === me.id ? "You" : s.members.get(b.id)?.name || "?")}</b> ${b.id === me.id ? "are" : "is"} ${ingOf(b.m)} <button class="link" data-open="${esc(key(b.m))}">${esc(b.m.n)}</button>`).join(" · ")}</p>` : ""; }; // v334
+const ingOf = m => ({ watch: "watching", play: "playing", read: "reading" })[K(m).vb] || "watching"; // v334
 const kindOk = (sel, m) => !sel || sel === "all" || kindOf(m) === sel;
 const kindTag = m => kindOf(m) === "movie" ? "" : ` <span class="tv-tag k-${kindOf(m)}">${K(m).l}</span>`;
 const kindOpts = ms => { const has = new Set(ms.map(kindOf)); return has.size > 1 ? [["all", "All"], ...KIND_ORDER.filter(k => has.has(k)).map(k => [k, TK[k].pl])] : [["all", "All"]]; };
@@ -143,7 +147,7 @@ const defaultName = () => me?.name || LS.get("marqueeMe", null)?.name || "";
 // Event: { i: id, k: kind, a: author id, n: author name, t: time, r: round, ... }
 // Kinds: meta {name, day} · join · nom {m} · drop {m} · vote {v: movie key or ""} · pick {m} · unpick
 //        say {x} · seen {s}. Nominations and votes in round r choose the movie for round r + 1.
-const KINDS = new Set(["meta", "join", "nom", "drop", "vote", "pick", "unpick", "say", "seen", "go", "saw", "wl", "wldrop", "sug", "in", "odate", "ospot", "acc", "sugdrop", "fix", "film", "list", "unlist", "pin", "rx"]);
+const KINDS = new Set(["busy", "meta", "join", "nom", "drop", "vote", "pick", "unpick", "say", "seen", "go", "saw", "wl", "wldrop", "sug", "in", "odate", "ospot", "acc", "sugdrop", "fix", "film", "list", "unlist", "pin", "rx"]);
 // Cinema outings: a "nom" with tr: "m" is a suggested outing (key ok = ckey). "in" { ok, v: 1|0 } joins it, "odate" { ok, sc } sets the date.
 // "sug" { m, to: [member ids] or ["*"] for everyone, d: "YYYY-MM-DD" first watch date, wk: 1 = remind weekly until seen }
 // "acc" { sg: suggestion id, v: 1|0 } = "I'll watch it in the coming week" (replaces the old weekly reminders; wk is ignored now).
@@ -220,7 +224,7 @@ function derive(clubId) {
   // Watchlist adds from a file come in bursts (5+ within milliseconds); only a single, deliberate add can put a watched title back on your list.
   const bulkWl = new Set(); { const per = {}; for (const e of E) if (e.k === "wl") (per[e.a] ||= []).push(e); for (const xs of Object.values(per)) for (let i = 0, j = 0; i < xs.length; i = j) { j = i + 1; while (j < xs.length && xs[j].t - xs[j - 1].t <= 5) j++; if (j - i >= 5) for (let k = i; k < j; k++) bulkWl.add(xs[k].i); } }
   const club = clubs().find(c => c.id === clubId) || {};
-  const s = { name: club.name, day: club.day ?? 0, members: new Map(), picks: {}, cur: -1, rounds: {}, mon: {}, saw: {}, wl: new Map(), sugs: [], talk: {}, outs: new Map(), acc: {}, clists: new Map(), rw: {}, sawPrev: {}, sawIdx: {}, pins: {}, rx: {} };
+  const s = { busy: {}, name: club.name, day: club.day ?? 0, members: new Map(), picks: {}, cur: -1, rounds: {}, mon: {}, saw: {}, wl: new Map(), sugs: [], talk: {}, outs: new Map(), acc: {}, clists: new Map(), rw: {}, sawPrev: {}, sawIdx: {}, pins: {}, rx: {} };
   const R = r => (s.rounds[r] ||= { noms: [], dropped: new Set(), votes: new Map(), seen: new Map(), says: [] });
   const unpickAt = {}, fixes = {}, films = new Set(), idx = s.sawIdx;
   const fixK = k => { let m = null; for (let i = 0; i < 9 && fixes[k]; i++) { m = fixes[k]; k = key(m); } return m; };
@@ -264,6 +268,7 @@ function derive(clubId) {
       // "list" { lid, pv, name, pt, np, items }: a list published for the club, split into parts (ntfy messages are small); "unlist" { lid } takes it back.
       case "list": if (e.lid && e.pv) { const o = s.clists.get(e.lid); if (!o || o.pv < e.pv) s.clists.set(e.lid, { lid: e.lid, pv: e.pv, name: e.name, np: e.np, at: e.t, a: e.a, by: e.n, parts: { [e.pt]: e.items } }); else if (o.pv === e.pv) o.parts[e.pt] = e.items; } break;
       case "unlist": if (e.lid) s.clists.delete(e.lid); break;
+      case "busy": if (e.m) { const k = key(e.m), mp = (s.busy[k] ||= new Map()); if (e.v) mp.set(e.a, { m: e.m, at: e.t }); else mp.delete(e.a); } break; // v334: "busy with" (watching / playing / reading)
       case "rx": if (e.sk) { const mp = (s.rx[e.sk] ||= new Map()); if (e.e) mp.set(e.a, e.e); else mp.delete(e.a); } break;
       case "pin": if (e.lid) { const p = (s.pins[e.a] ||= new Map()); if (e.v) p.set(e.lid, e.t); else p.delete(e.lid); } break; // challenges a member shows on their wall
       case "film": if (e.from) { e.v ? films.add(e.from) : films.delete(e.from); } break;
@@ -600,7 +605,10 @@ const https = u => String(u || "").replace(/^http:/, "https:").replace(/&edge=cu
 const gameM = x => ({ t: "game", i: x.id, n: x.name, y: (x.released || "").slice(0, 4), p: https(x.background_image || "").replace("/media/games/", "/media/crop/600/400/games/"), a: (x.parent_platforms || []).map(p => p.platform?.name).filter(Boolean).slice(0, 3).join(", "), r: x.metacritic ? x.metacritic / 10 : 0 });
 const olM = (x, kind) => ({ t: kind || (comicish(x.subject) ? "comic" : "book"), i: String(x.key || "").replace("/works/", ""), n: x.title, y: x.first_publish_year ? String(x.first_publish_year) : "", p: x.cover_i ? `https://covers.openlibrary.org/b/id/${x.cover_i}-M.jpg` : "", a: (x.author_name || [])[0] || "", r: x.ratings_average ? Math.round(x.ratings_average * 20) / 10 : 0 });
 const gbM = (x, kind) => { const v = x.volumeInfo || {}; return { t: kind || (comicish(v.categories) ? "comic" : "book"), i: "gb_" + x.id, n: v.title + (v.subtitle && v.subtitle.length < 30 ? ": " + v.subtitle : ""), y: (v.publishedDate || "").slice(0, 4), p: https(v.imageLinks?.thumbnail || ""), a: (v.authors || [])[0] || "", r: v.averageRating ? v.averageRating * 2 : 0 }; };
-const RAWG = (path, q) => jget(`https://api.rawg.io/api/${path}?key=${RAWG_KEY}&${q}`);
+// v334: PC and consoles only (user: no mobile games). RAWG parent platforms 1 PC, 2 PlayStation, 3 Xbox, 7 Nintendo, 5 Mac, 6 Linux; 4 iOS and 8 Android are left out.
+const RAWG_PF = [1, 2, 3, 7, 5, 6];
+const pcOrConsole = g => !g?.parent_platforms?.length || !g.parent_platforms.every(p => [4, 8].includes(p.platform?.id)); // mobile-only titles drop out
+const RAWG = async (path, q) => { const j = await jget(`https://api.rawg.io/api/${path}?key=${RAWG_KEY}&${q}${path === "games" ? `&parent_platforms=${RAWG_PF.join(",")}` : ""}`); if (j && Array.isArray(j.results)) j.results = j.results.filter(pcOrConsole); return j; };
 async function gameSearch(text) { return ((await RAWG("games", `search=${encodeURIComponent(text)}&page_size=12`)).results || []).map(gameM); }
 // v328: comic series (Philémon, Kuifje, Suske en Wiske…) come from Wikidata, with a cover from Wikipedia; they can be logged as a whole, like a TV series.
 const WD = "https://www.wikidata.org/w/api.php?format=json&origin=*&";
@@ -1233,7 +1241,7 @@ function wlCard(s, cands, wlMode) {
     if (wlMode === "mine") { const r = rateOf(w.m), g = genreOf(w.m), fr = frOf(w).sort((a, b) => (b[1].s || 0) - (a[1].s || 0)), av = frAvg(w);
       return `<div class="mw-i ar-i wl-ar" data-open="${esc(key(w.m))}">${posterB(s, w.m)}<div class="body"><b>${esc(w.m.n)}${w.m.y ? ` <small>${esc(w.m.y)}</small>` : ""}${kindTag(w.m)}</b>
         ${g && g !== "Other" ? `<small class="hint">${esc(g)}</small>` : ""}
-        ${(wants => fr.length || wants.length ? `<div class="mw-ppl">${fr.map(([id, x]) => frRing(s, id, x.s)).join("")}${wants.map(id => frRing(s, id, 0, "want")).join("")}</div>` : `<small class="hint">No friend has seen it yet</small>`)(comb ? [...w.adders.keys()].filter(id => id !== me.id && s.members.has(id) && !fr.some(([f]) => f === id)) : [])}</div>
+        ${(wants => fr.length || wants.length ? `<div class="mw-ppl">${fr.map(([id, x]) => frRing(s, id, x.s)).join("")}${wants.map(id => frRing(s, id, 0, "want")).join("")}</div>` : `<small class="hint">No friend has seen it yet</small>`)(comb ? [...w.adders.keys()].filter(id => id !== me.id && s.members.has(id) && !fr.some(([f]) => f === id)) : [])}${w.adders.has(me.id) && !mineSaw ? `<div class="fd-act"><button class="find-go wl-done" data-wldone="${esc(key(w.m))}">✓ Done</button></div>` : ""}</div>
         <div class="ar-avg">${av ? `<b>★ ${sc10(av)}</b><small>club</small>` : r ? `${rateRing(r)}<small>TMDB</small>` : `<small>no score</small>`}${pv ? `<img class="row-prov${mp.length ? " mine" : ""}" src="${M.IMG}w92${esc(pv.logo)}" alt="${esc(pv.n)}" title="${esc(pv.n)}">` : ""}</div></div>`; }
     return "";
   };
@@ -1352,7 +1360,7 @@ function popHtml(s) {
   if (!popList.length) return `${comicSeg("data-popt", POP_KINDS.filter(exOk).map(k => [k, TK[k].pl]), popType)}<p class="hint">Couldn't load the popular list. Check your connection.</p>`;
   const sg = (attr, opts, cur) => `<div class="seg">${opts.map(([k, l]) => `<button class="${k === cur ? "on" : ""}" ${attr}="${k}">${l}</button>`).join("")}</div>`;
   // v294: same look as the other columns: Films / Series as comic tiles, sort as a pill row underneath.
-  const seg = `${comicSeg("data-popt", POP_KINDS.filter(exOk).map(k => [k, TK[k].pl]), popType)}${popType === "game" ? `<p class="hint">Most added on <a class="link" href="https://rawg.io" target="_blank" rel="noopener">RAWG</a> in the last 3 months.</p>` : popType === "book" ? `<p class="hint">Trending this week on Open Library.</p>` : popType === "comic" ? `<p class="hint">New comic albums on Google Books.</p>` : ""}<div class="wl-filt"><div class="wl-frow">${sg("data-pops", [["pop", "Most popular"], ["rate", "★ Rating"]], popSort)}</div></div>`;
+  const seg = `${comicSeg("data-popt", POP_KINDS.filter(exOk).map(k => [k, TK[k].pl]), popType)}${popType === "game" ? `<p class="hint">Most added on <a class="link" href="https://rawg.io" target="_blank" rel="noopener">RAWG</a> in the last 3 months.</p>` : popType === "book" ? `<p class="hint">Trending this week on Open Library.</p>` : popType === "comic" ? `<p class="hint">New comic albums on Google Books.</p>` : ""}<div class="wl-filt"><div class="wl-frow"><label class="lib-sortw"><span class="sr">Sort</span><select class="lib-sort" data-popsel aria-label="Sort">${[["pop", "Most popular"], ["rate", "★ Rating"]].map(([k, l]) => `<option value="${k}"${k === popSort ? " selected" : ""}>${l}</option>`).join("")}</select></label></div></div>`; // v334: dropdown like the Wall
   const ranked = popList.map((m, i) => ({ m, i })); if (popSort === "rate") ranked.sort((a, b) => rateOf(b.m) - rateOf(a.m));
   if (popGenFor !== popList && ranked.some(({ m }) => !genreCache[key(m)])) { popGenFor = popList; setTimeout(() => fillGenres(ranked.map(({ m }) => ({ m }))), 0); }
   return `${seg}<div class="mw-list pop-rows">${ranked.map(({ m }, i) => { const w = s.wl.get(key(m)) || { m, adders: new Map() }; return tile({ ...w, m: w.m || m }, i + 1); }).join("")}</div>`;
@@ -1500,10 +1508,10 @@ function forYouCard(s, part) {
   };
   if (part === "tips") { // v241: short strip on top of the Watched wall, only recommendations you haven't saved or dismissed yet
     const nr = newReviews(s);
-    if (!nr.length && !fresh.length) return "";
+    if (!nr.length && (!fresh.length || mwTips)) return "";
     return `<div id="fyCard" class="fy-tips">
     ${nr.length ? `<div class="rev-new"><b>🎬 Your recommendations got watched</b>${nr.map(r => `<p><b>${esc(r.name)}</b> watched <b>${esc(r.m.n)}</b>${r.s ? ` <span class="stars">${starStr(r.s)}</span>` : ""}${r.x ? `<br><i>“${esc(r.x)}”</i>` : ""}</p>`).join("")}<button class="link" id="revRead">Got it</button></div>` : ""}
-    ${fresh.length ? `<h4 class="wl-sec">👍 New tips for you <i>${fresh.length}</i></h4><div class="mw-list">${fresh.map(g => row(g, false)).join("")}</div>` : ""}</div>`; }
+    ${fresh.length && !mwTips ? `<button class="fy-line" data-fyline>👍 <b>${fresh.length}</b> new tip${fresh.length === 1 ? "" : "s"} <span aria-hidden="true">→</span></button>` : ""}</div>`; } // v334: one line; tapping it turns on the Tips switch
   if (part === "sentList") return sent.length ? `<details class="g-sec mw-older" id="fySent"><summary>You recommended <i>${sent.length}</i></summary><div class="mw-list">${sent.map(g => row(g, true)).join("")}</div></details>` : "";
   return "";
 }
@@ -1599,6 +1607,7 @@ function openTitle(s, m, focusSuggest) {
       return `<button class="chip ts-restore" data-tsrestore>↺ Bring back your earlier log${pv.m?.y ? ` of ${esc(pv.m.n)} (${esc(pv.m.y)})` : ""}${pv.d ? ` · ${esc(pv.d)}` : ""}${pv.s ? ` · ${starStr(pv.s, true)}` : ""}${pv.x ? ` · “${esc(pv.x.slice(0, 50))}”` : ""}</button>`; })()}
     <div class="ts-acts">
       ${others.length ? `<button class="ts-act${sugs.some(g => g.a === me.id && !g.pv) ? " on" : ""}" id="tsSugOpen"><span>👍</span>${sugs.some(g => g.a === me.id && !g.pv) ? "Recommended ✓" : "Recommend to club"}</button><button class="ts-act" id="tsSendOpen"><span>📨</span>Send to…</button>` : ""}
+      ${(on => `<button class="ts-act${on ? " on" : ""}" data-tsbusy="${on ? 0 : 1}"><span>${on ? "■" : "▶"}</span>${on ? "Stop" : `I'm ${ingOf(m)}`}</button>`)(busyOn(s, m, me.id))}
       ${isTm(m) ? `<button class="ts-act" data-tspost><span>📸</span>Post</button>` : ""}
       ${(([u, l]) => `<a class="ts-act" href="${esc(u)}" target="_blank" rel="noopener"><span>🔗</span>${l}</a>`)(linkOf(m))}
       <button class="ts-act" data-tsmore><span>⋯</span>More</button>
@@ -1678,6 +1687,7 @@ function openTitle(s, m, focusSuggest) {
     if (tip) { acceptSug(s, tip); reopen(); return; } // adding a friend's tip also tells them you saved it
     act(on ? "wldrop" : "wl", { m }); M.toast(on ? `${m.n} removed from your list.` : `${m.n} added to your list.`); reopen(); });
   bg.querySelector("[data-tsw]")?.addEventListener("click", () => { if (titleSheet === bg) titleSheet = null; openReview(s, sk, m, { host: bg }); });
+  bg.querySelector("[data-tsbusy]")?.addEventListener("click", e => { const b = e.currentTarget, v = +b.dataset.tsbusy; act("busy", { m, v }); b.dataset.tsbusy = v ? 0 : 1; b.classList.toggle("on", !!v); b.innerHTML = v ? `<span>■</span>Stop` : `<span>▶</span>I'm ${ingOf(m)}`; M.toast(v ? `▶ The club sees you're ${ingOf(m)} ${m.n}` : "Stopped"); });
   bg.querySelector("[data-tsnow]")?.addEventListener("click", () => { if (titleSheet === bg) titleSheet = null; openReview(s, sk, m, { host: bg, log: true, now: true }); });
   bg.querySelector("[data-tsold]")?.addEventListener("click", () => { if (titleSheet === bg) titleSheet = null; openReview(s, sk, m, { host: bg, old: true }); });
   bg.querySelector("[data-tsedit]")?.addEventListener("click", () => { if (titleSheet === bg) titleSheet = null; openReview(s, sk, m, { host: bg }); });
@@ -2116,7 +2126,7 @@ function bindWl(s, cands) {
   view.querySelectorAll("input.wlQ[id^=wlQ_]").forEach(q => q.addEventListener("input", e => { wlQs[e.target.id.slice(4)] = e.target.value.toLowerCase(); keepInputs(renderClub); }));
   cineEl.querySelectorAll("[data-cnv]").forEach(x => x.onclick = () => { cinePane = x.dataset.cnv; render(); });
   view.querySelectorAll("[data-mwv]").forEach(x => x.onclick = () => { mwPane = x.dataset.mwv; wlAll = false; render(); });
-  view.querySelectorAll("[data-pops]").forEach(x => x.onclick = () => { popSort = x.dataset.pops; render(); });
+  view.querySelectorAll("[data-popsel]").forEach(x => x.onchange = () => { popSort = x.value; render(); });
   view.querySelectorAll("[data-soont]").forEach(x => x.onclick = () => { soonType = x.dataset.soont; LS.set("marqueeSoonType", soonType); render(); });
   view.querySelectorAll("[data-popt]").forEach(x => x.onclick = () => { if (popType === x.dataset.popt) return; popType = x.dataset.popt; LS.set("marqueePopType", popType); popList = null; render(); });
   view.querySelectorAll("[data-rtv]").forEach(x => x.onclick = () => { rtPane = x.dataset.rtv; LS.set("marqueeRtPane", rtPane); render(); });
@@ -2128,7 +2138,7 @@ function bindWl(s, cands) {
   view.querySelectorAll("[data-arty]").forEach(x => x.onclick = () => { arType = x.dataset.arty; render(); });
   view.querySelectorAll("[data-arsent]").forEach(x => x.onclick = () => { arSent = x.dataset.arsent === "1"; render(); });
   view.querySelectorAll("[data-argen]").forEach(x => x.onclick = () => { const g = x.dataset.argen; arGen.has(g) ? arGen.delete(g) : arGen.add(g); render(); });
-  view.querySelectorAll("select.lib-sort").forEach(sel => sel.onchange = () => sel.closest(".wl-tools").nextElementSibling?.querySelector(`.lib-hid [${sel.dataset.sortfor}="${sel.value}"]`)?.click());
+  view.querySelectorAll("select.lib-sort[data-sortfor]").forEach(sel => sel.onchange = () => sel.closest(".wl-tools").nextElementSibling?.querySelector(`.lib-hid [${sel.dataset.sortfor}="${sel.value}"]`)?.click());
   view.querySelectorAll("[data-arsc]").forEach(x => x.onclick = () => { arScope = x.dataset.arsc; LS.set("marqueeWallScope", arScope); arWho = new Set(); render(); });
   view.querySelectorAll("[data-arfo]").forEach(x => x.onclick = () => { arFiltOpen = !arFiltOpen; render(); });
   view.querySelectorAll("[data-armin]").forEach(x => x.onclick = () => { arMin = +x.dataset.armin; render(); });
@@ -2141,7 +2151,7 @@ function bindWl(s, cands) {
   $("wlStream")?.addEventListener("click", () => { if (!myServices().size) { M.toast("Pick your streaming services in Settings first."); M.setView("settings"); return; } wlStream = !wlStream; render(); });
   view.querySelectorAll("[data-wldrop]").forEach(b => b.onclick = () => { const w = s.wl.get(b.dataset.wldrop); if (w) act("wldrop", { m: w.m }); });
   view.querySelectorAll("[data-sug]").forEach(b => b.onclick = () => openTitleByKey(s, b.dataset.sug, true));
-  document.querySelectorAll("#clubView [data-open], #cineView [data-open]").forEach(b => b.onclick = e => { if (e.target.closest("a, [data-wldrop], [data-saw], [data-rx], [data-rxtalk], [data-rxtip], [data-sawold], [data-mwrate], [data-acc], [data-sugdrop], [data-rxmore]")) return; openTitleByKey(s, b.dataset.open); });
+  document.querySelectorAll("#clubView [data-open], #cineView [data-open]").forEach(b => b.onclick = e => { if (e.target.closest("a, [data-wldrop], [data-saw], [data-rx], [data-rxtalk], [data-rxtip], [data-sawold], [data-mwrate], [data-acc], [data-sugdrop], [data-rxmore], [data-wldone]")) return; openTitleByKey(s, b.dataset.open); });
   document.querySelectorAll("[data-rxmore]").forEach(b => b.onclick = e => { e.stopPropagation(); b.closest(".mw-rx").classList.toggle("open"); });
 }
 
@@ -2411,6 +2421,8 @@ function renderClub() {
   // v288: tapping Tips again goes back to the filter you had before.
   // v289: Tips is an on/off switch on top of All / Films / Series.
   document.querySelectorAll("[data-mww]").forEach(b => b.onclick = () => { mwWhen = b.dataset.mww; LS.set("marqueeWallWhen", mwWhen); renderClub(); });
+  miniHdr();
+  document.querySelectorAll("[data-fyline]").forEach(b => b.onclick = () => { mwTips = true; mwWhen = "now"; LS.set("marqueeWallWhen", mwWhen); arSort = "new"; LS.set("marqueeArSort2", arSort); if (arScope !== "all") { arScope = "all"; LS.set("marqueeWallScope", arScope); } mwPane = "list"; renderClub(); document.getElementById("mwCard")?.scrollIntoView({ block: "start" }); });
   document.querySelectorAll("[data-wlchk]").forEach(b => b.onclick = () => { wlChkOnly = b.dataset.wlchk === "1"; if (wlChkOnly) wlFiltOpen = false; renderClub(); });
   { const d = document.getElementById("wlChk"); if (d) d.ontoggle = () => { if (!wlChkOnly) { wlChkOpen = d.open; LS.set("marqueeWlChk", wlChkOpen); } }; }
   document.querySelectorAll("[data-mwt]").forEach(b => b.onclick = () => { const k = b.dataset.mwt; if (k === "tips") mwTips = !mwTips; else mwType = k; renderClub(); });
@@ -2703,6 +2715,15 @@ function monthRecap(s) {
     <div class="recap-ps">${recapData.posters.slice(0, 6).map(p => poster(p, "w92")).join("")}</div>
     <button class="primary" data-recapshare>Share as an Instagram post</button></div>`;
 }
+// v334: ✓ Done on your own Up next row = log it as just watched / played / read straight away.
+document.addEventListener("click", e => { const b = e.target.closest?.("[data-wldone]"); if (!b || !lastState) return; e.stopPropagation(); e.preventDefault();
+  const m = findTitle(lastState, b.dataset.wldone); if (m) openReview(lastState, skOf(m), m, { log: true, now: true }); }, true);
+// v334: on phones the club header shrinks to a slim bar (logo, club name, ☰) once you scroll down.
+function miniHdr() { let h = document.getElementById("hdrMini"); const c = active(); if (!c) { h?.remove(); return; }
+  if (!h) { h = el(`<div id="hdrMini" aria-hidden="true"><button class="hm-name" data-hmtop><span class="hm-badge">M</span><b></b></button><button class="hm-menu" data-hmmenu aria-label="Menu">☰</button></div>`); document.body.appendChild(h);
+    h.querySelector("[data-hmtop]").onclick = () => scrollTo({ top: 0, behavior: "smooth" }); h.querySelector("[data-hmmenu]").onclick = () => document.getElementById("cbMenu")?.click(); }
+  h.querySelector("b").textContent = lastState?.name || c.name || ""; }
+addEventListener("scroll", () => { const on = scrollY > 140 && innerWidth <= 820 && document.body.dataset.view === "club"; document.body.classList.toggle("hdr-mini", on); const h = document.getElementById("hdrMini"); if (h) h.setAttribute("aria-hidden", String(!on)); }, { passive: true });
 document.addEventListener("click", e => {
   const off = e.target.closest?.("[data-recapoff]"); if (off) { LS.set("marqueeRecapOff_" + off.dataset.recapoff, true); off.closest(".recap")?.remove(); return; }
   if (e.target.closest?.("[data-recapshare]") && recapData) shareWrap("recap");
@@ -2736,7 +2757,7 @@ function myWatchedCard(s) {
   const rated = yearList.filter(w => w.s), avg = rated.length ? rated.reduce((a, w) => a + w.s, 0) / rated.length : 0;
   if (items.some(it => !genreCache[key(it.m)])) setTimeout(() => fillGenres(items.map(it => ({ m: it.m }))), 0);
   { const cutP = isoAdd(iso(new Date()), -61); setTimeout(() => fillProv(items.filter(it => it.d >= cutP).map(it => ({ m: it.m }))), 0); } // v322: streaming mark on wall cards
-  const svcW = myServices(), provMark = m => { const seen = new Set(), l = (provCache[key(m)]?.l || []).map(p => { const n = provShort(p.n); return n && !seen.has(n) && seen.add(n) ? { ...p, n } : null; }).filter(Boolean), all = [...l.filter(p => svcW.has(p.id)), ...l.filter(p => !svcW.has(p.id))]; return all.length ? `<div class="mw-provs">${all.map(pv => `<span class="mw-prov${svcW.has(pv.id) ? " mine" : ""}" title="Streaming on ${esc(pv.n)}"><img src="${M.IMG}w92${esc(pv.logo)}" alt="">${esc(pv.n)}</span>`).join("")}</div>` : ""; }; // v323: every service, yours first
+  const svcW = myServices(), provMark = m => { const seen = new Set(), l = (provCache[key(m)]?.l || []).map(p => { const n = provShort(p.n); return n && !seen.has(n) && seen.add(n) ? { ...p, n } : null; }).filter(Boolean), all = l.filter(p => svcW.has(p.id)); return all.length ? `<div class="mw-provs">${all.map(pv => `<span class="mw-prov mine" title="Streaming on ${esc(pv.n)}"><img src="${M.IMG}w92${esc(pv.logo)}" alt="${esc(pv.n)}"></span>`).join("")}</div>` : ""; }; // v334: only your own services, logos only
   const gc = {}, gSeen = new Set(); for (const w of yearList) { if (gSeen.has(w.sk)) continue; gSeen.add(w.sk); const g = genreOf(w.m); if (g && g !== "Other") gc[g] = (gc[g] || 0) + 1; } // this year's titles, for whoever is shown (Everyone or Me)
   const topG = Object.entries(gc).sort((a, b) => b[1] - a[1])[0]?.[0], rwN = yearList.filter(w => w.rw).length;
   const nm = id => id === me.id ? "You" : s.members.get(id)?.name || "?";
@@ -2759,7 +2780,7 @@ function myWatchedCard(s) {
     const bar = provMark(it.m); // v322: no Comment button on the Wall (user); comments live in the title sheet. Small "where to stream" mark instead.
     const gs = recBy.get(key(it.m)) || [], g0 = gs[0], onList = g0 && (gs.some(g => accAt(s, g, me.id)) || s.wl.get(key(it.m))?.adders.has(me.id));
     const recLine = g0 && it.only ? `<small class="hint">Not logged as watched yet</small>` : ""; // v305: the tip itself is the bar on top of the poster
-    const recAct = !g0 || sawAt(s, it.m, me.id) ? "" : onList ? `<div class="fd-act"><i class="row-ok">✓ On your list</i></div>` : `<div class="fd-act"><button class="acc-btn" data-acc="${esc(g0.id)}">＋ Up next</button></div>`;
+    const recAct = !g0 || sawAt(s, it.m, me.id) ? "" : onList ? `<div class="fd-act"><i class="row-ok">✓ On your list</i></div>` : `<div class="fd-act"><button class="acc-btn" data-acc="${esc(g0.id)}">＋ Up next</button><button class="sug-x" data-sugdrop="${esc(gs.map(g => g.id).join(","))}" aria-label="Dismiss" title="Not for me">✕</button></div>`;
     if (it.only) return `${head}<div class="mw-i fd-rec" data-open="${esc(key(it.m))}">${posterB(s, it.m)}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${kindTag(it.m)}</b>${recLine}${recAct}${talkLine(s, it.m)}${bar}</div></div>`;
     return `${head}<div class="mw-i${g0 ? " fd-rec" : ""}" data-open="${esc(key(it.m))}">${posterB(s, it.m)}<div class="body"><b>${esc(it.m.n)}${it.m.y ? ` <small>${esc(it.m.y)}</small>` : ""}${isTv(it.m) ? ` <span class="tv-tag">${it.ss ? esc(ssLabel(it.ss)) : "Series"}</span>` : kindTag(it.m)}${it.rw ? ` <span class="rw-tag">↻ ${it.rw === 1 ? "rewatch" : `${it.rw + 1}th watch`}</span>` : ""}</b>${chips ? `<div class="mw-ppl">${chips}</div>` : ""}${recLine}${recAct}${revs}${talkLine(s, it.m)}${bar}</div></div>`;
   }).join(""); };
@@ -2777,7 +2798,7 @@ function myWatchedCard(s) {
     ${libTools({ qid: "arQ", q: arQ, fattr: "data-arfo", nf: chipsA.length, open: arFiltOpen, chips: chipsA,
       sortSel: ["data-arso", [["new", "Newest"], ["avg", "Club favourites"], ["div", "Most divided"], ["most", "Most seen"], ["az", "A–Z"]], arSort],
       gen: { attr: "data-argen", sel: arGen, list: genreCounts(arAll.map(it => it.m)) }, fold: arMinFold() + `<div class="ar-who ar-min"><button class="chip${arSent ? " on" : ""}" data-arsent="${arSent ? 0 : 1}" aria-pressed="${arSent}">👍 Tips I sent</button></div>` })}` : "";
-  return `<div id="mwCard">${monthRecap(s)}${location.hash === "#demo" && !hasDemo(active().id) ? `<button class="fy-demo" data-demo="1">Add test friends</button>` : ""}${tools}
+  return `<div id="mwCard">${busyLine(s)}${monthRecap(s)}${location.hash === "#demo" && !hasDemo(active().id) ? `<button class="fy-demo" data-demo="1">Add test friends</button>` : ""}${tools}
     ${(() => { if (!whoName) return ""; const ag = agreeOf(s, me.id, mwWho); if (!ag) return `<p class="hint mw-ag">🤝 Rate 3 films you've both seen to see how much you and ${esc(whoName)} agree.</p>`;
       const sp = ag.split, sm = sp && titleBySk(s, sp.sk);
       return `<p class="hint mw-ag">🤝 You and ${esc(whoName)} agree <b>${ag.pct}%</b> on ${ag.n} films.${sm ? ` Biggest split: <b>${esc(sm.n)}</b> (you ${starStr(sp.a)}, ${esc(whoName)} ${starStr(sp.b)}).` : ""}</p>`; })()}
