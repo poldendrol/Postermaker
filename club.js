@@ -1294,7 +1294,7 @@ function wlCard(s, cands, wlMode) {
     if (wlMode === "mine") { const r = rateOf(w.m), g = genreOf(w.m), fr = frOf(w).sort((a, b) => (b[1].s || 0) - (a[1].s || 0)), av = frAvg(w);
       return `<div class="mw-i ar-i wl-ar" data-open="${esc(key(w.m))}">${posterB(s, w.m)}<div class="body"><b>${esc(w.m.n)}${w.m.y ? ` <small>${esc(w.m.y)}</small>` : ""}${kindTag(w.m)}</b>
         ${g && g !== "Other" ? `<small class="hint">${esc(g)}</small>` : ""}
-        ${(wants => fr.length || wants.length ? `<div class="mw-ppl">${fr.map(([id, x]) => frRing(s, id, x.s)).join("")}${wants.map(id => frRing(s, id, 0, "want")).join("")}</div>` : `<small class="hint">No friend has seen it yet</small>`)(comb ? [...w.adders.keys()].filter(id => id !== me.id && s.members.has(id) && !fr.some(([f]) => f === id)) : [])}${w.adders.has(me.id) && !mineSaw ? `<div class="fd-act"><button class="acc-btn wl-done" data-wldone="${esc(key(w.m))}">✓ ${K(w.m).v}</button></div>` : ""}</div>
+        ${(wants => fr.length || wants.length ? `<div class="mw-ppl">${fr.map(([id, x]) => frRing(s, id, x.s)).join("")}${wants.map(id => frRing(s, id, 0, "want")).join("")}</div>` : `<small class="hint">No friend has seen it yet</small>`)(comb ? [...w.adders.keys()].filter(id => id !== me.id && s.members.has(id) && !fr.some(([f]) => f === id)) : [])}</div>
         <div class="ar-avg">${av ? `<b>★ ${sc10(av)}</b><small>club</small>` : r ? `${rateRing(r)}<small>TMDB</small>` : `<small>no score</small>`}${pv ? `<img class="row-prov${mp.length ? " mine" : ""}" src="${M.IMG}w92${esc(pv.logo)}" alt="${esc(pv.n)}" title="${esc(pv.n)}">` : ""}</div></div>`; }
     return "";
   };
