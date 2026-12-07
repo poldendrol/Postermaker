@@ -2260,7 +2260,7 @@ function bindWl(s, cands) {
   });
   view.querySelectorAll("input.wlQ[id^=wlQ_]").forEach(q => q.addEventListener("input", e => { wlQs[e.target.id.slice(4)] = e.target.value.toLowerCase(); keepInputs(renderClub); }));
   cineEl.querySelectorAll("[data-cnv]").forEach(x => x.onclick = () => { cinePane = x.dataset.cnv; render(); });
-  view.querySelectorAll("[data-mwv]").forEach(x => x.onclick = () => { mwPane = x.dataset.mwv; wlAll = false; render(); });
+  view.querySelectorAll("[data-mwv]").forEach(x => x.onclick = () => { mwPane = x.dataset.mwv; if (mwPane !== "wl") { mwWhen = mwPane === "hist" ? "old" : "now"; LS.set("marqueeWallWhen", mwWhen); } wlAll = false; render(); });
   view.querySelectorAll("[data-popsel]").forEach(x => x.onchange = () => { popSort = x.value; render(); });
   view.querySelectorAll("[data-soont]").forEach(x => x.onclick = () => { soonType = x.dataset.soont; LS.set("marqueeSoonType", soonType); render(); });
   view.querySelectorAll("[data-popt]").forEach(x => x.onclick = () => { if (popType === x.dataset.popt) return; popType = x.dataset.popt; LS.set("marqueePopType", popType); popList = null; render(); });
@@ -2506,8 +2506,8 @@ function renderClub() {
       // v315: Club = Wall + Checklists; Ratings merged into Seen (Library).
       // v321: Club = Wall + Watchlist, Library = History + Checklists.
       // v326: History merged into the Wall, Checklists folded into the Watchlist, Library column dropped (Club + Explore).
-      if (mwPane === "ch" || rtPane === "ch") { mwPane = "wl"; wlChkOpen = true; } if (rtPane === "ch") rtPane = "pop"; if (mwPane !== "list" && mwPane !== "wl") mwPane = "list";
-      return `<div class="fr-card" data-tab="mine">${loginNudge() || installNudge()}${pulpPick([["list", nNew ? `👍 ${nNew}` : String(nW), "Wall", nNew], ["wl", String(myWlCount(s)), "Up next"]] /* v336: slim tiles, count only */, mwPane, "data-mwv")}
+      if (mwPane === "ch" || rtPane === "ch") { mwPane = "wl"; wlChkOpen = true; } if (rtPane === "ch") rtPane = "pop"; if (mwPane !== "list" && mwPane !== "wl" && mwPane !== "hist") mwPane = "list"; if (mwPane !== "wl") mwPane = mwWhen === "old" ? "hist" : "list"; // v350: History is its own tile
+      return `<div class="fr-card" data-tab="mine">${loginNudge() || installNudge()}${pulpPick([["list", nNew ? `👍 ${nNew}` : String(nW), "Wall", nNew], ["hist", String(beforeLogs(s, me.id).length), "History"], ["wl", String(myWlCount(s)), "Up next"]] /* v336: slim tiles, count only; v350: History tile in the middle */, mwPane, "data-mwv", true)}
       <input type="file" id="wlFile" accept=".csv,.zip,text/csv,application/zip" hidden>
       ${mwPane === "wl" ? wlPane(s, cands) : `${chalBar(s)}${myWatchedCard(s)}`}</div>`; })()}
     </div><div class="ccol c2"><h2 class="col-title">Explore${(n => n ? ` <small>· ${n} new to you</small>` : "")((popList || []).filter(m => !sawIt(s, m)).length)}</h2>
@@ -2563,7 +2563,7 @@ function renderClub() {
   document.querySelectorAll("[data-arscsel]").forEach(x => x.onchange = () => { arScope = x.value; LS.set("marqueeWallScope", arScope); arWho = new Set(); renderClub(); });
   document.querySelectorAll("[data-mww2]").forEach(x => x.onclick = () => { mwWhen = x.dataset.mww2; LS.set("marqueeWallWhen", mwWhen); renderClub(); });
   document.querySelectorAll("[data-wlssel]").forEach(x => x.onchange = () => { wlScope = x.value; LS.set("marqueeWlScope3", wlScope); renderClub(); });
-  document.querySelectorAll("[data-fyline]").forEach(b => b.onclick = () => { mwTips = true; mwWhen = "now"; LS.set("marqueeWallWhen", mwWhen); arSort = "new"; LS.set("marqueeArSort2", arSort); if (arScope !== "all") { arScope = "all"; LS.set("marqueeWallScope", arScope); } mwPane = "list"; renderClub(); document.getElementById("mwCard")?.scrollIntoView({ block: "start" }); });
+  document.querySelectorAll("[data-fyline]").forEach(b => b.onclick = () => { mwTips = true; mwWhen = "now"; mwPane = "list"; LS.set("marqueeWallWhen", mwWhen); arSort = "new"; LS.set("marqueeArSort2", arSort); if (arScope !== "all") { arScope = "all"; LS.set("marqueeWallScope", arScope); } mwPane = "list"; renderClub(); document.getElementById("mwCard")?.scrollIntoView({ block: "start" }); });
   document.querySelectorAll("[data-wlchk]").forEach(b => b.onclick = () => { wlChkOnly = b.dataset.wlchk === "1"; if (wlChkOnly) wlFiltOpen = false; renderClub(); });
   { const d = document.getElementById("wlChk"); if (d) d.ontoggle = () => { if (!wlChkOnly) { wlChkOpen = d.open; LS.set("marqueeWlChk", wlChkOpen); } }; }
   document.querySelectorAll("[data-mwt]").forEach(b => b.onclick = () => { const k = b.dataset.mwt; if (k === "tips") mwTips = !mwTips; else mwType = k; renderClub(); });
@@ -2950,7 +2950,7 @@ function myWatchedCard(s) {
       const sp = ag.split, sm = sp && titleBySk(s, sp.sk);
       return `<p class="hint mw-ag">🤝 You and ${esc(whoName)} agree <b>${ag.pct}%</b> on ${ag.n} films.${sm ? ` Biggest split: <b>${esc(sm.n)}</b> (you ${starStr(sp.a)}, ${esc(whoName)} ${starStr(sp.b)}).` : ""}</p>`; })()}
     ${filt || items.length || oldN || arSort !== "new" ? "" : mwWhen === "old" ? empty("↺", "Nothing here yet.", "Titles you log as seen before, and imports, show up here.") : `${empty({ screen: "🛋️", games: "🎮", read: "📚" }[shelf] || "🛋️", { screen: "The couch is empty.", games: "No games here yet.", read: "No books or comics here yet." }[shelf] || "The couch is empty.", `Tap ＋ Add to log what you ${TK[shelfKinds()[0]].v.toLowerCase()}.`)}`}
-    ${whenTabs}${typeSeg ? `<div class="mw-ctl">${typeSeg}</div>` : ""}${forYouCard(s, "tips")}${busyLine(s)}
+    ${typeSeg ? `<div class="mw-ctl">${typeSeg}</div>` : ""}${forYouCard(s, "tips")}${busyLine(s)}
     ${arSort !== "new" ? `<div class="mw-list" id="arList">${archiveRows(s)}</div>` : `<div class="mw-list">${recent.length ? rowsOf(recent) : filt ? `<p class="hint">Nothing on the Wall matches.</p>` : ""}</div>
     ${oldN ? `<h5 class="mw-mo">Imported</h5><div class="mw-list" id="mwOld">${archiveRows(s, null, oldL)}</div>` : ""}`}
   </div>`;

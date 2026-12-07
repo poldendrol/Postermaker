@@ -1253,6 +1253,9 @@ body[data-view=club] header { display: none; } /* the old "Marquee, Instagram po
 #clubView .wl-pick:not(.three) .pulp-head .chapter { font-size: 11px; padding: 4px 7px; }
 @media (min-width: 1100px) { #clubView .wl-pick:not(.three) { grid-template-columns: repeat(2, minmax(0, 1fr)); } #clubView .wl-pick:not(.three) .pulp-head { height: auto; min-height: 92px; } #clubView .wl-pick:not(.three) .pulp-head .bang, #clubView .wl-pick:not(.three) .pulp-head .bang.long { font-size: clamp(18px, 1.6vw, 25px); } }
 
+/* v350: Club column has three tiles (Wall / History / Up next). */
+#clubView [data-tab=mine] .wl-pick.three { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+
 /* Dark mode: deep black, posters that glow a little, comic yellow for headings. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .mw-i img, :root:not([data-theme="light"]) .wl-row img, :root:not([data-theme="light"]) .ts-head img { box-shadow: 0 0 0 1px rgba(255,255,255,.06), 0 6px 22px rgba(255,212,0,.08), 0 4px 14px rgba(0,0,0,.6); }
@@ -1706,6 +1709,10 @@ body[data-shelf]:not([data-shelf=screen]) [data-view=cine], body[data-shelf]:not
 #clubView .wl-pick .pulp-head[data-mwv] { flex-direction: row !important; padding: 9px 10px !important; min-height: 0 !important; height: auto !important; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 8px 12px; margin: 2px 6px 6px 2px; min-width: 0; }
 #clubView .wl-pick .pulp-head[data-mwv] .bang { padding-top: 0; line-height: 1; order: 1; margin: 0; font-size: clamp(20px, 6vw, 32px) !important; white-space: nowrap !important; }
 #clubView .wl-pick .pulp-head[data-mwv] .chapter { order: 2; transform: none; font: 800 11px/1 system-ui, sans-serif; letter-spacing: 0; padding: 4px 6px; border-radius: 4px; white-space: nowrap; flex: none; max-width: none !important; overflow: visible !important; }
+/* v350: three Club tiles: label centred, count as a corner badge so nothing gets cut off on phones */
+#clubView .wl-pick.three .pulp-head[data-mwv] { justify-content: center; padding: 13px 6px 9px !important; margin: 2px 4px 6px 2px; position: relative; }
+#clubView .wl-pick.three .pulp-head[data-mwv] .bang { font-size: clamp(15px, 4.1vw, 28px) !important; letter-spacing: 0; }
+#clubView .wl-pick.three .pulp-head[data-mwv] .chapter { position: absolute; top: 3px; right: 3px; z-index: 1; font-size: 9px !important; padding: 2px 4px !important; }
 .lib-tools.cmp { display: flex; gap: 6px; align-items: stretch; margin: 0 0 8px; flex-wrap: nowrap; }
 .cmp-selw { flex: 1 1 0; min-width: 0; display: flex; position: relative; }
 .cmp-selw .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
