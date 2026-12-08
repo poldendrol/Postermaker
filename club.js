@@ -1583,7 +1583,7 @@ function forYouCard(s, part) {
     if (!nr.length) return "";
     return `<div id="fyCard" class="fy-tips">
     ${nr.length ? `<div class="rev-new"><b>🎬 Your recommendations got watched</b>${nr.map(r => `<p><b>${esc(r.name)}</b> watched <b>${esc(r.m.n)}</b>${r.s ? ` <span class="stars">${starStr(r.s)}</span>` : ""}${r.x ? `<br><i>“${esc(r.x)}”</i>` : ""}</p>`).join("")}<button class="link" id="revRead">Got it</button></div>` : ""}
-    </div>`; } // v351: the yellow "N new tips" line is gone; tips are a stamp on the poster + the 👍 Tips chip
+    </div>`; } // v351: the yellow "N new tips" line is gone; tips only via the 👍 Tips chip (v352: no poster stamp either)
   if (part === "sentList") return sent.length ? `<details class="g-sec mw-older" id="fySent"><summary>You recommended <i>${sent.length}</i></summary><div class="mw-list">${sent.map(g => row(g, true)).join("")}</div></details>` : "";
   return "";
 }
@@ -1851,11 +1851,9 @@ function saveList(l) { const all = LS.get("marqueeLists", {}); all[l.id] = { ...
 function dropList(id) { const all = LS.get("marqueeLists", {}); if (all[id]) all[id] = { id, gone: 1, at: now() }; LS.set("marqueeLists", all); }
 // v296: the coloured bar from the Cinema cards on every row poster: green "✓ Seen" or yellow "Watchlist".
 // v305: friends' tips to you, per title (a bar on top of the poster, in the tipper's colour).
-const tipsTo = (s, m) => { if (!m) return []; if (!s._tipm) { s._tipm = new Map(); for (const g of s.sugs) if (g.a !== me.id && s.members.has(g.a) && sugTo(s, g).includes(me.id)) { const k = key(g.m), a = s._tipm.get(k) || []; if (!a.some(x => x.a === g.a)) a.push(g); s._tipm.set(k, a); } } return s._tipm.get(key(m)) || []; };
-const posterB = (s, m, size = "w154", noList, rateSk) => { const seen = !!m && sawIt(s, m), mine = !seen && !noList && !!m && !!s.wl.get(key(m))?.adders.has(me.id), tips = tipsTo(s, m);
-  const tip = tips.length ? `<em class="tip-st${tips.every(g => g.pv) ? " pv" : ""}" title="${tips.every(g => g.pv) ? "Sent to you by" : "Tip from"} ${esc(tips.map(g => s.members.get(g.a)?.name || g.by).join(" & "))}">${tips.every(g => g.pv) ? "📨" : "👍"} Tip</em>` : ""; // v351: a rubber stamp on the poster instead of a bar
-  const pr = m && epProg(s, m); if (pr && !(seen && pr.done)) return `<span class="pb">${poster(coverOf(m), size)}${tip}<em class="cn-b prog" title="Your progress">▶ ${esc(pr.lbl)}</em></span>`; // v342: episode / album progress
-  return seen || mine || tip ? `<span class="pb">${poster(coverOf(m), size)}${tip}${seen || mine ? `<em class="cn-b ${seen ? "ok" : "list"}"${seen && rateSk ? ` data-mwrate="${esc(rateSk)}" title="Change your score" role="button"` : ""}>${seen ? seenLbl(s, m) + (rateSk ? " ✎" : "") : "Up next"}</em>` : ""}</span>` : poster(coverOf(m), size); };
+const posterB = (s, m, size = "w154", noList, rateSk) => { const seen = !!m && sawIt(s, m), mine = !seen && !noList && !!m && !!s.wl.get(key(m))?.adders.has(me.id);
+  const pr = m && epProg(s, m); if (pr && !(seen && pr.done)) return `<span class="pb">${poster(coverOf(m), size)}<em class="cn-b prog" title="Your progress">▶ ${esc(pr.lbl)}</em></span>`; // v342: episode / album progress
+  return seen || mine ? `<span class="pb">${poster(coverOf(m), size)}${seen || mine ? `<em class="cn-b ${seen ? "ok" : "list"}"${seen && rateSk ? ` data-mwrate="${esc(rateSk)}" title="Change your score" role="button"` : ""}>${seen ? seenLbl(s, m) + (rateSk ? " ✎" : "") : "Up next"}</em>` : ""}</span>` : poster(coverOf(m), size); };
 // v296: the green bar shows your own score when you rated it ("✓ ★ 4.1").
 const myScore = (s, m) => { const x = sawMap(s, m)?.get(me.id); if (!x?.v) return 0; const srs = x.sr ? Object.values(x.sr).map(Number).filter(v => v > 0) : []; return +x.s || (srs.length ? srs.reduce((a, b) => a + b, 0) / srs.length : 0); };
 const seenLbl = (s, m) => ({ game: "Played", board: "Played", book: "Read", comic: "Read" })[kindOf(m)] || "Seen"; // v329: Played for games, Read for books and comics // v301: the bar only says Seen; your score is your own ring next to your friends'
