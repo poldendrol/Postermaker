@@ -1580,10 +1580,10 @@ function forYouCard(s, part) {
   };
   if (part === "tips") { // v241: short strip on top of the Watched wall, only recommendations you haven't saved or dismissed yet
     const nr = newReviews(s);
-    if (!nr.length && (!fresh.length || mwTips)) return "";
+    if (!nr.length) return "";
     return `<div id="fyCard" class="fy-tips">
     ${nr.length ? `<div class="rev-new"><b>🎬 Your recommendations got watched</b>${nr.map(r => `<p><b>${esc(r.name)}</b> watched <b>${esc(r.m.n)}</b>${r.s ? ` <span class="stars">${starStr(r.s)}</span>` : ""}${r.x ? `<br><i>“${esc(r.x)}”</i>` : ""}</p>`).join("")}<button class="link" id="revRead">Got it</button></div>` : ""}
-    ${fresh.length && !mwTips ? `<button class="fy-line" data-fyline>👍 <b>${fresh.length}</b> new tip${fresh.length === 1 ? "" : "s"} <span aria-hidden="true">→</span></button>` : ""}</div>`; } // v334: one line; tapping it turns on the Tips switch
+    </div>`; } // v351: the yellow "N new tips" line is gone; tips are a stamp on the poster + the 👍 Tips chip
   if (part === "sentList") return sent.length ? `<details class="g-sec mw-older" id="fySent"><summary>You recommended <i>${sent.length}</i></summary><div class="mw-list">${sent.map(g => row(g, true)).join("")}</div></details>` : "";
   return "";
 }
@@ -1853,7 +1853,7 @@ function dropList(id) { const all = LS.get("marqueeLists", {}); if (all[id]) all
 // v305: friends' tips to you, per title (a bar on top of the poster, in the tipper's colour).
 const tipsTo = (s, m) => { if (!m) return []; if (!s._tipm) { s._tipm = new Map(); for (const g of s.sugs) if (g.a !== me.id && s.members.has(g.a) && sugTo(s, g).includes(me.id)) { const k = key(g.m), a = s._tipm.get(k) || []; if (!a.some(x => x.a === g.a)) a.push(g); s._tipm.set(k, a); } } return s._tipm.get(key(m)) || []; };
 const posterB = (s, m, size = "w154", noList, rateSk) => { const seen = !!m && sawIt(s, m), mine = !seen && !noList && !!m && !!s.wl.get(key(m))?.adders.has(me.id), tips = tipsTo(s, m);
-  const tip = tips.length ? `<em class="cn-b tip" style="background:${frCol(s, tips[0].a)}" title="${tips.every(g => g.pv) ? "Sent to you by" : "Tip from"} ${esc(tips.map(g => s.members.get(g.a)?.name || g.by).join(" & "))}">${tips.every(g => g.pv) ? "📨" : "👍"} ${esc(s.members.get(tips[0].a)?.name || tips[0].by || "Tip")}${tips.length > 1 ? ` +${tips.length - 1}` : ""}</em>` : "";
+  const tip = tips.length ? `<em class="tip-st${tips.every(g => g.pv) ? " pv" : ""}" title="${tips.every(g => g.pv) ? "Sent to you by" : "Tip from"} ${esc(tips.map(g => s.members.get(g.a)?.name || g.by).join(" & "))}">${tips.every(g => g.pv) ? "📨" : "👍"} Tip</em>` : ""; // v351: a rubber stamp on the poster instead of a bar
   const pr = m && epProg(s, m); if (pr && !(seen && pr.done)) return `<span class="pb">${poster(coverOf(m), size)}${tip}<em class="cn-b prog" title="Your progress">▶ ${esc(pr.lbl)}</em></span>`; // v342: episode / album progress
   return seen || mine || tip ? `<span class="pb">${poster(coverOf(m), size)}${tip}${seen || mine ? `<em class="cn-b ${seen ? "ok" : "list"}"${seen && rateSk ? ` data-mwrate="${esc(rateSk)}" title="Change your score" role="button"` : ""}>${seen ? seenLbl(s, m) + (rateSk ? " ✎" : "") : "Up next"}</em>` : ""}</span>` : poster(coverOf(m), size); };
 // v296: the green bar shows your own score when you rated it ("✓ ★ 4.1").
@@ -2563,10 +2563,9 @@ function renderClub() {
   document.querySelectorAll("[data-arscsel]").forEach(x => x.onchange = () => { arScope = x.value; LS.set("marqueeWallScope", arScope); arWho = new Set(); renderClub(); });
   document.querySelectorAll("[data-mww2]").forEach(x => x.onclick = () => { mwWhen = x.dataset.mww2; LS.set("marqueeWallWhen", mwWhen); renderClub(); });
   document.querySelectorAll("[data-wlssel]").forEach(x => x.onchange = () => { wlScope = x.value; LS.set("marqueeWlScope3", wlScope); renderClub(); });
-  document.querySelectorAll("[data-fyline]").forEach(b => b.onclick = () => { mwTips = true; mwWhen = "now"; mwPane = "list"; LS.set("marqueeWallWhen", mwWhen); arSort = "new"; LS.set("marqueeArSort2", arSort); if (arScope !== "all") { arScope = "all"; LS.set("marqueeWallScope", arScope); } mwPane = "list"; renderClub(); document.getElementById("mwCard")?.scrollIntoView({ block: "start" }); });
   document.querySelectorAll("[data-wlchk]").forEach(b => b.onclick = () => { wlChkOnly = b.dataset.wlchk === "1"; if (wlChkOnly) wlFiltOpen = false; renderClub(); });
   { const d = document.getElementById("wlChk"); if (d) d.ontoggle = () => { if (!wlChkOnly) { wlChkOpen = d.open; LS.set("marqueeWlChk", wlChkOpen); } }; }
-  document.querySelectorAll("[data-mwt]").forEach(b => b.onclick = () => { const k = b.dataset.mwt; if (k === "tips") mwTips = !mwTips; else mwType = k; renderClub(); });
+  document.querySelectorAll("[data-mwt]").forEach(b => b.onclick = () => { const k = b.dataset.mwt; if (k === "tips") { mwTips = !mwTips; if (mwTips) { mwWhen = "now"; LS.set("marqueeWallWhen", mwWhen); arSort = "new"; LS.set("marqueeArSort2", arSort); if (arScope !== "all") { arScope = "all"; LS.set("marqueeWallScope", arScope); } } } else mwType = k; renderClub(); });
   document.querySelectorAll("[data-rx]").forEach(b => b.onclick = e => { e.stopPropagation(); const sk = b.dataset.rx, m = titleBySk(lastState, sk) || findTitle(lastState, b.closest("[data-open]")?.dataset.open); if (m) react(lastState, sk, m, b.dataset.e); });
   // v300: 👀 Seen goes straight to rating it as seen (no Just watched / Seen before question; ＋ Log is for what you just watched).
   document.querySelectorAll("[data-sawold]").forEach(b => b.onclick = e => { e.stopPropagation(); openReview(lastState, b.dataset.sawold, null, { old: true }); });
@@ -2933,7 +2932,8 @@ function myWatchedCard(s) {
   }).join(""); };
   // v291: All / Films / Series is one group; 👍 Tips is a separate on/off switch next to it, styled differently.
   const segOpts = wallKinds, tipsOk = !whoName && recBy.size > 0 && arSort === "new" && !scopeIds && mwWhen === "now";
-  const typeSeg = segOpts.length > 1 || mwTips ? `<div class="ty-chips" role="tablist">${segOpts.length > 1 ? segOpts.map(([k, l]) => `<button class="tyc${k === mwType ? " on" : ""}" data-mwt="${k}" role="tab" aria-selected="${k === mwType}">${l}</button>`).join("") : ""}${mwTips ? `<button class="tyc on tips" data-mwt="tips" aria-label="Stop showing only tips">👍 Tips <i>✕</i></button>` : ""}</div>` : ""; // v336: small chips; the tips line turns Tips on, this chip turns it off
+  const tipN = sugForMe(s).filter(g => !accAt(s, g, me.id)).length; // v351: the Tips chip is always there when you have open tips (the yellow line is gone)
+  const typeSeg = segOpts.length > 1 || mwTips || tipN ? `<div class="ty-chips" role="tablist">${segOpts.length > 1 ? segOpts.map(([k, l]) => `<button class="tyc${k === mwType ? " on" : ""}" data-mwt="${k}" role="tab" aria-selected="${k === mwType}">${l}</button>`).join("") : ""}${mwTips ? `<button class="tyc on tips" data-mwt="tips" aria-label="Stop showing only tips">👍 Tips <i>✕</i></button>` : tipN ? `<button class="tyc tips" data-mwt="tips" aria-label="Show only tips">👍 Tips <b>${tipN}</b></button>` : ""}</div>` : ""; // v336: small chips; the tips line turns Tips on, this chip turns it off
   arType = mwType;
   // v332: Seen before = before logs as cards, then imported titles as rows (titles with a fresh log stay under Just watched).
   const freshK = mwWhen === "old" ? new Set([...s.members.keys()].flatMap(id => myWatched(s, id).map(w => key(w.m)))) : null;

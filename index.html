@@ -1505,7 +1505,8 @@ body[data-view=club] header { display: none; } /* the old "Marquee, Instagram po
 :root { --me-c: var(--fg); } /* v304: you = the text colour, so no clash with the Seen green / Watchlist yellow */
 
 /* v305: tip bar on top of the poster, in the tipper's colour */
-.cn-b.tip { top: 0; bottom: auto; color: #111; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 3px; padding-right: 3px; }
+.tip-st { position: absolute; top: 5px; left: 3px; z-index: 1; font-style: normal; font-size: 9px; font-weight: 900; letter-spacing: .04em; text-transform: uppercase; line-height: 1; white-space: nowrap; color: #e0262b; background: rgba(255,255,255,.92); border: 2px solid #e0262b; outline: 1px solid rgba(255,255,255,.92); border-radius: 4px; padding: 2px 4px; transform: rotate(-10deg); box-shadow: 0 1px 3px rgba(0,0,0,.35); pointer-events: none; } /* v351: rubber-stamp tip mark */
+.tip-st.pv { color: #1d6fd8; border-color: #1d6fd8; }
 /* v305: Leaders redesign (Wall only, since Nov 2026) */
 .ld-top .mw-type { margin-top: 10px; }
 .ld-top > .hint { display: block; margin-top: 8px; }
@@ -1657,8 +1658,6 @@ body[data-view=club] header { display: none; } /* the old "Marquee, Instagram po
 .mw-provs { gap: 5px; }
 .mw-prov img { width: 20px; height: 20px; border-radius: 5px; }
 /* v334: one tips line, busy line, Done button, slim phone header */
-.fy-line { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; font: inherit; font-weight: 700; font-size: 14px; color: #111; background: #ffd400; border: 2px solid #111; border-radius: 10px; padding: 9px 12px; cursor: pointer; box-shadow: 2px 2px 0 #111; }
-.fy-line span { margin-left: auto; font-weight: 900; }
 .busy-line { margin: 0 0 10px; font-size: 13px; line-height: 1.5; }
 .busy-line .link { font: inherit; font-weight: 700; padding: 0; }
 .fd-act .sug-x { margin-left: 6px; }
@@ -1726,6 +1725,7 @@ body[data-shelf]:not([data-shelf=screen]) [data-view=cine], body[data-shelf]:not
 .tyc { font: inherit; font-weight: 700; font-size: 13px; padding: 6px 12px; border-radius: 999px; background: var(--field); color: var(--fg); border: 1px solid var(--line); cursor: pointer; }
 .tyc.on { background: #ffd400; color: #111; border-color: #111; }
 .tyc i { font-style: normal; margin-left: 2px; }
+.tyc b { font-weight: 900; margin-left: 2px; color: #e0262b; }
 .mw-ctl .ty-chips { margin-bottom: 8px; }
 @media (max-width: 820px) {
   .club-top { flex-wrap: nowrap !important; align-items: center; gap: 8px; }
