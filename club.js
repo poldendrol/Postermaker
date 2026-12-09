@@ -124,6 +124,8 @@ const stars = n => n ? starStr(n) : "";
 // With a mouse the stars follow the pointer before you click. Arrow keys or − / + move 0.1.
 const SC_WORD = ["Bad", "Bad", "Meh", "Good", "Great", "Masterpiece"];
 const scWord = v => v ? SC_WORD[Math.round(v)] : "Tap the stars";
+// v353: the score shown for a log: its own stars, or for a series rated only per season the average of its season stars (to 0.1).
+const scOf = x => { if (!x?.v) return 0; if (+x.s) return +x.s; const r = x.sr ? Object.values(x.sr).map(Number).filter(v => v > 0) : []; return r.length ? Math.round(r.reduce((a, b) => a + b, 0) / r.length * 10) / 10 : 0; };
 const scoreBar = () => `<div class="mscore"><div class="ms-row"><div class="ms-track" role="slider" tabindex="0" aria-label="Stars out of 5" aria-valuemin="0" aria-valuemax="5"><span class="ms-stars">★★★★★</span><span class="ms-fill"><span class="ms-stars">★★★★★</span></span></div><div class="ms-out"><b class="ms-val">–</b><small class="ms-word">Tap the stars</small></div></div><div class="ms-fine"><button type="button" class="ms-step" data-ms="-1" aria-label="0.1 lower">− 0.1</button><small class="hint">slide to fine-tune</small><button type="button" class="ms-step" data-ms="1" aria-label="0.1 higher">+ 0.1</button></div></div>`;
 const paintStars = (root, v) => root.querySelectorAll(".mscore").forEach(b => { const t = b.querySelector(".ms-track"); b.querySelector(".ms-fill").style.width = (v / 5 * 100) + "%"; b.querySelector(".ms-val").textContent = v ? sc10(v) : "–"; b.querySelector(".ms-word").textContent = scWord(v); t.setAttribute("aria-valuenow", v ? sc10(v) : "0"); b.classList.toggle("set", !!v); });
 function wireScore(root, get, set) {
@@ -837,10 +839,10 @@ function openFind() {
     for (const w of s.wl.values()) add(w.m); for (const sk of Object.keys(s.saw)) add(titleBySk(s, sk)); for (const g of s.sugs) add(g.m); for (const l of allLists(s)) l.items.forEach(add); return [...out.values()]; };
   const status = (s, m) => {
     const mx = sawMap(s, m).get(me.id), seen = !!mx?.v && (!mx.m || key(mx.m) === key(m)), w = s.wl.get(key(m)), onMine = !!w?.adders.has(me.id);
-    const fr = [...sawMap(s, m).entries()].filter(([id, x]) => id !== me.id && x.v && s.members.has(id) && (!x.m || key(x.m) === key(m))).sort((a, b) => (b[1].s || 0) - (a[1].s || 0));
+    const fr = [...sawMap(s, m).entries()].filter(([id, x]) => id !== me.id && x.v && s.members.has(id) && (!x.m || key(x.m) === key(m))).sort((a, b) => scOf(b[1]) - scOf(a[1]));
     const want = w ? [...w.adders.keys()].filter(id => id !== me.id && s.members.has(id) && !fr.some(([f]) => f === id)) : [];
     const mine = seen ? frRing(s, me.id, myScore(s, m), myScore(s, m) ? "" : "seen") : ""; // v307: your own ring first, like everywhere else
-    const rings = [mine, ...fr.map(([id, x]) => frRing(s, id, x.s, x.s ? "" : "seen")), ...want.map(id => frRing(s, id, 0, "want"))].join("");
+    const rings = [mine, ...fr.map(([id, x]) => frRing(s, id, scOf(x), scOf(x) ? "" : "seen")), ...want.map(id => frRing(s, id, 0, "want"))].join("");
     return { seen, onMine, rings };
   };
   // Two clear buttons per title: save it for later, or log it (the next step asks "Just watched or seen before?").
@@ -1621,6 +1623,7 @@ function epsBox(bg, s, sk, m) {
     : albumList(m).then(a => { if (a.titles.length) names[0] = a.titles; return a.n ? [{ sn: 0, of: a.n, y: "" }] : []; });
   Promise.race([parts0, new Promise(r => setTimeout(() => r(null), 8000))]).then(parts => { if (!bg.isConnected) return; if (!parts?.length) { sec.remove(); return; }
     let openSn = null;
+    const reopen = () => setTimeout(() => { if (!bg.isConnected || !lastState) return; const sy = bg.querySelector(".sheet")?.scrollTop || 0; bg.remove(); if (titleSheet === bg) titleSheet = null; openTitle(lastState, m); const sh = titleSheet?.querySelector(".sheet"); if (sh) sh.scrollTop = sy; }, 300); // v353: refresh the whole sheet after a season save
     const loadNames = sn => { if (!tv || names[sn]) return; names[sn] = []; M.tm(`/tv/${m.i}/season/${sn}`).then(j => { names[sn] = (j.episodes || []).map(x => x.name || ""); if (bg.isConnected) draw(); }).catch(() => {}); };
     const draw = () => { const o = epOf(lastState || s, m), cnt = q => (o?.ss?.[q.sn] || []).filter(x => x <= q.of).length;
       if (openSn == null) openSn = (parts.find(q => q.sn === o?.last?.sn && cnt(q) < q.of) || parts.find(q => cnt(q) < q.of) || parts[0]).sn;
@@ -1636,10 +1639,10 @@ function epsBox(bg, s, sk, m) {
         const o = epOf(lastState, m), full = v && (o?.ss?.[q.sn] || []).filter(x => x <= q.of).length >= q.of, all = parts.every(p => (o?.ss?.[p.sn] || []).filter(x => x <= p.of).length >= p.of);
         if (v && !all && !busyOn(lastState, m, me.id)) act("busy", { m: mm, v: 1 }); else if (all && busyOn(lastState, m, me.id)) act("busy", { m: mm, v: 0 }); // v346: ticking means you're busy with it; finishing clears it
         if (!full) return;
-        if (tv) { const x = lastState.saw[sk]?.get(me.id); if (!(x?.v && x.ss && q.sn in x.ss)) openSeason(lastState, sk, m, { n: q.sn, eps: q.of, y: q.y }, () => {}); if (parts.every(p => (o.ss[p.sn] || []).length >= p.of)) M.toast(`🎉 You finished ${m.n}!`); }
+        if (tv) { const x = lastState.saw[sk]?.get(me.id); if (!(x?.v && x.ss && q.sn in x.ss)) openSeason(lastState, sk, m, { n: q.sn, eps: q.of, y: q.y }, reopen); if (parts.every(p => (o.ss[p.sn] || []).length >= p.of)) M.toast(`🎉 You finished ${m.n}!`); }
         else if (!sawIt(lastState, m)) openReview(lastState, sk, m, { log: true }); };
       box.querySelectorAll("[data-ep]").forEach(b => b.onclick = () => { const q = parts.find(p => p.sn === +b.closest("details").dataset.sn), v = !b.classList.contains("on"); b.classList.toggle("on", v); tick(q, [+b.dataset.ep], v ? 1 : 0); });
-      box.querySelectorAll("[data-eprate]").forEach(b => b.onclick = () => { const q = parts.find(p => p.sn === +b.dataset.eprate); openSeason(lastState || s, sk, m, { n: q.sn, eps: q.of, y: q.y }, () => setTimeout(draw, 300)); });
+      box.querySelectorAll("[data-eprate]").forEach(b => b.onclick = () => { const q = parts.find(p => p.sn === +b.dataset.eprate); openSeason(lastState || s, sk, m, { n: q.sn, eps: q.of, y: q.y }, reopen); });
       box.querySelectorAll("[data-epall]").forEach(b => b.onclick = () => { const q = parts.find(p => p.sn === +b.closest("details").dataset.sn); tick(q, Array.from({ length: q.of }, (_, i) => i + 1), +b.dataset.epall); }); };
     draw(); }).catch(() => sec.remove());
 }
@@ -1715,8 +1718,8 @@ function openTitle(s, m, focusSuggest) {
   const next = iso(nightAfter(now(), s.day));
   // v335: redesigned title sheet. ✕ on top, score pills, two clear buttons (or your green log card), chip row, Friends, About, Talk.
   const mineX = s.saw[sk]?.get(me.id), iSaw = !!mineX?.v && (!mineX.m || key(mineX.m) === key(m)), onL = !!wl?.adders.has(me.id);
-  const clubSc = [...(s.saw[sk] || new Map()).values()].map(x => x.v && x.s).filter(Boolean), cAvg = clubSc.length ? clubSc.reduce((x, y) => x + y, 0) / clubSc.length : 0;
-  const frSaw = [...(s.saw[sk] || new Map()).entries()].filter(([id, x]) => id !== me.id && x.v && s.members.has(id) && (!x.m || key(x.m) === key(m))).sort((a, b) => (b[1].s || 0) - (a[1].s || 0));
+  const clubSc = [...(s.saw[sk] || new Map()).values()].map(x => x.v && scOf(x)).filter(Boolean), cAvg = clubSc.length ? clubSc.reduce((x, y) => x + y, 0) / clubSc.length : 0;
+  const frSaw = [...(s.saw[sk] || new Map()).entries()].filter(([id, x]) => id !== me.id && x.v && s.members.has(id) && (!x.m || key(x.m) === key(m))).sort((a, b) => scOf(b[1]) - scOf(a[1]));
   const frWant = wl ? [...wl.adders.keys()].filter(id => id !== me.id && s.members.has(id) && !frSaw.some(([f]) => f === id)) : [];
   const nmOf = id => s.members.get(id)?.name || "?", andJ = a => a.length > 1 ? `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}` : a[0] || "";
   const bg = el(`<div class="sheet-bg"><div class="sheet title-sheet" role="dialog" aria-label="${esc(m.n)}">
@@ -1734,7 +1737,7 @@ function openTitle(s, m, focusSuggest) {
         ${mineX.x ? `<p class="tl-x" data-tsedit>“${esc(mineX.x)}”</p>` : `<button class="link tl-wr" data-tsedit>＋ Write a review</button>`}
       </div>`
       : `<div class="ts-btns two"><button class="ts-btn${onL ? " on" : ""}" data-tslist>${onL ? "✓ Up next" : "＋ Up next"}</button><button class="ts-btn pri" data-tsnow>${K(m).ic} I ${K(m).v.toLowerCase()} it</button></div>`}
-    ${(() => { const pv = s.sawPrev[sk]?.get(me.id), cur = s.saw[sk]?.get(me.id); if (!pv || (cur?.v && (!pv.x || cur.x === pv.x) && (!pv.d || cur.d === pv.d) && (!pv.s || cur.s === pv.s))) return "";
+    ${(() => { const pv = s.sawPrev[sk]?.get(me.id), cur = s.saw[sk]?.get(me.id); if (!pv || (cur?.v && scOf(cur) && (cur.at || 0) > (pv.at || 0)) /* v353: a newer scored log (season stars too) replaces the old one */ || (cur?.v && (!pv.x || cur.x === pv.x) && (!pv.d || cur.d === pv.d) && (!pv.s || cur.s === pv.s))) return "";
       return `<button class="chip ts-restore" data-tsrestore>↺ Bring back your earlier log${pv.m?.y ? ` of ${esc(pv.m.n)} (${esc(pv.m.y)})` : ""}${pv.d ? ` · ${esc(pv.d)}` : ""}${pv.s ? ` · ${starStr(pv.s, true)}` : ""}${pv.x ? ` · “${esc(pv.x.slice(0, 50))}”` : ""}</button>`; })()}
     <div class="ts-acts">
       ${iSaw ? `<button class="chip ts-act" data-tsagain>↻ ${K(m).v} again</button><button class="chip ts-act${onL ? " on" : ""}" data-tslist>${onL ? "✓ Up next" : "＋ Up next"}</button>` : ""}
@@ -1749,7 +1752,7 @@ function openTitle(s, m, focusSuggest) {
       return `<div class="sug-due"><span class="rec-badge${pvOnly ? " pv" : ""}">${pvOnly ? "📨 Sent to you" : "👍 Tip"}</span> ${by.length ? `${pvOnly ? "by" : "from"} <b>${esc(by.map(g => s.members.get(g.a)?.name || g.by).join(" & "))}</b>${saw ? ` · you ${K(m).v.toLowerCase()} it` : st ? " · ✓ on Up next" : ""}` : ""}${mineG.length ? `${by.length ? "<br>" : ""}${(c => c.length ? `You recommended this to the club · <button class="link" data-sugdrop="${esc(c.map(g => g.id).join(","))}">take back</button>` : "")(mineG.filter(g => !g.pv))}${(p => p.length ? `${mineG.some(g => !g.pv) ? "<br>" : ""}📨 You sent this to ${esc([...new Set(p.flatMap(g => sugTo(s, g)))].map(id => s.members.get(id)?.name || "?").join(", "))} · <button class="link" data-sugdrop="${esc(p.map(g => g.id).join(","))}">take back</button>` : "")(mineG.filter(g => g.pv))}` : ""}</div>`; })()}
     ${isTv(m) || (m.t === "comic" && String(m.i).startsWith("wd_")) ? `<div class="ts-sec ts-eps"><h4 class="ts-h">${isTv(m) ? "Episodes" : "Albums"}</h4><div class="eps-box"><small class="hint">Loading…</small></div></div>` : ""}
     <div class="ts-fix" hidden><div class="ts-fixrow">${isTm(m) ? `<button class="chip" data-tspost>📸 Make a post</button>` : ""}${(([u, l]) => `<a class="chip" href="${esc(u)}" target="_blank" rel="noopener">🔗 ${l}</a>`)(linkOf(m))}<button class="chip" data-tsfix>✎ Wrong match? Pick the right one</button>${isTm(m) ? "" : `<button class="chip" data-tscover>🖼 Pick a cover</button>`}${m.t === "tv" ? `<button class="chip" data-tsfilm>${isTv(m) ? "🎬 It's a film" : "📺 It's a series"}</button>` : ""}</div></div>
-    ${others.length ? `<div class="ts-sec ts-friends"><h4 class="ts-h">Friends</h4>${frSaw.length || frWant.length ? `<div class="ts-rings">${[...frSaw.map(([id, x]) => frRing(s, id, x.s)), ...frWant.map(id => frRing(s, id, 0, "want"))].join("")}</div>
+    ${others.length ? `<div class="ts-sec ts-friends"><h4 class="ts-h">Friends</h4>${frSaw.length || frWant.length ? `<div class="ts-rings">${[...frSaw.map(([id, x]) => frRing(s, id, scOf(x))), ...frWant.map(id => frRing(s, id, 0, "want"))].join("")}</div>
       <small class="hint">${[frSaw.length ? `${K(m).v} by ${esc(andJ(frSaw.map(([id]) => nmOf(id))))}` : "", frWant.length ? `on ${esc(andJ(frWant.map(nmOf)))}'s Up next` : ""].filter(Boolean).join(" · ")}</small>`
       : `<small class="hint">No friend has ${K(m).v.toLowerCase()} it yet${iSaw ? ". 👍 Recommend it to the club?" : "."}</small>`}</div>` : ""}
     <div class="ts-sec ts-about"><h4 class="ts-h">About</h4><div class="ts-info"><i class="ts-skel"></i><i class="ts-skel"></i><i class="ts-skel short"></i></div>
@@ -1807,7 +1810,7 @@ function openTitle(s, m, focusSuggest) {
   bg.querySelector("[data-tscover]")?.addEventListener("click", () => pickCover(m, () => { close(); openTitle(lastState, m); }));
   bg.querySelector("[data-tsfix]")?.addEventListener("click", () => { bg.remove(); openSearch("Pick the right one", m2 => { if (key(m2) === key(m)) return; act("fix", { from: key(m), m: m2 }); M.toast(`Changed to ${m2.n}${m2.y ? ` (${m2.y})` : ""} for everyone.`); }, m.n, null, isTm(m) ? "" : m.t); });
   bg.querySelector("[data-tsmore]")?.addEventListener("click", e => { const f = bg.querySelector(".ts-fix"); f.hidden = !f.hidden; e.currentTarget.classList.toggle("on", !f.hidden); if (!f.hidden) f.scrollIntoView({ block: "nearest" }); });
-  { let cur = s.saw[sk]?.get(me.id)?.s || 0; const box = bg.querySelector(".ts-log");
+  { let cur = scOf(s.saw[sk]?.get(me.id)); const box = bg.querySelector(".ts-log");
     if (box) { paintStars(box, cur); wireScore(box, () => cur, v => {
       const x = (lastState || s).saw[sk]?.get(me.id); if (!x?.v) { paintStars(box, cur); return; } cur = v; paintStars(box, cur);
       rescore(sk, m, cur); }); } }
@@ -1855,7 +1858,7 @@ const posterB = (s, m, size = "w154", noList, rateSk) => { const seen = !!m && s
   const pr = m && epProg(s, m); if (pr && !(seen && pr.done)) return `<span class="pb">${poster(coverOf(m), size)}<em class="cn-b prog" title="Your progress">▶ ${esc(pr.lbl)}</em></span>`; // v342: episode / album progress
   return seen || mine ? `<span class="pb">${poster(coverOf(m), size)}${seen || mine ? `<em class="cn-b ${seen ? "ok" : "list"}"${seen && rateSk ? ` data-mwrate="${esc(rateSk)}" title="Change your score" role="button"` : ""}>${seen ? seenLbl(s, m) + (rateSk ? " ✎" : "") : "Up next"}</em>` : ""}</span>` : poster(coverOf(m), size); };
 // v296: the green bar shows your own score when you rated it ("✓ ★ 4.1").
-const myScore = (s, m) => { const x = sawMap(s, m)?.get(me.id); if (!x?.v) return 0; const srs = x.sr ? Object.values(x.sr).map(Number).filter(v => v > 0) : []; return +x.s || (srs.length ? srs.reduce((a, b) => a + b, 0) / srs.length : 0); };
+const myScore = (s, m) => scOf(sawMap(s, m)?.get(me.id));
 const seenLbl = (s, m) => ({ game: "Played", board: "Played", book: "Read", comic: "Read" })[kindOf(m)] || "Seen"; // v329: Played for games, Read for books and comics // v301: the bar only says Seen; your score is your own ring next to your friends'
 const sawIt = (s, m) => { const x = sawMap(s, m)?.get(me.id); return !!x?.v && (!x.m || key(x.m) === key(m)); };
 const listProg = (s, l) => { const n = l.items.filter(m => sawIt(s, m)).length; return { n, total: l.items.length, done: l.items.length > 0 && n === l.items.length }; };
@@ -2706,7 +2709,7 @@ function myWatched0(s, who) {
   const out = [];
   for (const [sk, mp] of Object.entries(s.saw)) { const x = mp.get(who); if (!x?.v) continue; const m = titleBySk(s, sk) || x.m; if (!m) continue;
     const ss = ssList(x.ss);
-    if (ss.length) { const byDay = {}; for (const n of ss) if (x.ss[n]) (byDay[x.ss[n]] ||= []).push(n); for (const [d, ns] of Object.entries(byDay)) { const rs = ns.map(n => x.sr?.[n]).filter(Boolean); out.push({ sk, m, d, s: rs.length ? Math.round(rs.reduce((a, b) => a + b, 0) / rs.length * 2) / 2 : x.s, x: x.x, ss: ns, at: x.at || 0 }); } continue; }
+    if (ss.length) { const byDay = {}; for (const n of ss) if (x.ss[n]) (byDay[x.ss[n]] ||= []).push(n); for (const [d, ns] of Object.entries(byDay)) { const rs = ns.map(n => x.sr?.[n]).filter(Boolean); out.push({ sk, m, d, s: rs.length ? Math.round(rs.reduce((a, b) => a + b, 0) / rs.length * 10) / 10 : scOf(x), x: x.x, ss: ns, at: x.at || 0 }); } continue; }
     const rw = s.rw[sk]?.get(who);
     if (rw) rw.past.forEach((p, i) => out.push({ sk, m, d: p.d, s: p.s, x: p.x, rw: i }));
     const d = watchedOn(x); if (d) out.push({ sk, m, d, s: x.s, x: x.x, rw: rw?.n || 0, at: x.lt || x.at0 || x.at || 0 }); }
@@ -2911,7 +2914,7 @@ function myWatchedCard(s) {
   const rowsOf = arr => { lastMo = ""; return arr.map(it => {
     const mo = it.d.slice(0, 7), head = mo !== lastMo ? `<h5 class="mw-mo">${esc(fmtDay(it.d, "mo"))}${+mo.slice(0, 4) !== mwYear ? " " + mo.slice(0, 4) : ""}</h5>` : ""; lastMo = mo;
     // Also anyone who logged it without a date (seen before, an import) but gave it stars, and always you if you've logged it at all: a rating never goes missing from the row.
-    if (wall) for (const [id, x] of sawMap(s, it.m)) if (!it.ppl.has(id) && x.v && (!x.m || key(x.m) === key(it.m)) && (x.s || id === me.id)) it.ppl.set(id, { s: x.s, x: x.x });
+    if (wall) for (const [id, x] of sawMap(s, it.m)) if (!it.ppl.has(id) && x.v && (!x.m || key(x.m) === key(it.m)) && (scOf(x) || id === me.id)) it.ppl.set(id, { s: scOf(x), x: x.x });
     const ppl = [...it.ppl.entries()].sort((a, b) => (b[0] === me.id) - (a[0] === me.id) || (b[1].s || 0) - (a[1].s || 0)), solo = !wall, barMe = sawIt(s, it.m);
     // v297: your score lives in the green bar on the poster (tap it to change), so the chips only show friends, highest score first.
     const chips = ppl.map(([id, w]) => { const lbl = `${esc(nm(id))} ${w.s ? starStr(w.s) : id === me.id ? "rate" : ""}`; if (!lbl.trim()) return "";
